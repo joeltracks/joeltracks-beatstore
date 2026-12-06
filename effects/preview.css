@@ -1,0 +1,98 @@
+:root {
+  color-scheme: dark;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  color: var(--color-text, #dadada);
+  background: var(--color-background, #000);
+  --mint: var(--color-primary, #6ce4d4);
+  --line: var(--color-border, #343434);
+  --paper: var(--color-surface, #131313);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background-color: var(--jtfx-flavor-color, transparent); }
+a { color: var(--mint); }
+main { max-width: 74rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 3rem) 5rem; }
+header { padding-block: clamp(1rem, 7vw, 5rem); max-width: 48rem; }
+header p, article p { line-height: 1.6; max-width: 62ch; }
+h1, h2 { color: var(--color-heading, #fff); margin-block: 0 .3em; line-height: 1.08; letter-spacing: -.04em; }
+h1 { font-size: clamp(2.4rem, 7vw, 5.5rem); }
+h2 { font-size: clamp(1.65rem, 4vw, 2.65rem); }
+article { padding-block: 2rem; border-top: 1px solid var(--line); }
+article > header { padding: 0 0 .8rem; }
+article > header p { margin: .5rem 0; }
+.jtfx-cover { width: 100%; height: 100%; display: block; object-fit: cover; }
+.jtfx-stage {
+  min-height: 16rem;
+  height: clamp(16rem, 56vw, min(60vh, 32rem));
+  background: #101820;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  overflow: hidden;
+}
+.jtfx-index { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 1rem 0 0; }
+.jtfx-index a { min-height: 44px; display: inline-flex; align-items: center; }
+.jtfx-toggle { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; }
+.jtfx-toggle input { accent-color: var(--mint); width: 1.12rem; height: 1.12rem; }
+.jtfx-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
+button {
+  padding: .5rem .9rem;
+  min-height: 44px;
+  min-width: 44px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: inherit;
+  font: inherit;
+  border-radius: .35rem;
+  cursor: pointer;
+}
+button:hover { border-color: var(--mint); }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.jtfx-scroll { position: relative; height: 155vh; }
+.jtfx-scroll .jtfx-stage { position: sticky; top: 0; }
+.jtfx-caption, figcaption { color: var(--color-text-muted, #a5a5a5); font-size: .92rem; }
+.jtfx-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  align-items: start;
+  gap: clamp(.35rem, 2vw, 1rem);
+  padding: clamp(.5rem, 5vw, 4rem);
+}
+.jtfx-cards figure { margin: 0; min-width: 0; }
+.jtfx-cards img { width: 100%; aspect-ratio: 1.25; object-fit: cover; display: block; border-radius: .25rem; }
+.jtfx-cards figcaption { margin-top: .5rem; }
+.jtfx-gravity-board { padding: .75rem; display: grid; align-content: start; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.jtfx-gravity-board [data-fx-body], .jtfx-physics-piece {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: clamp(.35rem, 2vw, 1rem);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 3.25rem;
+  border-radius: .45rem;
+}
+.jtfx-note-list { display: flex; flex-wrap: wrap; gap: .5rem 1.45rem; padding-inline-start: 1.3rem; }
+.jtfx-note-list li > span { display: block; }
+.jtfx-mosaic { height: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+.jtfx-mosaic img { min-height: 0; }
+[data-fx="flavor"] { background-color: var(--jtfx-flavor-color, transparent); }
+.jtfx-portal-title {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: clamp(2rem, 11vw, 7rem);
+  font-weight: 900;
+  color: white;
+  text-shadow: 0 2px 24px #000;
+}
+.jtfx-portal-title a { position: relative; color: var(--mint); text-underline-offset: .12em; }
+.jtfx-portal-image { filter: brightness(.58); }
+.jtfx-destination { padding-block: 3rem 5rem; border-top: 1px solid var(--line); }
+@media (max-width: 460px) {
+  .jtfx-stage { border-radius: .45rem; }
+  .jtfx-gravity-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jtfx-cards figcaption { font-size: .76rem; overflow-wrap: anywhere; }
+}

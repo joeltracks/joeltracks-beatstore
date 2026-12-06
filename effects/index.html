@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Joel Tracks | Interactive effects preview</title>
+  <link rel="icon" href="assets/flavor.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="effects.css">
+  <link rel="stylesheet" href="preview.css">
+  <script type="module" src="preview.js"></script>
+</head>
+<body data-fx-theme>
+<main>
+  <header>
+    <h1>Interactive effects</h1>
+    <p>Ten experiments for Joel Tracks. The artwork, product editions and labels below are replaceable placeholders. Each section has an independent animation switch.</p>
+    <nav class="jtfx-index" aria-label="Effects">
+      <a href="#scatter">Particles</a><a href="#blueprint">Blueprint</a><a href="#gravity">Gravity</a>
+      <a href="#exploded">Exploded view</a><a href="#jelly">Jelly scroll</a><a href="#road">Road</a>
+      <a href="#flavor">Flavor spin</a><a href="#tunnel">Tunnel</a><a href="#spiral">Spiral</a><a href="#portal">Portal</a>
+    </nav>
+  </header>
+  <article id="scatter" data-fx="scatter">
+    <header>
+      <h2>Particle scatter</h2><p>Move your pointer over the artwork to push its pixels apart.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="scatter" checked> Animate particle scatter</label>
+    </header>
+    <div class="jtfx-stage" data-fx-stage>
+      <img class="jtfx-cover" src="assets/photo-1.jpg" alt="Placeholder cover in warm metallic tones" data-fx-image data-fx-still>
+    </div>
+  </article>
+  <article id="blueprint" data-fx="blueprint">
+    <header>
+      <h2>Blueprint reveal</h2><p>Paint across the grid to uncover the cover art.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="blueprint" checked> Animate blueprint reveal</label>
+    </header>
+    <div class="jtfx-stage" data-fx-stage>
+      <img class="jtfx-cover" src="assets/photo-2.jpg" alt="Placeholder cover with gold diagonal lines" data-fx-image data-fx-still loading="lazy">
+    </div>
+    <div class="jtfx-controls" data-fx-controls>
+      <button type="button" data-fx-action="reveal">Reveal all</button><button type="button" data-fx-action="clear">Clear mask</button>
+    </div>
+  </article>
+  <article id="gravity" data-fx="gravity">
+    <header>
+      <h2>Gravity page</h2><p>Release the tiles, then drag and throw them inside the stage.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="gravity" checked> Enable gravity</label>
+    </header>
+    <div class="jtfx-stage jtfx-gravity-board" data-fx-stage>
+      <strong data-fx-body>Kick</strong><strong data-fx-body>Snare</strong><strong data-fx-body>Hi-hat</strong>
+      <strong data-fx-body>Bass</strong><strong data-fx-body>Keys</strong><strong data-fx-body>Vocal chop</strong>
+    </div>
+    <div class="jtfx-controls" data-fx-controls>
+      <button type="button" data-fx-action="release">Release the tiles</button><button type="button" data-fx-action="reset">Reset tiles</button>
+    </div>
+  </article>
+  <article id="exploded" data-fx="exploded">
+    <header>
+      <h2>Exploded view</h2><p>Scroll to separate the layers. Scroll back to fit them together.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="exploded" checked> Animate exploded view</label>
+    </header>
+    <ol class="jtfx-note-list jtfx-caption">
+      <li data-fx-layer data-color="#6ce4d4">Outer sleeve</li>
+      <li data-fx-layer data-color="#bba9ef">Liner notes</li>
+      <li data-fx-layer data-color="#ffc48a">Inner tray</li>
+    </ol>
+    <div class="jtfx-scroll">
+      <div class="jtfx-stage" data-fx-stage>
+        <img class="jtfx-cover" src="assets/exploded.svg" alt="Three separated layers of a sample package" data-fx-still loading="lazy">
+      </div>
+    </div>
+  </article>
+  <article id="jelly" data-fx="jelly">
+    <header>
+      <h2>Jelly scroll</h2><p>Scroll past the cards to bend the covers, then stop to let them settle.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="jelly" checked> Animate jelly cards</label>
+    </header>
+    <div class="jtfx-stage jtfx-cards" data-fx-stage>
+      <figure><img src="assets/photo-3.jpg" alt="Rust-colored rings" data-fx-image data-fx-still loading="lazy"><figcaption>Cover study 01</figcaption></figure>
+      <figure><img src="assets/photo-4.jpg" alt="Purple abstract lines" data-fx-image data-fx-still loading="lazy"><figcaption>Cover study 02</figcaption></figure>
+      <figure><img src="assets/photo-5.jpg" alt="Dark abstract cover" data-fx-image data-fx-still loading="lazy"><figcaption>Cover study 03</figcaption></figure>
+    </div>
+  </article>
+  <article id="road" data-fx="road">
+    <header>
+      <h2>Page road</h2><p>Fold the tiles into a road. Use the arrow keys, WASD or the on-screen buttons to drive.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="road" checked> Enable page road</label>
+    </header>
+    <ol class="jtfx-note-list jtfx-caption">
+      <li data-fx-road-panel><strong>Listen</strong><span>Find a sound.</span></li>
+      <li data-fx-road-panel><strong>Choose</strong><span>Compare licenses.</span></li>
+      <li data-fx-road-panel><strong>Record</strong><span>Make the song yours.</span></li>
+      <li data-fx-road-panel><strong>Release</strong><span>Share your record.</span></li>
+    </ol>
+    <div class="jtfx-stage" data-fx-stage tabindex="-1">
+      <img class="jtfx-cover" src="assets/road.svg" alt="Illustration of a mint car on a road" data-fx-still loading="lazy">
+    </div>
+    <div class="jtfx-controls" data-fx-controls>
+      <button type="button" data-fx-action="drive">Fold and drive</button><button type="button" data-fx-action="forward" data-fx-hold="forward">Forward</button>
+      <button type="button" data-fx-action="back" data-fx-hold="back">Reverse</button><button type="button" data-fx-action="left" data-fx-hold="left">Left</button>
+      <button type="button" data-fx-action="right" data-fx-hold="right">Right</button><button type="button" data-fx-action="reset">Reset road</button>
+    </div>
+  </article>
+  <article id="flavor" data-fx="flavor">
+    <header>
+      <h2>Flavor spin</h2><p>Scroll through three sample editions. The package turns as the label and section color change.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="flavor" checked> Animate flavor spin</label>
+    </header>
+    <ul class="jtfx-note-list jtfx-caption">
+      <li data-fx-flavor data-color="#6ce4d4">Mint</li><li data-fx-flavor data-color="#ffc48a">Peach</li><li data-fx-flavor data-color="#bba9ef">Lavender</li>
+    </ul>
+    <div class="jtfx-scroll">
+      <div class="jtfx-stage" data-fx-stage>
+        <img class="jtfx-cover" src="assets/flavor.svg" alt="Sample mint edition package" data-fx-still loading="lazy">
+      </div>
+    </div>
+  </article>
+  <article id="tunnel" data-fx="tunnel">
+    <header>
+      <h2>Photo tunnel</h2><p>Fly through the covers. Increasing your speed adds more blur to the passing artwork.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="tunnel" checked> Enable photo tunnel</label>
+    </header>
+    <div class="jtfx-stage" data-fx-stage>
+      <div class="jtfx-mosaic" data-fx-still>
+        <img class="jtfx-cover" src="assets/photo-1.jpg" alt="Metallic arches" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-2.jpg" alt="Gold lines" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-3.jpg" alt="Rust rings" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-4.jpg" alt="Purple curves" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-5.jpg" alt="Dark cover study" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-6.jpg" alt="Abstract cover study" data-fx-image loading="lazy">
+      </div>
+    </div>
+    <div class="jtfx-controls" data-fx-controls>
+      <button type="button" data-fx-action="fly">Fly</button><button type="button" data-fx-action="pause">Pause</button>
+      <button type="button" data-fx-action="slower">Slower</button><button type="button" data-fx-action="faster">Faster</button>
+    </div>
+  </article>
+  <article id="spiral" data-fx="spiral">
+    <header>
+      <h2>Spiral gallery</h2><p>Drag the spiral sideways or use the rotate buttons to browse the covers.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="spiral" checked> Enable spiral gallery</label>
+    </header>
+    <div class="jtfx-stage" data-fx-stage>
+      <div class="jtfx-mosaic" data-fx-still>
+        <img class="jtfx-cover" src="assets/photo-6.jpg" alt="Abstract cover study" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-5.jpg" alt="Dark cover study" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-4.jpg" alt="Purple curves" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-3.jpg" alt="Rust rings" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-2.jpg" alt="Gold lines" data-fx-image loading="lazy">
+        <img class="jtfx-cover" src="assets/photo-1.jpg" alt="Metallic arches" data-fx-image loading="lazy">
+      </div>
+    </div>
+    <div class="jtfx-controls" data-fx-controls>
+      <button type="button" data-fx-action="left">Rotate left</button><button type="button" data-fx-action="right">Rotate right</button>
+    </div>
+  </article>
+  <article id="portal" data-fx="portal">
+    <header>
+      <h2>Letter portal</h2><p>Select the highlighted letter to enter the next section.</p>
+      <label class="jtfx-toggle"><input type="checkbox" data-demo-toggle value="portal" checked> Animate letter portal</label>
+    </header>
+    <div class="jtfx-stage" data-fx-stage>
+      <img class="jtfx-cover jtfx-portal-image" src="assets/photo-1.jpg" alt="Metallic cover artwork" data-fx-image loading="lazy">
+      <h3 class="jtfx-portal-title"><span>REC<a href="#portal-destination" data-fx-portal-letter aria-label="O — enter the next section">O</a>RD</span></h3>
+    </div>
+  </article>
+  <section id="portal-destination" class="jtfx-destination" tabindex="-1">
+    <h2>Inside the record</h2>
+    <p>The destination is a regular section. You can reach it with the letter link even when motion is off.</p>
+    <a href="#scatter">Return to the effects</a>
+  </section>
+</main>
+</body>
+</html>

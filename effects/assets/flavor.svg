@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 460">
+  <path fill="#101820" d="M0 0h800v460H0z"/>
+  <path fill="#263e45" d="m194 151 34-23h383v174l-34 24H194z"/>
+  <path fill="#6ce4d4" d="M194 151h383v175H194z"/>
+  <path fill="none" stroke="#142629" stroke-width="2" d="M210 167h351v143H210z"/>
+  <g fill="#142629" font-family="system-ui,sans-serif">
+    <text x="227" y="204" font-size="16">JOEL TRACKS / SAMPLE EDITION</text>
+    <text x="227" y="272" font-size="56" font-weight="700">Mint</text>
+  </g>
+</svg>
