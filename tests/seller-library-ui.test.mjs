@@ -108,7 +108,7 @@ test('an idle, loaded dashboard schedules no reload or automatic editor replacem
 
 test('delayed public catalog responses never redraw the active private editor', async () => {
   const source=await readFile(new URL('../launch.js',import.meta.url),'utf8');
-  const start=source.indexOf("Promise.allSettled([accessAPI('catalog')"),end=source.indexOf('// Show the offer strip',start);
+  const start=source.indexOf("Promise.allSettled([accessAPI('catalog')"),end=source.indexOf('\n});',start)+4;
   assert(start>0&&end>start);
   const pending=[];let replacements=0;
   const ctx=vm.createContext({accessAPI:()=>new Promise(resolve=>pending.push(resolve)),route:()=> 'studio-catalog',renderRoute:()=>replacements++,removeUnavailableCartItems(){}});

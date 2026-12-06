@@ -11,7 +11,7 @@ The secure seller shell now exposes Overview, Beat library & files, Analytics, P
 - Analytics record successful preview starts, favorite-save actions and first cart adds. Anonymous, best-effort action counts start with this integration; they are neither unique people nor verified sales. No visitor identity, IP address or tracking cookie is stored by this feature. Client suppression is 30 seconds per beat/action; database UUID deduplication lasts two days, with a per-beat cap of 300 requests per 10 minutes. Offers are capped at three per email hash and 500 globally per 10 minutes. These are application safeguards, not bot-proof analytics.
 - Visible reporting pages check for changed data every 30 seconds. Editing fields, negotiations and upload/library pages are excluded from polling. No document reload is performed. The sidebar scrolls within its viewport boundary.
 
-The player and discount strip are absent on a fresh customer visit. Explicit Play selection reveals the dock, which remains available when paused and across customer routes. It is hidden in the seller workspace.
+The discount strip is visible at the bottom on a fresh customer visit. Explicit Play selection reveals the player beneath it. The player remains available when paused and across customer routes. Both are hidden in the seller workspace.
 
 ## Backend and verification
 

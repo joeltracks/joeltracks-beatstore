@@ -16,7 +16,7 @@ function calculateBulkDeal(prices) {
 let bulkDockObserver;
 function syncBulkVisibility(){
   const player=document.getElementById('player'),banner=document.getElementById('bulk-banner');
-  if(banner)banner.hidden=!player?.hasChildNodes()||route().startsWith('studio');
+  if(banner)banner.hidden=route().startsWith('studio');
   if(player&&banner)syncBulkDock();
 }
 function syncBulkDock() {

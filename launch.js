@@ -148,5 +148,5 @@ Promise.allSettled([accessAPI('catalog'),accessAPI('access/status')]).then(([cat
   // Public startup requests must not replace a seller's active editor/file inputs.
   if(!route().startsWith('studio'))renderRoute();
 });
-// Show the offer strip only when there is a published beat/player to dock above.
+// Keep the announcement and the measured dock in sync when the catalog changes.
 document.addEventListener('jt:catalog',syncBulkVisibility);

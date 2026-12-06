@@ -1,6 +1,7 @@
 /* Automatic bulk offers, using the existing storefront tokens. */
-#bulk-banner {position:fixed;left:0;right:0;bottom:var(--player-dock-height,88px);z-index:7;display:flex;align-items:center;min-height:32px;background:var(--color-primary);color:var(--color-primary-foreground);font-size:var(--text-caption);line-height:var(--text-caption--line-height);overflow:hidden}
+#bulk-banner {position:fixed;left:0;right:0;bottom:var(--player-dock-height,0px);z-index:7;display:flex;align-items:center;min-height:32px;background:var(--color-primary);color:var(--color-primary-foreground);font-size:var(--text-caption);line-height:var(--text-caption--line-height);overflow:hidden}
 #bulk-banner:empty,body[data-view=studio] #bulk-banner {display:none}
+body:has(#player:empty) #bulk-banner {padding-bottom:env(safe-area-inset-bottom)}
 body[data-view=store] {padding-bottom:calc(var(--listening-dock-height,132px) + var(--space-2))}
 body[data-view=store] #notice {bottom:calc(var(--listening-dock-height,132px) + var(--space-4))}
 html {scroll-padding-bottom:calc(var(--listening-dock-height,132px) + var(--space-4))}
