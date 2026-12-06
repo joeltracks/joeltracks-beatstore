@@ -44,7 +44,7 @@ const compactCatalog=matchMedia('(max-width:900px)');
 let catalogFiltersOpen=false;
 let agreementsReviewed = false;
 const offerStatuses = ['Offer received','Counter offered','Terms agreed','Declined'];
-const route = () => location.hash.slice(1) || 'store';
+const route = () => location.hash === '#beat-catalog' ? 'store' : location.hash.slice(1) || 'store';
 const beat = id => tracks.find(item=>item.id===id);
 const tier = id => tiers.find(item=>item.id===id);
 function cartLicense(item) {
@@ -144,7 +144,8 @@ function renderRoute(change=false) {
   renderPlayer();
   syncPlayButtons();
   afterRender();
-  if(change) {
+  if(location.hash==='#beat-catalog')focusBeatCatalog();
+  else if(change) {
     window.scrollTo({top:0,behavior:'instant'});
     main.focus({preventScroll:true});
   }

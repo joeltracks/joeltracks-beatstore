@@ -7,11 +7,14 @@ export async function mount(ctx) {
   if (!link?.getAttribute('href')?.startsWith('#')) throw new Error('Provide a headline letter link to the next section');
   const destination = document.getElementById(decodeURIComponent(link.hash.slice(1)));
   if (!destination) throw new Error('Portal destination was not found');
-  const background = await photo(ctx, artwork(root)[0]);
+  // A DOM backdrop can show published cover art without a second, CORS-enabled texture request.
+  const domBackdrop = stage.hasAttribute('data-fx-portal-backdrop');
+  const background = domBackdrop ? null : await photo(ctx, artwork(root)[0]);
   const glyph = document.createElement('canvas');
   glyph.width = glyph.height = 384;
   const draw = glyph.getContext('2d');
-  draw.font = '900 290px system-ui';
+  const { fontFamily, fontWeight } = getComputedStyle(link);
+  draw.font = `${fontWeight} 290px ${fontFamily}`;
   draw.fillStyle = '#fff';
   draw.textAlign = 'center';
   draw.textBaseline = 'middle';
@@ -20,7 +23,7 @@ export async function mount(ctx) {
   const u = {
     map: { value: background }, glyph: { value: glyphMap }, progress: { value: 0 },
     origin: { value: new THREE.Vector2(.5, .5) }, size: { value: new THREE.Vector2(.25, .35) },
-    aspect: { value: 1 }, imageAspect: { value: background.image.width / background.image.height }
+    aspect: { value: 1 }, imageAspect: { value: background ? background.image.width / background.image.height : 1 }
   };
   plane(ctx, shader(ctx, u, `
     uniform sampler2D map, glyph;
@@ -35,8 +38,12 @@ export async function mount(ctx) {
       float inBounds = step(0., letterUV.x) * step(0., letterUV.y) * step(letterUV.x, 1.) * step(letterUV.y, 1.);
       float letter = texture2D(glyph, letterUV).a * inBounds;
       float fill = smoothstep(.53, .94, progress);
-      vec3 color = texture2D(map, coverUV((vUv - .5) * mix(1.18, 1., progress) + .5, aspect, imageAspect)).rgb;
-      gl_FragColor = vec4(mix(vec3(.005,.01,.016), color, max(letter, fill)), smoothstep(0., .16, progress));
+      float opening = max(letter, fill);
+      float fade = smoothstep(0., .16, progress);
+      ${domBackdrop ? 'gl_FragColor = vec4(vec3(.005,.01,.016), fade * (1. - opening));' : `
+        vec3 color = texture2D(map, coverUV((vUv - .5) * mix(1.18, 1., progress) + .5, aspect, imageAspect)).rgb;
+        gl_FragColor = vec4(mix(vec3(.005,.01,.016), color, opening), fade);
+      `}
       #include <colorspace_fragment>
     }
   `, undefined, { transparent: true }));
@@ -44,6 +51,7 @@ export async function mount(ctx) {
   function enter() {
     playing = false;
     u.progress.value = 0;
+    if (domBackdrop) stage.style.removeProperty('--jt-portal-progress');
     if (!link.isConnected || !destination.isConnected) return;
     destination.focus({ preventScroll: true });
     destination.scrollIntoView({ behavior: 'instant', block: 'start' });
@@ -51,7 +59,8 @@ export async function mount(ctx) {
   // A click still reaches its destination if the performance guard interrupts the zoom.
   ctx.signal.addEventListener('abort', () => { if (playing) enter(); }, { once: true });
   ctx.on(link, 'click', event => {
-    if (!root.hasAttribute('data-fx-active') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!root.hasAttribute('data-fx-active') || event.defaultPrevented || event.button !== 0 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     if (playing) return;
     const frame = stage.getBoundingClientRect(), letter = link.getBoundingClientRect();
@@ -69,6 +78,7 @@ export async function mount(ctx) {
       if (!playing) return false;
       elapsed += dt;
       u.progress.value = smooth(clamp(elapsed / .85));
+      if (domBackdrop) stage.style.setProperty('--jt-portal-progress', u.progress.value.toFixed(4));
       if (elapsed >= .9) enter();
       return playing;
     }

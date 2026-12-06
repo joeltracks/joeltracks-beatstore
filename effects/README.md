@@ -4,7 +4,7 @@ Run `node effects/serve.mjs` from the repository and open [the standalone previe
 
 ## Add an effect to a page
 
-Copy `effects.css`, `init.js`, `support.js` and the nested `effects/` module directory together to your public assets. Place your still image or static markup inside the stage. Keep its image dimensions or reserve space with CSS so the layout is identical with motion off. Add sections and controls using the examples in `index.html`. All effect IDs default to off in the drop-in initializer. The preview enables all ten for review.
+Copy `effects.css`, `init.js`, `runtime.js`, `support.js` and the nested `effects/` module directory together to your public assets. Place your still image or static markup inside the stage. Keep its image dimensions or reserve space with CSS so the layout is identical with motion off. Add sections and controls using the examples in `index.html`. All effect IDs default to off in the drop-in initializer. The preview enables all ten for review.
 
 ```html
 <link rel="stylesheet" href="/interactive/effects.css">

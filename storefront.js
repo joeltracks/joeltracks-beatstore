@@ -1,13 +1,39 @@
 // Original JT storefront, informed by measured catalog/pricing patterns in the reference.
+function spotlightBeat(){
+  return tracks.find(item=>item.id===featureSettings.beatId&&item.status==='Published')||tracks.find(item=>item.status==='Published');
+}
 function featuredStoreBeat(){
-  const track=tracks.find(item=>item.id===featureSettings.beatId&&item.status==='Published')||tracks.find(item=>item.status==='Published');
+  const track=spotlightBeat();
   if(!track)return '';
   const inCart=cartRows().some(item=>item.beatId===track.id);
   return '<article class="featured-beat store-spotlight"><div class="featured-art"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="160" height="160"><button class="feature-play" data-action="play" data-id="'+escapeHTML(track.id)+'" aria-label="Play featured beat '+escapeHTML(track.title)+'">'+icon('play',24)+'</button></div><div class="featured-info"><span class="subtle-label">'+escapeHTML(featureSettings.label)+'</span><h2>'+beatPageLink(track)+'</h2><p>'+escapeHTML(track.genre)+' <span>·</span> '+track.bpm+' BPM <span>·</span> '+escapeHTML(track.key)+'</p><div class="spotlight-tags">'+track.tags.slice(0,3).map(tagButton).join('')+'</div></div><button class="btn spotlight-buy" data-action="'+(inCart?'remove':'choose')+'" data-id="'+escapeHTML(track.id)+'" aria-label="'+(inCart?'Remove featured beat ':'Add featured beat ')+escapeHTML(track.title)+(inCart?' from cart':' to cart')+'">'+icon(inCart?'x':'plus',18)+'<span class="spotlight-buy-label">'+(inCart?'Remove from cart':'Choose license')+'</span></button></article>';
 }
+function storePortalIntro(){
+  const track=spotlightBeat();
+  const artwork=track?.artworkUrl?'<img src="'+artURL(track)+'" alt="" decoding="async">':'';
+  return '<div class="shell store-portal-host" data-fx="portal"><section class="store-intro store-portal" aria-labelledby="hero-title" data-fx-stage data-fx-portal-backdrop>'
+    +'<div class="store-portal-backdrop" aria-hidden="true">'+artwork+'</div>'
+    +'<div class="intro-copy" data-enter><p class="section-label">JT / Beat store</p>'
+    +'<h1 id="hero-title" aria-label="Find your next beat">Find your next be<a class="store-portal-letter" href="#beat-catalog" data-fx-portal-letter aria-label="Open the beat library">a</a>t</h1>'
+    +'<p class="intro-description">R&B, Afro and Trap beats from Joel Tracks. Licenses from '+startingPrice()+'.</p></div>'
+    +'<a class="text-link store-license-link" href="#licenses">Compare licenses '+icon('external',16)+'</a></section></div>';
+}
+function focusBeatCatalog(){
+  const catalog=document.getElementById('beat-catalog');
+  if(!catalog)return;
+  catalog.focus({preventScroll:true});
+  catalog.scrollIntoView({behavior:'instant',block:'start'});
+}
+// The link remains usable when the renderer is loading, disabled or unavailable.
+document.addEventListener('click',event=>{
+  if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  if(!event.target.closest('[data-fx-portal-letter]'))return;
+  event.preventDefault();
+  focusBeatCatalog();
+});
 function renderReferenceStore(){
   const refinementsOpen=!compactCatalog.matches||catalogFiltersOpen;
-  nav('<section class="shell store-intro" aria-labelledby="hero-title"><div class="intro-copy" data-enter><p class="section-label">JT / Beat store</p><h1 id="hero-title">Find your next beat</h1><p class="intro-description">R&B, Afro and Trap beats from Joel Tracks. Licenses from '+startingPrice()+'.</p></div><a class="text-link store-license-link" href="#licenses">Compare licenses '+icon('external',16)+'</a></section><section class="shell catalog store-catalog" id="beat-catalog" aria-labelledby="catalog-title" tabindex="-1"><div class="catalog-stage"><div class="store-catalog-top"><div><h2 id="catalog-title">Beat library</h2><span id="catalog-count" class="catalog-count" role="status"></span></div><a href="#cart" class="store-cart-summary">'+icon('cart',19)+'<span>'+cartRows().length+' in cart</span><strong>'+cash(total())+'</strong></a></div>'+featuredStoreBeat()+'<div class="catalog-tools" id="catalog-tools"><div class="catalog-toolbar"><div class="tabs" aria-label="Beat categories" id="categories"></div><label class="search-field">'+icon('search',19)+'<input type="search" id="search" aria-label="Search beat titles and tags" value="'+escapeHTML(query)+'" placeholder="Search beats or tags"></label></div><details class="catalog-refinements" id="catalog-refinements"'+(refinementsOpen?' open':'')+'><summary><span>Tags & sort</span><small id="filter-summary"></small>'+icon('down',16)+'</summary><div class="store-filter-bottom"><div class="tag-filter"><span>Explore tags</span><div class="tags" id="catalog-tags" aria-label="Filter by tag"></div></div><label class="sort-label">Sort<select class="sort" id="sort"><option value="newest">Newest releases</option><option value="title">Title A–Z</option><option value="bpm">BPM low to high</option></select></label></div></details></div><div id="results"></div></div></section>'+shoppingSteps()+'<section class="shell store-license-section" aria-labelledby="store-license-title"><div class="store-section-heading"><div><p class="section-label">Know your license</p><h2 id="store-license-title">Choose the files your release needs</h2></div><a class="text-link" href="#licenses">All license details '+icon('arrow',18)+'</a></div>'+referenceLicenseCards()+'<p class="license-review-note">Full license agreements will be available for review before checkout opens.</p></section>'+storeQuestions());
+  nav(storePortalIntro()+'<section class="shell catalog store-catalog" id="beat-catalog" aria-labelledby="catalog-title" tabindex="-1"><div class="catalog-stage"><div class="store-catalog-top"><div><h2 id="catalog-title">Beat library</h2><span id="catalog-count" class="catalog-count" role="status"></span></div><a href="#cart" class="store-cart-summary">'+icon('cart',19)+'<span>'+cartRows().length+' in cart</span><strong>'+cash(total())+'</strong></a></div>'+featuredStoreBeat()+'<div class="catalog-tools" id="catalog-tools"><div class="catalog-toolbar"><div class="tabs" aria-label="Beat categories" id="categories"></div><label class="search-field">'+icon('search',19)+'<input type="search" id="search" aria-label="Search beat titles and tags" value="'+escapeHTML(query)+'" placeholder="Search beats or tags"></label></div><details class="catalog-refinements" id="catalog-refinements"'+(refinementsOpen?' open':'')+'><summary><span>Tags & sort</span><small id="filter-summary"></small>'+icon('down',16)+'</summary><div class="store-filter-bottom"><div class="tag-filter"><span>Explore tags</span><div class="tags" id="catalog-tags" aria-label="Filter by tag"></div></div><label class="sort-label">Sort<select class="sort" id="sort"><option value="newest">Newest releases</option><option value="title">Title A–Z</option><option value="bpm">BPM low to high</option></select></label></div></details></div><div id="results"></div></div></section>'+shoppingSteps()+'<section class="shell store-license-section" aria-labelledby="store-license-title"><div class="store-section-heading"><div><p class="section-label">Know your license</p><h2 id="store-license-title">Choose the files your release needs</h2></div><a class="text-link" href="#licenses">All license details '+icon('arrow',18)+'</a></div>'+referenceLicenseCards()+'<p class="license-review-note">Full license agreements will be available for review before checkout opens.</p></section>'+storeQuestions());
   $('#catalog-refinements').addEventListener('toggle',event=>{
     if(compactCatalog.matches)catalogFiltersOpen=event.currentTarget.open;
   });
