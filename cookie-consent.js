@@ -2,6 +2,8 @@
 const cookieChoiceName = location.protocol === 'https:' ? '__Host-jt-cookie-choice' : 'jt-cookie-choice-local';
 const cookieChoiceMaxAge = 180 * 24 * 60 * 60;
 const cookieNotice = document.getElementById('cookie-consent');
+const cookieToggle = cookieNotice.querySelector('.cookie-toggle');
+const cookiePanel = document.getElementById('cookie-settings-panel');
 let dismissedForPage = false;
 let settingsTrigger = null;
 let lastCookieChoice;
@@ -28,9 +30,23 @@ function measureCookieNotice() {
   document.documentElement.style.setProperty('--cookie-notice-height', cookieNotice.offsetHeight + 'px');
 }
 
+function setCookiePanelOpen(open) {
+  if (!open && !cookieNotice.hidden && cookiePanel.contains(document.activeElement)) {
+    cookieToggle.focus({ preventScroll: true });
+  }
+  cookieNotice.dataset.open = String(open);
+  cookieToggle.setAttribute('aria-expanded', String(open));
+  cookiePanel.inert = !open;
+  cookiePanel.setAttribute('aria-hidden', String(!open));
+}
+
 function syncCookieNotice() {
   const choice = getCookieChoice();
-  cookieNotice.hidden = Boolean(choice && !settingsTrigger);
+  const hide = Boolean(choice && !settingsTrigger);
+  const focusWillHide = hide && !cookieNotice.hidden && cookieNotice.contains(document.activeElement);
+  cookieNotice.hidden = hide;
+  if (hide) setCookiePanelOpen(false);
+  if (focusWillHide) document.getElementById('main')?.focus({ preventScroll: true });
   measureCookieNotice();
   if (choice !== lastCookieChoice) {
     lastCookieChoice = choice;
@@ -42,11 +58,13 @@ function restoreCookieFocus() {
   const trigger = settingsTrigger;
   const focusedInNotice = cookieNotice.contains(document.activeElement);
   settingsTrigger = null;
+  setCookiePanelOpen(false);
   syncCookieNotice();
   if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-  else if (trigger || focusedInNotice) {
+  else if (trigger || (focusedInNotice && cookieNotice.hidden)) {
     document.getElementById('main')?.focus({ preventScroll: true });
   }
+  else if (focusedInNotice) cookieToggle.focus({ preventScroll: true });
 }
 
 function saveCookieChoice(choice) {
@@ -84,20 +102,25 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 if (typeof ResizeObserver === 'function') new ResizeObserver(measureCookieNotice).observe(cookieNotice);
 else window.addEventListener('resize', measureCookieNotice);
 
+cookieToggle.addEventListener('click', () => {
+  if (cookieNotice.dataset.open === 'true') restoreCookieFocus();
+  else setCookiePanelOpen(true);
+});
 document.addEventListener('click', event => {
   const settings = event.target.closest('[data-cookie-settings]');
   if (settings) {
     settingsTrigger = settings;
     cookieNotice.querySelector('[role="status"]').textContent = '';
     syncCookieNotice();
-    cookieNotice.querySelector('h2').focus({ preventScroll: true });
+    setCookiePanelOpen(true);
+    cookieToggle.focus({ preventScroll: true });
     return;
   }
   const choice = event.target.closest('#cookie-consent [data-cookie-choice]')?.dataset.cookieChoice;
   if (choice === 'granted' || choice === 'denied') saveCookieChoice(choice);
 });
 cookieNotice.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && settingsTrigger && getCookieChoice()) {
+  if (event.key === 'Escape' && cookieNotice.dataset.open === 'true') {
     event.preventDefault();
     restoreCookieFocus();
   }
@@ -105,6 +128,7 @@ cookieNotice.addEventListener('keydown', event => {
 
 // The prototype stored activity counts locally. Current analytics only use consented aggregate events.
 try { localStorage.removeItem('jt:store:metrics'); } catch {}
+setCookiePanelOpen(false);
 syncCookieNotice();
 
 function showCookiePolicy() {

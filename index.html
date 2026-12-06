@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="bulk-deals.css?v=20261206-banner">
   <link rel="stylesheet" href="launch.css?v=20261124-workspace1">
   <link rel="stylesheet" href="store-portal.css?v=1">
-  <link rel="stylesheet" href="cookie-consent.css?v=1">
+  <link rel="stylesheet" href="cookie-consent.css?v=2">
   <script defer src="bulk-deals.js?v=20261206-banner"></script>
   <script defer src="catalog.js?v=20261123-access2"></script>
   <script defer src="design.js?v=20261124-workspace1"></script>
@@ -44,7 +44,7 @@
   <script defer src="license-settings.js?v=20261123-file-tiers1"></script>
   <script defer src="beat-details.js?v=20261123-access2"></script>
   <script defer src="footer.js?v=20261123-access2"></script>
-  <script defer src="cookie-consent.js?v=1"></script>
+  <script defer src="cookie-consent.js?v=2"></script>
   <script defer src="app.js?v=20261206-consent1"></script>
   <script defer src="assets/vendor/sha256.umd.min.js"></script>
   <script defer src="seller-uploads.js?v=20261124-workspace1"></script>
@@ -64,15 +64,26 @@
   <footer id="footer"></footer>
   <aside id="bulk-banner" aria-label="Bulk beat discounts" tabindex="0"></aside>
   <aside id="player" aria-label="Beat player"></aside>
-  <aside id="cookie-consent" aria-labelledby="cookie-consent-title" hidden>
-    <div>
-      <h2 id="cookie-consent-title" tabindex="-1">Cookie choices</h2>
-      <p>Essential cookies keep the site working. Optional cookies and scripts let us count beat activity and enable the letter portal animation. <a class="text-link" href="#cookies">Read the cookie policy</a>.</p>
-      <p role="status"></p>
-    </div>
-    <div class="cookie-actions">
-      <button class="btn secondary" type="button" data-cookie-choice="denied">Decline optional</button>
-      <button class="btn secondary" type="button" data-cookie-choice="granted">Accept optional</button>
+  <aside id="cookie-consent" class="t-acc" data-open="false" aria-labelledby="cookie-consent-title" hidden>
+    <h2 id="cookie-consent-title">
+      <button class="t-acc-head cookie-toggle" type="button" aria-expanded="false" aria-controls="cookie-settings-panel">
+        <span>Cookie choices</span>
+        <span class="t-acc-chevron" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10L8 6L12 10"/></svg>
+        </span>
+      </button>
+    </h2>
+    <div class="t-acc-panel" id="cookie-settings-panel" aria-hidden="true" inert>
+      <div class="t-acc-panel-inner">
+        <div class="cookie-panel-content">
+          <p>Essential cookies keep the site working. Optional cookies and scripts let us count beat activity and enable the letter portal animation. <a class="text-link" href="#cookies">Read the cookie policy</a>.</p>
+          <div class="cookie-actions">
+            <button class="btn secondary" type="button" data-cookie-choice="denied">Decline optional</button>
+            <button class="btn secondary" type="button" data-cookie-choice="granted">Accept optional</button>
+          </div>
+          <p role="status"></p>
+        </div>
+      </div>
     </div>
   </aside>
   <dialog id="modal" aria-labelledby="modal-title"></dialog>
