@@ -1,4 +1,5 @@
 import type {Hono} from 'hono';
+import {getCookie} from 'hono/cookie';
 import type {Bindings} from './app.ts';
 import type {SellerGuard} from './upload-routes.ts';
 import {createDashboardRepository,validateFeature,validateLicense,validateOffer,type DashboardDependencies} from './dashboard.ts';
@@ -35,6 +36,8 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
   return dashboardRepository(c.env,d).createOffer(data,await keyedHash(c.env.SELLER_SESSION_SECRET||'isolated-test-only','email' in data?data.email:''));
  }));
  app.post('/api/activity',async c=>{
+  const choiceCookie=c.env.APP_ORIGIN?.startsWith('https:')?'__Host-jt-cookie-choice':'jt-cookie-choice-local';
+  if(getCookie(c,choiceCookie)!=='v1.granted')return c.body(null,204);
   const data=await c.req.json();if(!data||!validId(data.id)||!validId(data.beatId)||!['play','favorite','cart'].includes(data.kind))return c.json({error:'Invalid event.'},400);
   if(dashboardConfigured(c.env,d))await dashboardRepository(c.env,d).event(data.id,data.beatId,data.kind);
   return c.body(null,204);

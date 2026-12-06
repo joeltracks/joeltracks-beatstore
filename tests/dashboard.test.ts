@@ -42,11 +42,18 @@ test('public offers return a reference without exposing inbox records or creatin
  assert.equal((await f.app.fetch(request('/api/checkout',{},''),env)).status,503);
  assert.equal((await f.app.fetch(request('/api/seller/seen',{kind:'offers'}),env)).status,200);
 });
-test('anonymous action recording accepts only typed UUID events and no settings mutations',async()=>{
- const f=fixture();assert.equal((await f.app.fetch(request('/api/activity',{id,beatId:id,kind:'play'},''),env)).status,204);
+test('activity recording requires current consent and accepts only typed UUID events',async()=>{
+ const f=fixture(),event={id,beatId:id,kind:'play'};
+ const activity=(data:unknown,choice:string)=>f.app.fetch(request('/api/activity',data,choice),env);
+ for (const choice of ['', '__Host-jt-cookie-choice=v1.denied', '__Host-jt-cookie-choice=v0.granted']) {
+  assert.equal((await activity(event,choice)).status,204);
+ }
+ assert.equal(f.writes.length,0);
+ const granted='__Host-jt-cookie-choice=v1.granted';
+ assert.equal((await activity(event,granted)).status,204);
  assert.deepEqual(f.writes[0],[id,id,'play']);
- assert.equal((await f.app.fetch(request('/api/activity',{id,beatId:id,kind:'sale'},''),env)).status,400);
- assert.equal((await f.app.fetch(request('/api/activity',{id:'bad',beatId:id,kind:'play'},''),env)).status,400);
+ assert.equal((await activity({...event,kind:'sale'},granted)).status,400);
+ assert.equal((await activity({...event,id:'bad'},granted)).status,400);
 });
 test('license validation retains approved file packages and rejects invalid shares or delivery',()=>{
  for(const tier of Object.values(initialLicenseSettings)){

@@ -5,6 +5,7 @@ function applyStoreSettings(settings){
 }
 const recordedActions=new Map();
 function recordStoreAction(beatId,kind){
+  if(!hasOptionalCookieConsent())return;
   if(!beat(beatId)||route().startsWith('studio'))return;
   const key=beatId+':'+kind,now=Date.now();if(now-(recordedActions.get(key)||0)<30000)return;recordedActions.set(key,now);
   accessAPI('activity',{id:crypto.randomUUID(),beatId,kind}).catch(()=>{});

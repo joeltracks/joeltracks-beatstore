@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="bulk-deals.css?v=20261206-banner">
   <link rel="stylesheet" href="launch.css?v=20261124-workspace1">
   <link rel="stylesheet" href="store-portal.css?v=1">
+  <link rel="stylesheet" href="cookie-consent.css?v=1">
   <script defer src="bulk-deals.js?v=20261206-banner"></script>
   <script defer src="catalog.js?v=20261123-access2"></script>
   <script defer src="design.js?v=20261124-workspace1"></script>
@@ -43,16 +44,17 @@
   <script defer src="license-settings.js?v=20261123-file-tiers1"></script>
   <script defer src="beat-details.js?v=20261123-access2"></script>
   <script defer src="footer.js?v=20261123-access2"></script>
-  <script defer src="app.js?v=20261206-portal1"></script>
+  <script defer src="cookie-consent.js?v=1"></script>
+  <script defer src="app.js?v=20261206-consent1"></script>
   <script defer src="assets/vendor/sha256.umd.min.js"></script>
   <script defer src="seller-uploads.js?v=20261124-workspace1"></script>
   <script defer src="seller-publishing.js?v=20261124-workspace1"></script>
   <script defer src="seller-workspace.js?v=20261124-workspace1"></script>
-  <script defer src="store-management.js?v=20261124-workspace1"></script>
+  <script defer src="store-management.js?v=20261206-consent1"></script>
   <script defer src="seller-auth.js?v=20261124-workspace1"></script>
-  <script defer src="launch.js?v=20261124-workspace1"></script>
+  <script defer src="launch.js?v=20261206-consent1"></script>
   <script type="module" src="motion.js?v=20261123-access2"></script>
-  <script type="module" src="store-portal.js?v=1"></script>
+  <script type="module" src="store-portal.js?v=2"></script>
 </head>
 <body>
   <!-- Joel Tracks storefront. Locally served fonts; server-authorized order access. -->
@@ -62,6 +64,17 @@
   <footer id="footer"></footer>
   <aside id="bulk-banner" aria-label="Bulk beat discounts" tabindex="0"></aside>
   <aside id="player" aria-label="Beat player"></aside>
+  <aside id="cookie-consent" aria-labelledby="cookie-consent-title" hidden>
+    <div>
+      <h2 id="cookie-consent-title" tabindex="-1">Cookie choices</h2>
+      <p>Essential cookies keep the site working. Optional cookies and scripts let us count beat activity and enable the letter portal animation. <a class="text-link" href="#cookies">Read the cookie policy</a>.</p>
+      <p role="status"></p>
+    </div>
+    <div class="cookie-actions">
+      <button class="btn secondary" type="button" data-cookie-choice="denied">Decline optional</button>
+      <button class="btn secondary" type="button" data-cookie-choice="granted">Accept optional</button>
+    </div>
+  </aside>
   <dialog id="modal" aria-labelledby="modal-title"></dialog>
   <div id="notice" role="status" aria-live="polite"></div>
   <audio id="audio" preload="metadata"></audio>

@@ -119,7 +119,6 @@ function announce(text) {
 function metric(id, type, delta=1) {
   metrics[id] ||= {};
   metrics[id][type] = Math.max(0,(metrics[id][type]||0)+delta);
-  save('metrics',metrics);
 }
 function nav(html) {main.innerHTML=html;}
 function editBeat(id) {openBeatEditor(id);}
@@ -135,6 +134,7 @@ function renderRoute(change=false) {
   else if (current==='purchases'||current==='purchases-confirm') showPurchases();
   else if (current==='offers') showBuyerOffers();
   else if (current==='contacts') showContacts();
+  else if (current==='cookies') showCookiePolicy();
   else if (current==='blog') showBlog();
   else if (current.startsWith('article-')) showArticle(current.slice(8));
   else if (current.startsWith('beat-')) showBeatPage(current.slice(5));
