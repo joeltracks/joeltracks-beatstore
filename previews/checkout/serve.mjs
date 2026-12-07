@@ -7,6 +7,7 @@ const files = new Map([
   ['/', new URL('index.html', import.meta.url)],
   ['/checkout.css', new URL('checkout.css', import.meta.url)],
   ['/checkout.js', new URL('checkout.js', import.meta.url)],
+  ['/bulk-deals.js', new URL('../../bulk-deals.js', import.meta.url)],
   ...['/design-system/tokens.css', '/assets/fonts/poppins.css', '/assets/branding/soft-seal/joel-tracks.svg'].map(path => [path, new URL('../..' + path, import.meta.url)])
 ]);
 

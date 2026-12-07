@@ -38,6 +38,7 @@ function token() {
 const testEmail = email => /^[a-z0-9-]+@example\.invalid$/i.test(email || '');
 const transactions = new Map();
 const captured = new Map();
+const recoveries = new Map();
 const blobs = new Map(files.map(row => [row.key, row]));
 const env = {
   APP_ORIGIN: origin,
@@ -86,6 +87,12 @@ function application() {
       queue: repository,
       async submit(email) {
         assert.ok(testEmail(email.to), 'Only reserved test addresses may be captured.');
+        if (email.idempotencyKey.startsWith('order-access/')) {
+          const recovery = recoveries.get(email.to);
+          assert.ok(recovery, 'No shopper requested this test recovery email.');
+          recovery.email = email;
+          return 'local_' + randomUUID().replaceAll('-', '');
+        }
         const receipt = { ...email, reference: /^Order (JT-[a-f0-9]{32})$/m.exec(email.text)?.[1] };
         assert.ok(receipt.reference);
         assert.ok(!captured.has(receipt.reference), 'Each test order must have only one confirmation.');
@@ -99,8 +106,9 @@ function application() {
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
-const allowed = /^\/api\/(quotes(?:\/[a-f0-9-]+\/accept)?|payment-attempts(?:\/[a-zA-Z0-9-]+(?:\/verify)?)?|access\/(exchange|order|files\/[a-f0-9-]+|agreements\/[a-f0-9-]+))$/;
+const allowed = /^\/api\/(quotes(?:\/[a-f0-9-]+\/accept)?|payment-attempts(?:\/[a-zA-Z0-9-]+(?:\/verify)?)?|access\/(exchange|order|logout|files\/[a-f0-9-]+|agreements\/[a-f0-9-]+))$/;
 const testTiers = Object.keys(packages);
+const emailToken = mail => /\/access#token=([a-f0-9]{64})/.exec(mail?.text ?? '')?.[1];
 
 async function fetchPreview(request) {
   const { db, app, dependencies } = application();
@@ -113,7 +121,7 @@ async function fetchPreview(request) {
     if (result?.pricingVersion !== 'synthetic-test' || result?.items?.length !== testTiers.length) {
       return json({ error: 'The test catalog has not been prepared.' }, 503);
     }
-    return json({ beatId: beats[0].id, currency: result.currency, tiers: result.items.map(item => ({
+    return json({ beats: beats.map(({ id, title }) => ({ id, title })), currency: result.currency, tiers: result.items.map(item => ({
       tierId: item.tierId, licenseName: item.licenseName, priceCents: item.priceCents, delivery: item.delivery
     })) });
   }
@@ -124,10 +132,11 @@ async function fetchPreview(request) {
       return json({ error: 'Use sample details and the test beat for this checkout.' }, 400);
     }
   }
-  if (path === '/preview/payment-result' && request.method === 'POST') {
+  if (['/preview/payment-result', '/preview/access-link'].includes(path) && request.method === 'POST') {
     const { reference, result } = await request.json().catch(() => ({})) ?? {};
     const transaction = transactions.get(reference);
-    if (!transaction || !['success', 'pending', 'failed'].includes(result)) {
+    if (!transaction) return json({ error: 'The test payment session is no longer available.' }, 404);
+    if (result !== undefined && !['success', 'pending', 'failed'].includes(result)) {
       return json({ error: 'Choose a valid test payment result.' }, 400);
     }
     const status = await app.fetch(new Request(origin + '/api/payment-attempts/' + reference, {
@@ -135,7 +144,28 @@ async function fetchPreview(request) {
     }), env);
     if (!status.ok) return status;
     const previous = (await status.json()).payment;
-    if (previous.status !== 'paid' && previous.status !== 'failed') {
+    if (path === '/preview/access-link') {
+      if (previous.status !== 'paid') return json({ error: 'Verify the payment before requesting a link.' }, 409);
+      const email = transaction.buyerEmail;
+      if (recoveries.has(email)) return json({ error: 'A link request is already in progress.' }, 429);
+      const recovery = {};
+      recoveries.set(email, recovery);
+      try {
+        const queued = await app.fetch(new Request(origin + '/api/access/request', {
+          method: 'POST',
+          headers: { Origin: origin, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, reference: previous.orderReference })
+        }), env);
+        if (!queued.ok) return queued;
+        await processAccessEmails(env, dependencies);
+        const deliveryToken = emailToken(recovery.email);
+        return deliveryToken ? json({ deliveryToken }) :
+          json({ error: 'A link has not arrived. Wait before requesting another.' }, 429);
+      } finally {
+        recoveries.delete(email);
+      }
+    }
+    if (result && previous.status !== 'paid' && previous.status !== 'failed') {
       transaction.status = result;
       if (result === 'success') transaction.paidAt = new Date().toISOString();
     }
@@ -146,11 +176,10 @@ async function fetchPreview(request) {
     if (!verified.ok) return verified;
     const { payment } = await verified.json();
     if (payment.status !== 'paid') return json({ payment });
-    await processAccessEmails(env, dependencies);
-    const receipt = captured.get(payment.orderReference);
-    const deliveryToken = /\/access#token=([a-f0-9]{64})/.exec(receipt?.text ?? '')?.[1];
-    if (!deliveryToken) return json({ error: 'The test payment verified. The confirmation is still unavailable.' }, 503);
-    return json({ payment, deliveryToken });
+    try { await processAccessEmails(env, dependencies); }
+    catch { console.error('Local confirmation is still pending.'); }
+    const deliveryToken = emailToken(captured.get(payment.orderReference));
+    return json({ payment, deliveryToken, email: transaction.buyerEmail, emailStatus: deliveryToken ? 'captured' : 'preparing' });
   }
   return allowed.test(path) ? app.fetch(request, env) : json({ error: 'Not available in the test.' }, 404);
 }
@@ -201,6 +230,11 @@ if (process.argv.includes('--serve')) {
     }), 201);
     assert.deepEqual(quote.items.map(line => line.delivery), items.map(item => packages[item.tierId]));
     assert.ok(quote.items.every(item => /test/i.test(item.agreement) && !('assets' in item)));
+    if (label === 'Mixed') {
+      assert.equal(quote.discountCents, Math.round(quote.subtotalCents * 0.15));
+      assert.equal(quote.totalCents, quote.subtotalCents - quote.discountCents);
+      assert.equal(quote.items.reduce((sum, line) => sum + line.totalCents, 0), quote.totalCents);
+    }
     if (process.argv.includes('--check-license-drafts')) {
       for (const item of quote.items) {
         assert.equal(item.templateVersion, 'jt-nonexclusive-review-2026-12-07-v1');
@@ -228,6 +262,10 @@ if (process.argv.includes('--serve')) {
       assert.equal(outcome.status, result);
       assert.ok(!deliveryToken && !captured.has(order.reference));
       assert.equal((await request('/api/access/order')).status, 401);
+      assert.equal((await request('/preview/access-link', { reference: payment.reference })).status, 409);
+      const { payment: sameAttempt } = await success(request('/api/payment-attempts', { orderReference: order.reference }));
+      assert.equal(sameAttempt.reference, payment.reference);
+      assert.equal(sameAttempt.status, result);
       console.log('PASS ' + label + ' payment: no email, agreement or downloads.');
       continue;
     }
@@ -262,6 +300,14 @@ if (process.argv.includes('--serve')) {
     }
     if (verified.length) {
       assert.equal((await verified[0](purchase.files[0].url)).status, 404);
+    }
+    if (label === 'Basic') {
+      assert.equal((await request('/preview/access-link', { reference: payment.reference }, false)).status, 404);
+      const replacement = await success(request('/preview/access-link', { reference: payment.reference }));
+      assert.notEqual(replacement.deliveryToken, deliveryToken);
+      await success(request('/api/access/exchange', { token: replacement.deliveryToken }));
+      assert.equal((await success(request('/api/access/order'))).reference, order.reference);
+      console.log('PASS Recovery: a replacement link opens the same paid order.');
     }
     verified.push(request);
     console.log('PASS ' + label + ': ' + expected.map(file => file.filename).join(', ') + ' · ' + purchase.agreements.length + ' frozen agreement(s).');

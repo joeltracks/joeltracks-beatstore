@@ -35,6 +35,8 @@ h2 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.025e
 .progress [aria-current] { color: var(--color-heading); }
 .progress [aria-current] span { background: var(--color-primary); color: var(--color-primary-foreground); border-color: transparent; font-weight: 600; }
 .layout { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(280px, 1fr); align-items: start; gap: 20px; }
+.flow { grid-column: 1; grid-row: 1; min-width: 0; }
+.order { grid-column: 2; grid-row: 1; min-width: 0; }
 .panel, dialog { border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 14px; padding: clamp(19px, 3vw, 28px); }
 .stage { animation: arrive .24s ease-out; }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
@@ -57,12 +59,17 @@ input[aria-invalid=true] { border-color: var(--color-proposal); }
 .primary { background: var(--color-primary); color: var(--color-primary-foreground); }
 .primary:not(:disabled):hover { filter: brightness(1.1); }
 .secondary { color: var(--color-heading); background: var(--color-surface-raised); border-color: var(--color-border); }
-.link { color: var(--color-link); min-height: 44px; border: 0; background: transparent; padding: 6px 0; }
+.link { color: var(--color-link); min-height: 48px; border: 0; background: transparent; padding: 6px 0; }
 .order h2, .delivery-line, .totals div, .receipt div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .order h2 span { font-size: 12px; font-weight: 400; letter-spacing: normal; color: var(--color-text-muted); }
-.item { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 12px; align-items: center; margin-block: 21px; }
+.summary-items { list-style: none; padding: 0; margin: 0; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; margin-block: 16px; }
 .item > span { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; }
-.sleeve { display: block; width: 54px; border-radius: 8px; background: var(--color-primary-foreground); color: var(--color-primary); }
+.cart-row { display: grid; gap: 6px; margin-bottom: 14px; }
+#cart-status:empty { display: none; }
+#summary-details { margin: 0; padding: 0; border: 0; }
+#summary-details > summary { display: none; }
+#summary-details:not([open]) > .summary-items, #summary-details:not([open]) > .totals { display: none; }
 .totals { border-top: 1px solid var(--color-border); padding-top: 13px; }
 .totals div + div { margin-top: 7px; }
 .totals dt { color: var(--color-text-muted); }
@@ -70,18 +77,23 @@ dd { margin: 0; color: var(--color-heading); font-variant-numeric: tabular-nums;
 .totals .total { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--color-border); font-weight: 600; }
 .total dt { color: var(--color-heading); }
 .total dd { font-size: 21px; letter-spacing: -.04em; }
-.delivery-note { margin-top: 18px; font-size: 12px; color: var(--color-text-muted); }
-.delivery-note span { color: var(--color-primary); padding-right: 4px; }
 .test-note, .small-note { padding-top: 15px; color: var(--color-text-muted); font-size: 12px; }
 .test-note { padding-bottom: 24px; }
 .delivery-line, details { border-bottom: 1px solid var(--color-border); padding-bottom: 9px; margin-bottom: 9px; overflow-wrap: anywhere; }
-summary { min-height: 44px; padding-block: 8px; cursor: pointer; }
+summary { min-height: 48px; padding-block: 8px; cursor: pointer; }
 summary span { display: inline-grid; vertical-align: middle; }
 summary small { color: var(--color-text-muted); }
 .terms { margin: 8px 0 12px; padding: 10px 13px; border-left: 2px solid var(--color-primary); background: var(--color-surface-raised); }
 .terms p + p { margin-top: 4px; }
 .terms .agreement-meta { margin-bottom: 14px; color: var(--color-text-muted); }
 .agreement-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote-expiry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-block: 12px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.license-overview { padding: 10px 12px; margin-block: 8px; background: var(--color-surface-raised); border-radius: 8px; }
+.license-overview ul { margin: 6px 0 0; padding-left: 20px; }
+.contract-links { margin: 0; padding-left: 22px; }
+.contract-links a { color: var(--color-link); display: inline-flex; align-items: center; min-height: 48px; }
+.terms h3 { margin-block: 20px 5px; color: var(--color-heading); font-size: 15px; }
+#payment-status { margin-top: 8px; }
 #purchase-files { list-style: none; padding: 0; margin: 0; }
 #purchase-files a { display: block; padding: 12px 0; color: var(--color-link); border-top: 1px solid var(--color-border); }
 .assent { min-height: 48px; display: flex; align-items: center; gap: 11px; padding-block: 8px; font-weight: 400; cursor: pointer; }
@@ -104,8 +116,14 @@ dialog form { display: grid; gap: 9px; margin-top: 20px; }
   .header img { width: 143px; }
   .page-heading { margin-top: 23px; }
   .layout { grid-template-columns: 1fr; gap: 12px; }
-  .order { grid-row: 1; }
-  .order .delivery-note { display: none; }
+  .flow, .order { grid-column: 1; }
+  .flow { grid-row: 2; }
+  .order { grid-row: 1; padding-block: 5px; }
+  .order h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  #summary-details > summary { display: list-item; }
+  #summary-compact-total { float: inline-end; margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
+  #summary-details[open] { padding-bottom: 12px; }
+  .order [data-edit-cart] { min-height: 48px; padding-block: 4px; }
   .item { margin-block: 10px; }
   .totals { padding-top: 7px; }
   .totals .total { margin-top: 7px; padding-top: 7px; }

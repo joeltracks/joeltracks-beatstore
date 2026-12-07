@@ -7,11 +7,12 @@
   <link rel="stylesheet" href="/design-system/tokens.css">
   <link rel="stylesheet" href="/assets/fonts/poppins.css">
   <link rel="stylesheet" href="/checkout.css">
+  <script defer src="/bulk-deals.js"></script>
   <script defer src="/checkout.js"></script>
 </head>
 <body>
   <header class="frame header">
-    <a href="/" aria-label="Joel Tracks checkout preview"><img src="/assets/branding/soft-seal/joel-tracks.svg" width="176" height="41" alt="Joel Tracks"></a>
+    <img src="/assets/branding/soft-seal/joel-tracks.svg" width="176" height="41" alt="Joel Tracks">
     <a class="support" href="mailto:joeltracks2000@gmail.com">Need help? <span aria-hidden="true">↗</span></a>
   </header>
   <main class="frame">
@@ -21,25 +22,43 @@
         <h1>Checkout</h1>
         <p>License your beat and get everything by email.</p>
       </div>
-      <button type="button" class="link" id="reset" hidden>Restart preview</button>
     </div>
     <ol class="progress" aria-label="Checkout progress">
-      <li aria-current="step"><span>1</span> Delivery</li>
-      <li><span>2</span> License &amp; payment</li>
-      <li><span>3</span> Confirmation</li>
+      <li aria-current="step"><span>1</span> Cart</li>
+      <li><span>2</span> Delivery</li>
+      <li><span>3</span> Review &amp; pay</li>
+      <li><span>4</span> Confirmation</li>
     </ol>
     <div class="layout">
+      <aside class="panel order" aria-labelledby="order-title">
+        <h2 id="order-title">Order summary <span id="order-count">—</span></h2>
+        <details id="summary-details" open>
+          <summary><span id="summary-brief">View order details</span><strong id="summary-compact-total">—</strong></summary>
+          <ul id="summary-items" class="summary-items"></ul>
+          <dl class="totals">
+            <div><dt>Subtotal</dt><dd id="summary-subtotal">—</dd></div>
+            <div id="discount-row" hidden><dt>Automatic bulk discount</dt><dd id="summary-discount"></dd></div>
+            <div class="total"><dt>Total</dt><dd id="summary-total">—</dd></div>
+          </dl>
+        </details>
+        <button type="button" class="link" data-edit-cart hidden>Edit cart</button>
+      </aside>
       <div class="flow">
-        <section class="panel stage" id="delivery" aria-labelledby="delivery-title">
+        <section class="panel stage" id="cart" aria-labelledby="cart-title">
+          <div class="panel-head">
+            <h2 tabindex="-1" id="cart-title">Your cart</h2>
+            <p>Select a license for each beat you want to test.</p>
+          </div>
+          <div id="cart-items"></div>
+          <p class="small-note" id="cart-status" role="status"></p>
+          <button class="primary" id="continue" type="button" disabled>Continue to checkout <span aria-hidden="true">→</span></button>
+        </section>
+        <section class="panel stage" id="delivery" aria-labelledby="delivery-title" hidden>
           <div class="panel-head">
             <h2 tabindex="-1" id="delivery-title">Delivery details</h2>
-            <p>Choose a test license and review the agreement saved for your order.</p>
+            <p>Check out as a guest. Use the email where you want to receive your files and licenses.</p>
           </div>
           <form id="buyer" novalidate>
-            <div class="form-row">
-              <label for="tier">License for Night Session</label>
-              <select id="tier" name="tier" disabled></select>
-            </div>
             <div class="form-row">
               <label for="buyer-name">Name on the license</label>
               <input id="buyer-name" name="name" required maxlength="100" autocomplete="name" aria-describedby="name-error">
@@ -51,7 +70,7 @@
               <span class="error" id="email-error"></span>
             </div>
             <div class="form-actions">
-              <button class="primary" id="quote-button" type="submit" disabled>Review license <span aria-hidden="true">→</span></button>
+              <button class="primary" id="quote-button" type="submit" disabled>Review agreements <span aria-hidden="true">→</span></button>
               <button class="link" id="fill" type="button">Use sample details</button>
             </div>
             <p class="small-note" id="quote-status" role="status"></p>
@@ -63,47 +82,47 @@
             <p>Read the agreement before continuing to payment.</p>
           </div>
           <div class="delivery-line"><div><small>Delivery email</small><strong id="review-email"></strong></div><button type="button" class="link" id="edit">Edit</button></div>
+          <div class="quote-expiry">
+            <p id="quote-expiry"></p>
+            <button class="link" id="refresh-quote" type="button" hidden>Refresh quote</button>
+          </div>
+          <p class="status" id="review-status" role="status" hidden></p>
           <div id="agreements" aria-label="License agreements"></div>
-          <label class="assent"><input id="assent" type="checkbox"> <span>I have reviewed and accept the sample license agreement.</span></label>
+          <label class="assent"><input id="assent" type="checkbox"> <span>I have reviewed and accept the sample license terms for this order.</span></label>
           <div class="processor"><span class="mark" aria-hidden="true">↗</span><div><strong>Paystack</strong><small>Payment is completed on Paystack’s hosted page.</small></div></div>
-          <button class="primary full" type="button" id="pay" disabled>Continue to Paystack <span aria-hidden="true">↗</span></button>
+          <button class="primary full" type="button" id="pay" disabled><span id="pay-label">Continue to Paystack</span><span aria-hidden="true">↗</span></button>
           <p class="small-note">This local test simulates Paystack and captures the confirmation email.</p>
+        </section>
+        <section class="panel stage" id="payment-stage" aria-labelledby="payment-stage-title" hidden>
+          <h2 tabindex="-1" id="payment-stage-title">Checking your payment</h2>
+          <p id="payment-status" role="status"></p>
+          <dl class="receipt"><div><dt>Order reference</dt><dd id="pending-reference">—</dd></div></dl>
+          <div class="form-actions">
+            <button class="primary" id="retry-payment" type="button" hidden>Try payment again</button>
+            <button class="secondary" id="check-payment" type="button" hidden>Check payment status</button>
+            <button class="link" id="simulate-update" type="button" hidden>Set simulated outcome</button>
+          </div>
         </section>
         <section class="panel stage confirmation" id="confirmation" aria-labelledby="confirmation-title" hidden>
           <span class="check" aria-hidden="true">✓</span>
           <h2 tabindex="-1" id="confirmation-title">Payment confirmed</h2>
-          <p>The test confirmation contains a one-use link to the files and license for this order.</p>
+          <p id="email-status" role="status">Preparing the confirmation email…</p>
           <dl class="receipt">
             <div><dt>Delivery email</dt><dd id="received-email"></dd></div>
-            <div><dt>Test order</dt><dd id="order-reference"></dd></div>
+            <div><dt>Order reference</dt><dd id="order-reference"></dd></div>
           </dl>
-          <button class="primary" id="open-purchase" type="button">Open test purchase</button>
+          <div class="form-actions">
+            <button class="primary" id="open-purchase" type="button">Access your purchase</button>
+            <button class="link" id="recover-purchase" type="button">Request a new link</button>
+          </div>
           <p id="purchase-status" class="small-note" role="status"></p>
           <div id="purchase-delivery" hidden>
             <h3>Your downloads and license</h3>
             <ul id="purchase-files"></ul>
           </div>
+          <button class="link" id="repeat-test" type="button">Start another test</button>
         </section>
       </div>
-      <aside class="panel order" aria-labelledby="order-title">
-        <h2 id="order-title">Order summary <span>1 beat</span></h2>
-        <div class="item">
-          <svg class="sleeve" viewBox="0 0 56 56" aria-hidden="true">
-            <circle cx="28" cy="28" r="19" fill="none" stroke="currentColor"/>
-            <circle cx="28" cy="28" r="14" fill="none" stroke="currentColor" opacity=".55"/>
-            <circle cx="28" cy="28" r="9" fill="none" stroke="currentColor" opacity=".55"/>
-            <circle cx="28" cy="28" r="3" fill="currentColor"/>
-          </svg>
-          <div><strong>Night Session</strong><small id="summary-license"></small></div>
-          <span id="summary-price"></span>
-        </div>
-        <dl class="totals">
-          <div><dt>Subtotal</dt><dd id="summary-subtotal">—</dd></div>
-          <div><dt>Digital delivery</dt><dd>Free</dd></div>
-          <div class="total"><dt>Total</dt><dd id="summary-total">—</dd></div>
-        </dl>
-        <p class="delivery-note"><span aria-hidden="true">✉</span> Secure link for your files and license</p>
-      </aside>
     </div>
     <p class="test-note">Local test · Sample pricing in Kenyan shillings. No money is charged and no email leaves this test.</p>
   </main>
@@ -114,9 +133,8 @@
       <button class="primary" value="success">Payment verified</button>
       <button class="secondary" value="pending">Payment pending</button>
       <button class="secondary" value="failed">Payment failed</button>
-      <button class="link" value="cancel">Back to review</button>
+      <button class="link" value="cancel">Close</button>
     </form>
   </dialog>
-  <p class="status" id="payment-status" role="status" hidden></p>
 </body>
 </html>

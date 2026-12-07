@@ -12,8 +12,10 @@ The Windows launcher requires the existing `jt-checkout-postgres` and `jt-checko
 ./previews/checkout/start-fulfillment.ps1 -Serve
 ```
 
-Choose Basic, Premium or Unlimited, select **Use sample details** and review the expanded agreement. To test the delivery step, accept the sample terms, select **Payment verified**, then **Open test purchase**.
+Choose Basic, Premium or Unlimited for each test beat in the cart and continue to delivery. Select **Use sample details**, then **Review agreements**. The same cart selections carry into the quote, including any automatic discount. Open **Read full agreement** for the complete terms before acceptance.
 
-The matrix verifies the exact bytes and filenames for each tier and a mixed cart. It also checks the accepted license text and hash, confirms that replaying verification creates no second email, and verifies that failed, pending and unrelated orders cannot open the purchased files.
+Choose a simulated payment result. Pending orders recheck automatically. Use **Set simulated outcome** to test how the same order responds when Paystack later verifies the payment. A failed payment offers a new quote and another attempt while keeping the current cart and delivery details. After a verified payment, use **Access your purchase** to open the files and agreements, or **Request a new link** to try recovery through the local test inbox.
+
+The matrix verifies the quoted discount, exact file bytes and names for each tier and a mixed cart. It also checks frozen license text and hash, guards against duplicate confirmations and payment attempts, verifies replacement access for a paid order, and checks that pending, failed and unrelated orders cannot open the purchased files.
 
 For the expanded [Joel Tracks review draft](../../licenses/README.md), run `./previews/checkout/start-fulfillment.ps1 -RefreshLicenseDrafts -CheckLicenseDrafts` with the existing local test fixtures. This replaces only the three synthetic tier templates and reruns the matrix. Previously accepted quotes and orders keep their saved versions.
