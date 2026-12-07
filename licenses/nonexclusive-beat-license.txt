@@ -1,0 +1,45 @@
+JOEL TRACKS NONEXCLUSIVE BEAT LICENSE
+REVIEW DRAFT · LOCAL CHECKOUT TEST · NO RIGHTS GRANTED
+
+1. Transaction and effective date
+The order identifies the licensee, beat, selected tier, currency and license fee. Joel Tracks is the producer's trading name. The producer's legal name and notice details must appear in the final agreement. An approved license would start when payment for the accepted quote is verified. The order record supplies the date. The quote shows the fee after any discount. The fee is a one-time charge for this license and is separate from any royalties due from later exploitation.
+
+2. Beat, resulting song and rights granted
+The Beat is the instrumental identified in the order, including all versions and components delivered under this tier. The New Composition is the song that combines the Beat and the artist's original contributions. The New Master is the recorded performance of that song. The artist may record and edit the Beat to make the New Master for the uses in the schedule below. The artist may change its arrangement, tempo, pitch or length for that purpose. Joel Tracks retains its rights in the Beat and can license it to others. Delivery of a file does not transfer ownership of the Beat.
+
+Selected tier · {{LICENSE_NAME}}
+{{GRANT}}
+
+3. Release limits, territory and term
+{{LIMITS}}
+
+The schedule applies to the New Composition and New Master that incorporate the licensed Beat. Authorized distribution may include placement on a single, EP or album within that schedule. A stream, copy or view cap applies across outlets for the licensed song. Confirm how reissues, platform reports, free downloads and nonmonetized uses count before release. Where a planned use exceeds the schedule or needs separate consent, obtain written permission before that use. Continued availability after expiry, renewals and upgrades require a written arrangement. Unlimited applies to the permissions specifically listed without a cap in the selected schedule.
+
+4. Delivery, collaborators and reserved uses
+The verification email provides a private link to the order, accepted agreement and these deliverables · {{FILES}}.
+
+The artist may provide the necessary files privately to collaborators working on the licensed song. Those collaborators receive access for that work only. A distributor may handle the permitted release of the finished song on the artist's behalf. The artist may not sell, share publicly, sublicense or distribute the Beat or its stems as a standalone product, sample pack or downloadable instrumental. Assigning the agreement or using the Beat for a separate song requires written consent. Any radio, television, film, advertising, game or other sync use outside the schedule requires its own written permission.
+
+5. Ownership, publishing and master receipts
+Each party retains its rights in material it brought to the project. The artist retains its rights in the original lyrics, performances and other original contributions it supplies. Rights in the licensed Beat remain with Joel Tracks and any applicable rights holders. The parties will document the New Composition's authorship and publishing details before filing registrations or directing collections.
+
+Publishing split for the New Composition · artist {{ARTIST_PUBLISHING}}%, Joel Tracks {{JT_PUBLISHING}}%.
+New Master revenue split when the artist qualifies for the major-label schedule · artist {{ARTIST_MAJOR}}%, Joel Tracks {{JT_MAJOR}}%.
+New Master revenue split when the artist qualifies for the smaller independent schedule · artist {{ARTIST_INDIE}}%, Joel Tracks {{JT_INDIE}}%.
+
+The master percentages concern revenue participation. Ownership and control of the New Master require separate confirmation. The final schedule must record which artist category applies, who receives the income, how the revenue base is calculated and which deductions, if any, are permitted. The parties should agree on reporting periods, statement contents, settlement currency, payment deadlines, record retention and who may inspect the supporting records. Third-party collection or distribution arrangements should reflect the confirmed splits. Composition income, including any applicable mechanical royalties, must be accounted for separately under the applicable licenses and rules.
+
+6. Credit, metadata and automated claims
+The artist should list the producer credit required by the selected tier in release metadata and in other credits the artist controls. Each party should share the writer, publisher and recording information needed for accurate registration, and notify the other about errors it can correct. The artist may register its rights in the finished song consistent with the agreed splits and third-party rights. The artist must not claim exclusive ownership of the Beat or place its shared material into automated reference systems such as Content ID. A distributor handling the authorized release must respect this restriction. Both parties should cooperate to resolve automated claims affecting an authorized release.
+
+Selected tier's additional terms
+{{TERMS}}
+
+7. Samples and other third-party rights
+Joel Tracks should disclose samples, loops and other pre-existing material in the Beat that require separate permission or carry restrictions. The artist should identify materials, performers or collaborators it adds. The parties must agree who obtains and pays for each required clearance before release. This draft makes no representation about clearances for a specific beat. The final order should list any disclosed third-party materials and the status of their permissions. The final agreement should address each party's authority to grant its rights and responsibility for claims involving material it supplies.
+
+8. Notices, breach and expiry
+The final agreement should specify the notice addresses, how notice is received and the time allowed to remedy a material breach. It should describe when a failure to pay, unauthorized distribution, breach or expiry ends the permission and how the artist must handle affected releases afterward. The parties should record how refunds and chargebacks affect access and usage rights, how accrued royalties are settled, and which credit, reporting and payment obligations continue after termination.
+
+9. Acceptance, changes and governing law
+The checkout record associates the buyer's affirmative acceptance with the version shown before payment. The buyer receives that version with the paid order. Changes or additional permissions should be documented separately in writing. Displaying, printing or downloading a draft does not constitute a signature or grant rights. The approved agreement must identify the governing jurisdiction and specify how disputes and notices will be handled. The parties must confirm these terms before commercial use.

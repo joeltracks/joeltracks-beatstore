@@ -1,4 +1,4 @@
-param([switch]$Seed, [switch]$Serve)
+param([switch]$Seed, [switch]$Serve, [switch]$RefreshLicenseDrafts, [switch]$CheckLicenseDrafts)
 $ErrorActionPreference = 'Stop'
 
 $jtDocker = (Get-Command docker.exe -ErrorAction SilentlyContinue).Source
@@ -20,6 +20,17 @@ if ($Seed) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
+if ($RefreshLicenseDrafts) {
+  $jtSettingsQuery = "select jsonb_agg(jsonb_build_object('key',key,'version',version,'value',value) order by key) from jt_private.store_settings where key in ('license.basic','license.premium','license.unlimited');"
+  $jtSettings = & $jtDocker exec jt-checkout-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -At -c $jtSettingsQuery
+  if ($LASTEXITCODE -ne 0 -or !$jtSettings) { throw 'Could not read the local test license settings.' }
+  $jtDraftGenerator = Join-Path $PSScriptRoot 'license-draft-sql.mjs'
+  $jtDraftSql = ($jtSettings | & $jtNode $jtDraftGenerator) -join [Environment]::NewLine
+  if ($LASTEXITCODE -ne 0 -or !$jtDraftSql) { throw 'Could not prepare the three local license drafts.' }
+  $jtDraftSql | & $jtDocker exec -i jt-checkout-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f -
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 $jtDb = (& $jtDocker inspect jt-checkout-postgres | ConvertFrom-Json)[0]
 $jtJwt = ($jtDb.Config.Env | Where-Object { $_ -clike 'JWT_SECRET=*' }) -replace '^JWT_SECRET=', ''
 if ($jtJwt.Length -lt 32) { throw 'The isolated database signing key is unavailable.' }
@@ -29,6 +40,7 @@ $jtProcessInfo.UseShellExecute = $false
 $jtProcessInfo.CreateNoWindow = $true
 $jtProcessInfo.ArgumentList.Add($jtTest)
 if ($Serve) { $jtProcessInfo.ArgumentList.Add('--serve') }
+if ($CheckLicenseDrafts) { $jtProcessInfo.ArgumentList.Add('--check-license-drafts') }
 $jtProcessInfo.Environment['JT_LOCAL_DATABASE_JWT_SECRET'] = $jtJwt
 $jtProcess = [System.Diagnostics.Process]::Start($jtProcessInfo)
 

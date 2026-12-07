@@ -15,3 +15,5 @@ The Windows launcher requires the existing `jt-checkout-postgres` and `jt-checko
 Choose Basic, Premium or Unlimited, select **Use sample details** and review the expanded agreement. To test the delivery step, accept the sample terms, select **Payment verified**, then **Open test purchase**.
 
 The matrix verifies the exact bytes and filenames for each tier and a mixed cart. It also checks the accepted license text and hash, confirms that replaying verification creates no second email, and verifies that failed, pending and unrelated orders cannot open the purchased files.
+
+For the expanded [Joel Tracks review draft](../../licenses/README.md), run `./previews/checkout/start-fulfillment.ps1 -RefreshLicenseDrafts -CheckLicenseDrafts` with the existing local test fixtures. This replaces only the three synthetic tier templates and reruns the matrix. Previously accepted quotes and orders keep their saved versions.

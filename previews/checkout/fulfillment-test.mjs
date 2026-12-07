@@ -200,7 +200,20 @@ if (process.argv.includes('--serve')) {
       intentId: randomUUID(), buyer: { name: 'Fulfillment Sample', email }, items
     }), 201);
     assert.deepEqual(quote.items.map(line => line.delivery), items.map(item => packages[item.tierId]));
-    assert.ok(quote.items.every(item => item.agreement.includes('test') && !('assets' in item)));
+    assert.ok(quote.items.every(item => /test/i.test(item.agreement) && !('assets' in item)));
+    if (process.argv.includes('--check-license-drafts')) {
+      for (const item of quote.items) {
+        assert.equal(item.templateVersion, 'jt-nonexclusive-review-2026-12-07-v1');
+        assert.match(item.agreement, /REVIEW DRAFT · LOCAL CHECKOUT TEST · NO RIGHTS GRANTED/);
+        assert.match(item.agreement, /8\. Notices, breach and expiry/);
+        assert.match(item.agreement, /9\. Acceptance, changes and governing law/);
+        assert.match(item.agreement, /Publishing split for the New Composition · artist 50%, Joel Tracks 50%/);
+        assert.match(item.agreement, /major-label schedule · artist 90%, Joel Tracks 10%/);
+        assert.match(item.agreement, /smaller independent schedule · artist 70%, Joel Tracks 30%/);
+        const files = packages[item.tierId].map(kind => kind === 'stems' ? 'stems ZIP' : kind.toUpperCase());
+        assert.ok(item.agreement.includes('these deliverables · ' + files.join(', ') + '.'));
+      }
+    }
     const accept = '/api/quotes/' + quote.id + '/accept';
     assert.equal((await request(accept, { accepted: true, contentHash: '0'.repeat(64) })).status, 409);
     const { order } = await success(request(accept, { accepted: true, contentHash: quote.contentHash }));
@@ -241,7 +254,9 @@ if (process.argv.includes('--serve')) {
       const downloaded = await request(agreement.url);
       const html = await downloaded.text();
       assert.equal(downloaded.status, 200);
-      assert.ok(html.includes(item.agreement));
+      const deliveredTerms = /<div class="terms">([\s\S]*?)<\/div>/.exec(html)?.[1];
+      const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+      assert.equal(deliveredTerms?.replace(/&(amp|lt|gt|quot|#39);/g, (_, entity) => entities[entity]), item.agreement);
       assert.ok(html.includes(quote.contentHash));
       assert.equal((await request(agreement.url, undefined, false)).status, 404);
     }
