@@ -33,9 +33,13 @@
         <section class="panel stage" id="delivery" aria-labelledby="delivery-title">
           <div class="panel-head">
             <h2 tabindex="-1" id="delivery-title">Delivery details</h2>
-            <p>Check out as a guest. We’ll use this email for your files and license.</p>
+            <p>Choose a test license and review the agreement saved for your order.</p>
           </div>
           <form id="buyer" novalidate>
+            <div class="form-row">
+              <label for="tier">License for Night Session</label>
+              <select id="tier" name="tier" disabled></select>
+            </div>
             <div class="form-row">
               <label for="buyer-name">Name on the license</label>
               <input id="buyer-name" name="name" required maxlength="100" autocomplete="name" aria-describedby="name-error">
@@ -47,9 +51,10 @@
               <span class="error" id="email-error"></span>
             </div>
             <div class="form-actions">
-              <button class="primary" type="submit">Review license <span aria-hidden="true">→</span></button>
+              <button class="primary" id="quote-button" type="submit" disabled>Review license <span aria-hidden="true">→</span></button>
               <button class="link" id="fill" type="button">Use sample details</button>
             </div>
+            <p class="small-note" id="quote-status" role="status"></p>
           </form>
         </section>
         <section class="panel stage" id="review" aria-labelledby="review-title" hidden>
@@ -58,28 +63,26 @@
             <p>Read the agreement before continuing to payment.</p>
           </div>
           <div class="delivery-line"><div><small>Delivery email</small><strong id="review-email"></strong></div><button type="button" class="link" id="edit">Edit</button></div>
-          <details>
-            <summary><span><strong>Basic License</strong><small>Local test beat · MP3</small></span></summary>
-            <div class="terms">
-              <p><strong>Buyer</strong> <span id="review-name"></span></p>
-              <p><strong>License fee</strong> KES 50.00</p>
-              <p>Synthetic test fixture. No license is granted.</p>
-            </div>
-          </details>
+          <div id="agreements" aria-label="License agreements"></div>
           <label class="assent"><input id="assent" type="checkbox"> <span>I have reviewed and accept the sample license agreement.</span></label>
           <div class="processor"><span class="mark" aria-hidden="true">↗</span><div><strong>Paystack</strong><small>Payment is completed on Paystack’s hosted page.</small></div></div>
           <button class="primary full" type="button" id="pay" disabled>Continue to Paystack <span aria-hidden="true">↗</span></button>
-          <p class="small-note">This preview simulates the payment and sends no email.</p>
+          <p class="small-note">This local test simulates Paystack and captures the confirmation email.</p>
         </section>
         <section class="panel stage confirmation" id="confirmation" aria-labelledby="confirmation-title" hidden>
           <span class="check" aria-hidden="true">✓</span>
           <h2 tabindex="-1" id="confirmation-title">Payment confirmed</h2>
-          <p>In the live flow, the confirmation email gives you private access to the MP3 and the license you accepted.</p>
+          <p>The test confirmation contains a one-use link to the files and license for this order.</p>
           <dl class="receipt">
             <div><dt>Delivery email</dt><dd id="received-email"></dd></div>
-            <div><dt>Sample order</dt><dd>JT-PREVIEW-001</dd></div>
+            <div><dt>Test order</dt><dd id="order-reference"></dd></div>
           </dl>
-          <button class="primary" id="done" type="button">Back to the preview</button>
+          <button class="primary" id="open-purchase" type="button">Open test purchase</button>
+          <p id="purchase-status" class="small-note" role="status"></p>
+          <div id="purchase-delivery" hidden>
+            <h3>Your downloads and license</h3>
+            <ul id="purchase-files"></ul>
+          </div>
         </section>
       </div>
       <aside class="panel order" aria-labelledby="order-title">
@@ -91,18 +94,18 @@
             <circle cx="28" cy="28" r="9" fill="none" stroke="currentColor" opacity=".55"/>
             <circle cx="28" cy="28" r="3" fill="currentColor"/>
           </svg>
-          <div><strong>Local test beat</strong><small>Basic License · MP3</small></div>
-          <span>KES 50.00</span>
+          <div><strong>Night Session</strong><small id="summary-license"></small></div>
+          <span id="summary-price"></span>
         </div>
         <dl class="totals">
-          <div><dt>Subtotal</dt><dd>KES 50.00</dd></div>
+          <div><dt>Subtotal</dt><dd id="summary-subtotal">—</dd></div>
           <div><dt>Digital delivery</dt><dd>Free</dd></div>
-          <div class="total"><dt>Total</dt><dd>KES 50.00</dd></div>
+          <div class="total"><dt>Total</dt><dd id="summary-total">—</dd></div>
         </dl>
         <p class="delivery-note"><span aria-hidden="true">✉</span> Secure link for your files and license</p>
       </aside>
     </div>
-    <p class="test-note">Preview only · Sample pricing in Kenyan shillings. No charge or email is sent.</p>
+    <p class="test-note">Local test · Sample pricing in Kenyan shillings. No money is charged and no email leaves this test.</p>
   </main>
   <dialog id="simulation" aria-labelledby="simulation-title">
     <h2 id="simulation-title">Preview the payment return</h2>
