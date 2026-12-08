@@ -12,6 +12,7 @@ class Store implements Repository {
   jobs: MailJob[] = [];
   paid = true;
   failSend = false;
+  orderSnapshot = fixture;
   async request(input: {reference:string;email:string;tokenHash:string;payload:string}) {
     if (input.reference !== fixture.reference || input.email !== 'buyer@example.com' || !this.paid) return;
     this.tokens.set(input.tokenHash,{used:false,expired:false});this.jobs.push({id:'job-'+this.jobs.length,payload:input.payload,attempts:0});
@@ -20,7 +21,7 @@ class Store implements Repository {
     const token=this.tokens.get(tokenHash);if(!token||token.used||token.expired||!this.paid)return false;
     token.used=true;this.sessions.add(sessionHash);return true;
   }
-  async order(sessionHash:string){return this.sessions.has(sessionHash)&&this.paid?fixture:null;}
+  async order(sessionHash:string){return this.sessions.has(sessionHash)&&this.paid?this.orderSnapshot:null;}
   async revoke(sessionHash:string){this.sessions.delete(sessionHash);}
   async claimMail(){return this.jobs.shift()||null;}
   async completeMail(_id:string){}
@@ -73,6 +74,31 @@ test('sessions reveal only their order and never the storage object key',async()
   const x=setup();const cookie=await signIn(x);
   const response=await x.app.fetch(new Request('https://store.example/api/access/order',{headers:{Cookie:cookie}}),env);
   const result=await response.json();assert.equal(result.reference,'JT-TEST-1');assert.equal(result.files[0].url,'/api/access/files/file-one');assert.equal('key' in result.files[0],false);assert.equal(JSON.stringify(result).includes('private/fixture'),false);
+});
+test('only a paid order session can read its frozen agreement, with escaped text and no caching', async () => {
+  const x = setup();
+  const agreement = {
+    id: 'beat-one', title: 'Test fixture', license: 'Basic License', text: '<script>untrusted terms</script>',
+    templateVersion: '1', acceptedAt: fixture.paidAt, contentHash: 'a'.repeat(64), totalCents: 5000, buyerName: 'Buyer'
+  };
+  x.db.orderSnapshot = { ...fixture, agreements: [agreement] };
+  const cookie = await signIn(x);
+  const get = (path: string, headers: HeadersInit = {}) =>
+    x.app.fetch(new Request(env.APP_ORIGIN + path, { headers }), env);
+  const order = await (await get('/api/access/order', { Cookie: cookie })).json();
+  assert.equal(order.agreements[0].text, undefined);
+  const path = order.agreements[0].url;
+  assert.equal((await get(path)).status, 404);
+  assert.equal((await get('/api/access/agreements/another-beat', { Cookie: cookie })).status, 404);
+  const response = await get(path, { Cookie: cookie });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.match(response.headers.get('Content-Security-Policy')!, /default-src 'none'/);
+  const html = await response.text();
+  assert.ok(html.includes('&lt;script&gt;untrusted terms&lt;/script&gt;'));
+  assert.ok(!html.includes(agreement.text));
+  x.db.paid = false;
+  assert.equal((await get(path, { Cookie: cookie })).status, 404);
 });
 test('unauthenticated and cross-order file requests are denied before storage reads',async()=>{
   const x=setup();let reads=0;const bindings={...env,PRIVATE_FILES:{head:async()=>({size:4}),get:async()=>{reads++;return null;}}};

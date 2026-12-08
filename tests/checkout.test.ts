@@ -1,0 +1,341 @@
+import { createHmac } from 'node:crypto';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp, type Bindings } from '../server/app.ts';
+import { CheckoutError } from '../server/checkout.ts';
+import type {
+  CartItem, CheckoutOrder, PaymentAttempt, PaymentObservation, QuoteSnapshot, QuoteSources, WebhookReceipt
+} from '../server/checkout.ts';
+import type { CheckoutRepository } from '../server/checkout-repository.ts';
+import { createPaystackProvider } from '../server/paystack.ts';
+import { randomToken } from '../server/security.ts';
+
+const env: Bindings = { APP_ORIGIN: 'https://store.example' };
+const clock = new Date('2026-12-06T10:00:00Z');
+const uuid = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const cart = {
+  intentId: uuid(1), buyer: { name: 'Sandbox Buyer', email: 'Buyer@example.test' },
+  items: [{ beatId: uuid(2), tierId: 'basic' }, { beatId: uuid(3), tierId: 'premium' }],
+  totalCents: 1 // Browser amounts are ignored.
+};
+const items: QuoteSources = {
+  currency: 'KES', pricingVersion: 'sandbox-fixture-no-fx',
+  items: [
+    { ...cart.items[0], tierId: 'basic', priceCents: 10003, delivery: ['mp3'], assets: [{ id: uuid(8), kind: 'mp3' }] },
+    { ...cart.items[1], tierId: 'premium', priceCents: 20004, delivery: ['mp3', 'wav'],
+      assets: [{ id: uuid(9), kind: 'mp3' }, { id: uuid(10), kind: 'wav' }] }
+  ].map((item, index) => ({
+    ...item, title: 'Sandbox beat ' + index, publicationVersion: uuid(5 + index), licenseName: item.tierId,
+    licenseVersion: 1, templateVersion: 'fixture', agreement: 'Synthetic agreement for tests only.', exclusive: false
+  })) as QuoteSources['items']
+};
+
+class IsolatedCheckoutRepository implements CheckoutRepository {
+  sources: QuoteSources | null = structuredClone(items);
+  quotes = new Map<string, { shopper: string; intentHash: string; quote: QuoteSnapshot }>();
+  orders = new Map<string, { shopper: string; order: CheckoutOrder }>();
+  attempts = new Map<string, { shopper: string; attempt: PaymentAttempt }>();
+  events = new Map<string, 'pending' | 'processed'>();
+  observed: PaymentObservation[] = [];
+  fulfillmentJobs = 0;
+  stale = false;
+
+  async quoteSources(_cart: CartItem[]) { return this.sources; }
+  async quoteForIntent(shopper: string, intentId: string, intentHash: string) {
+    const prior = this.quotes.get(intentId);
+    if (!prior) return null;
+    if (prior.shopper !== shopper || prior.intentHash !== intentHash) throw new CheckoutError('Intent conflict.', 409);
+    return prior.quote;
+  }
+  async saveQuote(shopper: string, intentId: string, intentHash: string, quote: QuoteSnapshot) {
+    const previous = this.quotes.get(intentId);
+    if (previous) return (await this.quoteForIntent(shopper, intentId, intentHash))!;
+    this.quotes.set(intentId, { shopper, intentHash, quote });
+    return quote;
+  }
+  async acceptQuote(shopper: string, quoteId: string, contentHash: string, reference: string, now: string) {
+    const row = [...this.quotes.values()].find(entry => entry.shopper === shopper && entry.quote.id === quoteId);
+    if (!row) throw new CheckoutError('Quote not found.', 404);
+    const quote = row.quote;
+    if (this.stale || quote.contentHash !== contentHash || quote.expiresAt <= now) throw new CheckoutError('Quote stale.', 409);
+    const existing = [...this.orders.values()].find(entry => entry.order.quoteId === quoteId);
+    if (existing) return existing.order;
+    const order: CheckoutOrder = {
+      reference, quoteId, totalCents: quote.totalCents, currency: quote.currency, buyerEmail: quote.buyer.email, status: 'pending'
+    };
+    this.orders.set(reference, { shopper, order });
+    return order;
+  }
+  async reserveAttempt(shopper: string, orderReference: string, reference: string, _now: string) {
+    const row = this.orders.get(orderReference);
+    if (!row || row.shopper !== shopper) throw new CheckoutError('Order not found.', 404);
+    const prior = [...this.attempts.values()].find(entry => entry.attempt.order.reference === orderReference);
+    if (prior) return { attempt: prior.attempt, initialize: false };
+    if (this.stale) throw new CheckoutError('Quote stale.', 409);
+    const attempt: PaymentAttempt = { reference, order: row.order, status: 'initializing' };
+    this.attempts.set(reference, { shopper, attempt });
+    return { attempt, initialize: true };
+  }
+  async saveAuthorizationUrl(reference: string, url: string) {
+    const { attempt } = this.attempts.get(reference)!;
+    if (attempt.status === 'initializing') {
+      attempt.status = 'pending';
+      attempt.authorizationUrl = url;
+    }
+    return attempt;
+  }
+  async markInitializationUncertain(reference: string) {
+    const { attempt } = this.attempts.get(reference)!;
+    if (attempt.status === 'initializing') attempt.status = 'pending';
+  }
+  async shopperAttempt(shopper: string, reference: string) {
+    const row = this.attempts.get(reference);
+    return row?.shopper === shopper ? row.attempt : null;
+  }
+  async providerAttempt(reference: string) { return this.attempts.get(reference)?.attempt ?? null; }
+  async claimShopperVerification(shopper: string, reference: string) { return Boolean(await this.shopperAttempt(shopper, reference)); }
+  async recordEvent(event: WebhookReceipt) {
+    const existing = this.events.get(event.key);
+    if (existing) return existing;
+    this.events.set(event.key, 'pending');
+    return 'pending' as const;
+  }
+  async ignoreEvent(eventKey: string) { this.events.set(eventKey, 'processed'); }
+  async applyObservation(reference: string, observation: PaymentObservation, eventKey?: string) {
+    const { attempt } = this.attempts.get(reference)!;
+    if (eventKey && this.events.get(eventKey) === 'processed') return attempt;
+    this.observed.push(observation);
+    if (attempt.status !== 'paid') {
+      attempt.status = observation.status;
+      const order = this.orders.get(attempt.order.reference)!.order;
+      if (observation.status === 'paid') {
+        order.status = 'paid';
+        this.fulfillmentJobs++;
+      } else if (observation.status === 'failed' || observation.status === 'abandoned') {
+        order.status = 'cancelled';
+      }
+    }
+    if (eventKey) this.events.set(eventKey, 'processed');
+    return attempt;
+  }
+}
+
+function fixture(mode: 'legacy' | 'timestamped' = 'legacy') {
+  const db = new IsolatedCheckoutRepository();
+  const testSecretKey = 'sk_test_' + randomToken();
+  const signingSecret = 'whsec_' + randomToken();
+  const outgoing: Record<string, unknown>[] = [];
+  let failInitialization = false;
+  let verificationOverrides: Record<string, unknown> = {};
+  let verifies = 0;
+  const paystack = createPaystackProvider({
+    testSecretKey, now: () => clock,
+    webhook: mode === 'legacy' ? { mode } : { mode, signingSecrets: [signingSecret] },
+    fetch: async (target, init) => {
+      const url = new URL(String(target));
+      assert.equal(url.origin, 'https://api.paystack.co');
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer ' + testSecretKey);
+      assert.equal(init?.redirect, 'error');
+      if (url.pathname === '/transaction/initialize') {
+        assert.equal(init?.method, 'POST');
+        const request = JSON.parse(String(init?.body));
+        outgoing.push(request);
+        if (failInitialization) throw new Error('Fixture: provider response lost');
+        return Response.json({ status: true, data: { reference: request.reference, authorization_url: 'https://checkout.paystack.com/fixture' } });
+      }
+      assert.equal(init?.method, 'GET');
+      verifies++;
+      const reference = url.pathname.split('/').at(-1);
+      const request = outgoing.find(row => row.reference === reference);
+      if (!request) return Response.json({ status: false }, { status: 404 });
+      return Response.json({ status: true, data: {
+        id: 123456, domain: 'test', status: 'success', reference,
+        amount: Number(request.amount), currency: request.currency, metadata: request.metadata,
+        customer: { email: request.email }, paid_at: clock.toISOString(), ...verificationOverrides
+      } });
+    }
+  });
+  const app = createApp({ checkout: { repository: db, paystack, quoteLifetimeSeconds: 900, now: () => clock } });
+  let cookie = '';
+  function send(path: string, data?: unknown, session = cookie) {
+    return app.fetch(new Request(env.APP_ORIGIN + path, {
+      method: data === undefined ? 'GET' : 'POST', headers: {
+        Cookie: session, ...(data === undefined ? {} : { Origin: env.APP_ORIGIN, 'Content-Type': 'application/json' })
+      }, body: data === undefined ? undefined : JSON.stringify(data)
+    }), env);
+  }
+  async function quote(data = cart) {
+    const response = await send('/api/quotes', data);
+    assert.equal(response.status, 201);
+    const set = response.headers.get('Set-Cookie')!;
+    assert.match(set, /__Host-jt-checkout=/);
+    assert.match(set, /; Secure\b/i);
+    assert.match(set, /; HttpOnly\b/i);
+    cookie = set.split(';')[0];
+    return (await response.json()).quote;
+  }
+  async function order() {
+    const q = await quote();
+    const response = await send('/api/quotes/' + q.id + '/accept', { accepted: true, contentHash: q.contentHash });
+    assert.equal(response.status, 200);
+    return { quote: q, order: (await response.json()).order };
+  }
+  async function initialize() {
+    const value = await order();
+    const response = await send('/api/payment-attempts', { orderReference: value.order.reference });
+    assert.equal(response.status, 200);
+    return { ...value, payment: (await response.json()).payment };
+  }
+  function webhook(reference: string, time = Math.floor(clock.getTime() / 1000), tamper = false, legacy = mode === 'legacy') {
+    const body = '{ "event": "charge.success", "data": { "id": 123456, "domain": "test", "reference": "' + reference + '" } }';
+    const hmac = createHmac('sha512', legacy ? testSecretKey : signingSecret).update(legacy ? body : time + '.' + body).digest('hex');
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    if (legacy) headers.set('x-paystack-signature', hmac);
+    else headers.set('paystack-signature', 't=' + time + ',v1=key_1:' + hmac);
+    return app.fetch(new Request(env.APP_ORIGIN + '/api/webhooks/paystack', {
+      method: 'POST', headers,
+      body: tamper ? body.trim() + '\n' : body
+    }), env);
+  }
+  return {
+    app, db, send, quote, order, initialize, outgoing, webhook, verifies: () => verifies,
+    override: (data: Record<string, unknown>) => { verificationOverrides = data; },
+    loseInitializeResponse: () => { failInitialization = true; }
+  };
+}
+
+test('quotes use server prices, integer discounts and the frozen content required for assent', async () => {
+  const f = fixture();
+  const q = await f.quote();
+  assert.equal(q.subtotalCents, 30007);
+  assert.equal(q.discountCents, 4501);
+  assert.equal(q.totalCents, 25506);
+  assert.equal(q.items.reduce((sum: number, item: {totalCents: number}) => sum + item.totalCents, 0), q.totalCents);
+  assert.equal(Object.hasOwn(q.items[0], 'assets'), false);
+  assert.equal((await f.quote()).id, q.id);
+  assert.equal((await f.send('/api/quotes/' + q.id + '/accept', { accepted: true, contentHash: 'a'.repeat(64) })).status, 409);
+  assert.equal((await f.send('/api/quotes/' + q.id + '/accept', { contentHash: q.contentHash })).status, 400);
+  assert.equal((await f.send('/api/quotes/' + q.id + '/accept', { accepted: true, contentHash: q.contentHash }, '')).status, 404);
+  f.db.stale = true;
+  assert.equal((await f.send('/api/quotes/' + q.id + '/accept', { accepted: true, contentHash: q.contentHash })).status, 409);
+  assert.equal(f.db.orders.size, 0);
+});
+
+test('a hosted return alone never pays an order; verified success settles the scoped attempt once', async () => {
+  const f = fixture(), { order, payment } = await f.initialize();
+  assert.equal(payment.status, 'pending');
+  assert.equal(f.outgoing[0].amount, '25506');
+  assert.equal(f.outgoing[0].currency, 'KES');
+  const path = '/api/payment-attempts/' + payment.reference;
+  const callback = await f.send('/api/payment-attempts/callback?reference=' + payment.reference);
+  assert.equal(callback.status, 303);
+  assert.equal(callback.headers.get('Location'), '/?paymentReference=' + payment.reference + '#checkout');
+  assert.equal((await f.send('/api/payment-attempts/callback?reference=' + payment.reference, undefined, '')).headers.get('Location'), '/#checkout');
+  assert.equal(f.db.orders.get(order.reference)?.order.status, 'pending');
+  assert.equal(f.verifies(), 0);
+  assert.equal((await f.send(path + '/verify', {}, '')).status, 404);
+  assert.equal((await (await f.send(path + '/verify', {})).json()).payment.status, 'paid');
+  assert.equal(f.db.orders.get(order.reference)?.order.status, 'paid');
+  assert.equal(f.db.fulfillmentJobs, 1);
+  assert.equal((await (await f.send(path + '/verify', {})).json()).payment.status, 'paid');
+  assert.equal(f.verifies(), 1);
+});
+
+test('provider failed, abandoned and pending states are distinguished and never fulfill an order', async () => {
+  for (const status of ['failed', 'abandoned', 'pending']) {
+    const f = fixture(), { payment, order } = await f.initialize();
+    f.override({ status, paid_at: null });
+    const verified = await f.send('/api/payment-attempts/' + payment.reference + '/verify', {});
+    assert.equal((await verified.json()).payment.status, status);
+    assert.equal(f.db.orders.get(order.reference)?.order.status, status === 'pending' ? 'pending' : 'cancelled');
+    assert.equal(f.db.fulfillmentJobs, 0);
+  }
+});
+
+test('signed duplicate webhooks and callback races keep one paid order and one fulfillment job', async () => {
+  const f = fixture('timestamped'), { payment, order } = await f.initialize();
+  const results = await Promise.all([f.webhook(payment.reference), f.webhook(payment.reference),
+    f.send('/api/payment-attempts/' + payment.reference + '/verify', {})]);
+  assert.deepEqual(results.map(response => response.status), [200, 200, 200]);
+  assert.equal(f.db.events.size, 1);
+  assert.equal(f.db.orders.get(order.reference)?.order.status, 'paid');
+  assert.equal(f.db.fulfillmentJobs, 1);
+  const calls = f.verifies();
+  assert.equal((await f.webhook(payment.reference)).status, 200);
+  assert.equal(f.verifies(), calls);
+});
+
+test('a server-side verification amount mismatch never marks the order paid', async () => {
+  const f = fixture(), { payment, order } = await f.initialize();
+  f.override({ amount: 25505 });
+  assert.equal((await f.webhook(payment.reference)).status, 200);
+  const state = await f.send('/api/payment-attempts/' + payment.reference);
+  assert.equal((await state.json()).payment.status, 'review');
+  assert.equal(f.db.orders.get(order.reference)?.order.status, 'pending');
+  assert.equal(f.db.fulfillmentJobs, 0);
+});
+
+test('wrong currency, order binding, and live-mode transactions require review', async () => {
+  for (const overrides of [{ currency: 'USD' }, { metadata: {} }, { domain: 'live' }]) {
+    const f = fixture(), { payment } = await f.initialize();
+    f.override(overrides);
+    const state = await f.send('/api/payment-attempts/' + payment.reference + '/verify', {});
+    assert.equal((await state.json()).payment.status, 'review');
+    assert.equal(f.db.fulfillmentJobs, 0);
+  }
+});
+
+test('tampered, stale and legacy headers in timestamped mode cannot reach the event ledger', async () => {
+  const f = fixture('timestamped'), { payment } = await f.initialize();
+  const time = Math.floor(clock.getTime() / 1000);
+  assert.equal((await f.webhook(payment.reference, time, true)).status, 401);
+  assert.equal((await f.webhook(payment.reference, time - 301)).status, 401);
+  assert.equal((await f.webhook(payment.reference, time, false, true)).status, 401);
+  assert.equal(f.db.events.size, 0);
+  assert.equal(f.verifies(), 0);
+});
+
+test('a lost initialization response and repeated clicks never issue a second provider initialization', async () => {
+  const f = fixture(), q = await f.quote();
+  const accept = () => f.send('/api/quotes/' + q.id + '/accept', { accepted: true, contentHash: q.contentHash });
+  const accepted = await Promise.all([accept(), accept()]);
+  const [{ order }, duplicate] = await Promise.all(accepted.map(response => response.json()));
+  assert.equal(duplicate.order.reference, order.reference);
+  f.loseInitializeResponse();
+  const pair = await Promise.all([
+    f.send('/api/payment-attempts', { orderReference: order.reference }),
+    f.send('/api/payment-attempts', { orderReference: order.reference })
+  ]);
+  assert.ok(pair.some(response => response.status === 503));
+  const retry = await f.send('/api/payment-attempts', { orderReference: order.reference });
+  const { payment } = await retry.json();
+  assert.equal(payment.status, 'pending');
+  assert.equal(payment.authorizationUrl, undefined);
+  assert.equal(f.outgoing.length, 1);
+  assert.equal(f.db.attempts.size, 1);
+  assert.equal(f.db.orders.size, 1);
+});
+
+test('missing files, unavailable pricing, and live secrets fail closed', async () => {
+  const f = fixture();
+  f.db.sources!.items[1].assets.pop();
+  assert.equal((await f.send('/api/quotes', cart)).status, 409);
+  f.db.sources = null;
+  assert.equal((await f.send('/api/quotes', cart)).status, 503);
+  assert.throws(() => createPaystackProvider({ testSecretKey: 'sk_live_' + randomToken(), webhook: { mode: 'legacy' } }), /test secret/);
+});
+
+test('checkout stays closed without injected dependencies and shopper writes remain same-origin', async () => {
+  const request = (origin: string) => new Request(env.APP_ORIGIN + '/api/quotes', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(cart)
+  });
+  const app = createApp();
+  assert.equal((await app.fetch(request(env.APP_ORIGIN), env)).status, 503);
+  const f = fixture();
+  const verifyRequest = new Request(env.APP_ORIGIN + '/api/webhooks/paystack/other', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal((await f.app.fetch(verifyRequest, env)).status, 403);
+  assert.equal(f.db.quotes.size, 0);
+  assert.equal((await f.app.fetch(request('https://other.example'), env)).status, 403);
+});

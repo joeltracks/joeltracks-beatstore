@@ -1,13 +1,14 @@
 import { createApp, type Bindings } from '../server/app.ts';
+import { createStagingHandler } from '../server/vercel-staging.ts';
 
 const app = createApp();
+const staging = createStagingHandler(process.env);
 
-// Public and protected seller API adapter for Vercel's Web Standard Node.js runtime.
-// Mail and PRIVATE_FILES bindings are deliberately absent: Cloudflare's scheduled
-// dispatcher/R2 binding have not been migrated or activated on this deployment.
-// Forwarding mail credentials alone would accept link requests without a runner.
+// Vercel's public storefront and seller routes use the base adapter.
+// The separate Preview configuration owns test payments and delivery.
 export default {
   fetch(request: Request) {
+    if (staging) return staging(request);
     const env: Bindings = {
       APP_ORIGIN: process.env.APP_ORIGIN || '',
       SUPABASE_URL: process.env.SUPABASE_URL,

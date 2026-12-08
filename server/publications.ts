@@ -42,9 +42,8 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
     media:(id,version,kind)=>rpc('jt_public_media',{p_id:id,p_version:version,p_kind:kind})
   };
 }
-export function createPublicationStorage(accountId:string,accessKeyId:string,secretAccessKey:string,localEndpoint?:string):PublicationStorage {
+export function createPublicationStorage(accountId:string,accessKeyId:string,secretAccessKey:string,localEndpoint?:string,Bucket='joeltracks-private'):PublicationStorage {
   const s3=new S3Client({region:'auto',endpoint:localEndpoint||`https://${accountId}.r2.cloudflarestorage.com`,forcePathStyle:true,credentials:{accessKeyId,secretAccessKey},requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',maxAttempts:2});
-  const Bucket='joeltracks-private';
   return {
     async inspect(candidate){
       for(const asset of candidate.files||[candidate.mp3,candidate.cover].filter((a):a is Asset=>Boolean(a))){

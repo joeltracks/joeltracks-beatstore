@@ -4,6 +4,9 @@
 .access-panel p,.access-support p {margin:0 0 24px;color:var(--color-text-muted);line-height:1.65}
 .access-panel .field {margin:0 0 20px}
 .access-panel input {width:100%;box-sizing:border-box}
+.staging-agreement-text {white-space:pre-wrap;overflow-wrap:anywhere}
+.staging-assent {display:flex;align-items:baseline;gap:.65rem;margin:1rem 0}
+.staging-assent input {width:auto}
 .access-panel button,.access-panel .btn {min-height:48px}
 .access-panel .form-status {margin:20px 0 16px;color:var(--color-text)}
 .access-panel .access-help,.access-support .access-help {font-size:14px;margin:12px 0 24px}

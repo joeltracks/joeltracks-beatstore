@@ -4,8 +4,13 @@ import { bodyLimit } from 'hono/body-limit';
 import { registerSellerRoutes, type SellerDependencies } from './seller-routes.ts';
 import { registerPublicCatalogRoutes } from './publication-routes.ts';
 import {registerPublicManagementRoutes} from './dashboard-routes.ts';
-import { createRepository, type Repository } from './repository.ts';
+import { payPalWebhookPath, paystackWebhookPath, registerCheckoutRoutes } from './checkout-routes.ts';
+import type { CheckoutDependencies } from './checkout.ts';
+import { createRepository, type GmailDeliveryQueue, type PurchaseConfirmationQueue, type Repository } from './repository.ts';
 import { hash, keyedHash, randomToken, seal, unseal, validToken, safeFilename } from './security.ts';
+import { orderAccessEmail, purchaseConfirmationEmail, sendResendEmail, type TransactionalEmail } from './resend.ts';
+import { GmailMailError } from './gmail.ts';
+import { preparePurchaseConfirmations, renderPurchasedAgreement } from './order-delivery.ts';
 
 interface AssetBody {
   body: ReadableStream; size: number; etag: string;
@@ -27,10 +32,14 @@ export interface Bindings {
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 interface Dependencies extends SellerDependencies {
+  checkout?: CheckoutDependencies;
   repository?: Repository;
   sendMail?: (job: { id: string; email: string; url: string }) => Promise<void>;
+  gmail?: { queue: GmailDeliveryQueue; submit: (email: TransactionalEmail) => Promise<string> };
+  purchaseConfirmations?: PurchaseConfirmationQueue;
 }
 const genericMessage = 'If these details match a paid order, we’ll email an access link. Check your inbox and spam folder.';
+const customerReplyTo = 'joeltracks2000@gmail.com';
 function origin(env: Bindings) {
   try {
     const url = new URL(env.APP_ORIGIN);
@@ -40,7 +49,7 @@ function origin(env: Bindings) {
 function configured(env: Bindings, dependencies: Dependencies) {
   return Boolean(origin(env) && env.ACCESS_SECRET && env.ACCESS_SECRET.length >= 32 &&
     (dependencies.repository || env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) &&
-    (dependencies.sendMail || env.RESEND_API_KEY && env.MAIL_FROM));
+    (dependencies.gmail || dependencies.sendMail || env.RESEND_API_KEY && env.MAIL_FROM));
 }
 function repository(env: Bindings, dependencies: Dependencies) {
   if (dependencies.repository) return dependencies.repository;
@@ -49,19 +58,48 @@ function repository(env: Bindings, dependencies: Dependencies) {
 }
 function cookieName(env: Bindings) { return origin(env).startsWith('https:') ? '__Host-jt-order' : 'jt-order-local'; }
 async function deliver(env: Bindings, job: { id: string; payload: string }, dependencies: Dependencies) {
-  const { email, url } = await unseal(env.ACCESS_SECRET!, job.payload);
-  if (dependencies.sendMail) return dependencies.sendMail({ id: job.id, email, url });
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'order-access/' + job.id },
-    body: JSON.stringify({
-      from: env.MAIL_FROM, to: [email], subject: 'Access your Joel Tracks purchase',
-      text: 'Open your secure purchase page:\n\n' + url + '\n\nConfirm access on the page to view your files and agreement. This link expires 15 minutes after it was requested and can be used once. If you did not request it, you can ignore this email.\n\nJoel Tracks'
-    }), signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error('EMAIL_UNAVAILABLE');
+  const { email, url, receipt } = await unseal(env.ACCESS_SECRET!, job.payload);
+  const delivery = { id: job.id, email, url };
+  if (dependencies.sendMail) return dependencies.sendMail(delivery);
+  await sendResendEmail({ apiKey: env.RESEND_API_KEY!, from: env.MAIL_FROM!, replyTo: customerReplyTo },
+    receipt ? purchaseConfirmationEmail(delivery, receipt) : orderAccessEmail(delivery));
+}
+async function processGmailQueue(secret: string, { queue, submit }: NonNullable<Dependencies['gmail']>) {
+  for (let count = 0; count < 3; count++) {
+    const job = await queue.claimGmailMail();
+    if (!job) return;
+    let email: TransactionalEmail;
+    try {
+      const { email: to, url, receipt } = await unseal(secret, job.payload);
+      const delivery = { id: job.id, email: to, url };
+      email = receipt ? purchaseConfirmationEmail(delivery, receipt) : orderAccessEmail(delivery);
+    } catch {
+      await queue.finishGmailMail(job, 'rejected');
+      continue;
+    }
+    let messageId: string;
+    try {
+      messageId = await submit(email);
+    } catch (error) {
+      const outcome = error instanceof GmailMailError ? error.outcome : 'uncertain';
+      await queue.finishGmailMail(job, outcome);
+      console.error(JSON.stringify({ event: 'gmail_submission_failed', outcome, jobId: job.id }));
+      if (outcome === 'authorization_required') return;
+      continue;
+    }
+    // A database failure here leaves the lease intact. The next claim holds it
+    // for review instead of submitting another message.
+    await queue.finishGmailMail(job, 'sent', messageId);
+  }
 }
 export async function processAccessEmails(env: Bindings, dependencies: Dependencies = {}) {
   if (!configured(env, dependencies)) return;
+  if (dependencies.gmail) {
+    if (dependencies.purchaseConfirmations) {
+      await preparePurchaseConfirmations(dependencies.purchaseConfirmations, origin(env), env.ACCESS_SECRET!);
+    }
+    return processGmailQueue(env.ACCESS_SECRET!, dependencies.gmail);
+  }
   const db = repository(env, dependencies);
   for (let count = 0; count < 3; count++) {
     const job = await db.claimMail();
@@ -78,7 +116,11 @@ export function createApp(dependencies: Dependencies = {}) {
     c.header('Referrer-Policy', 'no-referrer');
     c.header('X-Frame-Options', 'DENY');
     if (c.req.path.startsWith('/api/') || c.req.path === '/access') c.header('Cache-Control', 'private, no-store');
-    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    const signedProviderPost = c.req.method === 'POST' && (
+      dependencies.checkout?.paystack && c.req.path === paystackWebhookPath ||
+      dependencies.checkout?.paypal && c.req.path === payPalWebhookPath
+    );
+    if (!signedProviderPost && c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       if (!origin(c.env) || c.req.header('Origin') !== origin(c.env)) return c.json({ error: 'Request not permitted. Reload this page and try again.' }, 403);
       if (!c.req.header('Content-Type')?.startsWith('application/json')) return c.json({ error: 'Use a JSON request.' }, 415);
       const limit=c.req.path==='/api/seller/settings/license'?49152:['/api/offers'].includes(c.req.path)||/^\/api\/seller\/offers\//.test(c.req.path)?24576:4096;
@@ -96,6 +138,7 @@ export function createApp(dependencies: Dependencies = {}) {
   app.get('/api/health', c => c.json({ status: 'ok' }));
   registerPublicCatalogRoutes(app,dependencies);
   registerPublicManagementRoutes(app,dependencies);
+  registerCheckoutRoutes(app, dependencies.checkout, origin);
   app.post('/api/checkout', c => c.json({ error: 'Checkout is not open yet. Please contact JT about licensing.' }, 503));
   app.get('/api/access/status', c => c.json({ available: configured(c.env, dependencies) }));
   app.post('/api/access/request', async c => {
@@ -131,7 +174,19 @@ export function createApp(dependencies: Dependencies = {}) {
     const order = validToken(token) ? await repository(c.env, dependencies).order(await hash(token)) : null;
     if (!order) return c.json({ error: 'Request a fresh access link to view your purchase.' }, 401);
     return c.json({ reference: order.reference, currency: order.currency, totalCents: order.totalCents, paidAt: order.paidAt, items: order.items,
+      agreements: (order.agreements ?? []).map(agreement => ({
+        id: agreement.id, title: agreement.title, license: agreement.license, url: '/api/access/agreements/' + encodeURIComponent(agreement.id)
+      })),
       files: order.files.map(file => ({ id: file.id, name: file.name, type: file.type, url: '/api/access/files/' + encodeURIComponent(file.id) })) });
+  });
+  app.get('/api/access/agreements/:id', async c => {
+    if (!configured(c.env, dependencies)) return c.json({ error: 'Purchase access is not available yet.' }, 503);
+    const token = getCookie(c, cookieName(c.env));
+    const order = validToken(token) ? await repository(c.env, dependencies).order(await hash(token)) : null;
+    const agreement = order?.agreements?.find(item => item.id === c.req.param('id'));
+    if (!order || !agreement) return c.json({ error: 'License agreement is unavailable for this purchase.' }, 404);
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    return c.html(renderPurchasedAgreement(order, agreement));
   });
   app.on(['GET', 'HEAD'], '/api/access/files/:id', async c => {
     if (!configured(c.env, dependencies)) return c.json({ error: 'Purchase access is not available yet.' }, 503);

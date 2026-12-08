@@ -1,0 +1,48 @@
+import type { AccessAgreement, AccessOrder, PurchaseConfirmationQueue } from './repository.ts';
+import { hash, randomToken, seal } from './security.ts';
+
+export async function preparePurchaseConfirmations(queue: PurchaseConfirmationQueue, origin: string, secret: string) {
+  for (let count = 0; count < 3; count++) {
+    const pending = await queue.nextConfirmation();
+    if (!pending) return;
+    const { orderId, email, ...receipt } = pending;
+    const token = randomToken();
+    const url = new URL('/access', origin);
+    url.hash = 'token=' + token;
+    const payload = await seal(secret, { email, url: url.href, receipt });
+    // The database creates the token and email job together and accepts each order once.
+    await queue.queueConfirmation(orderId, email, await hash(token), payload);
+  }
+}
+
+export function renderPurchasedAgreement(order: AccessOrder, agreement: AccessAgreement) {
+  const escape = (value: string) => value.replace(/[&<>"']/g, char =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+  const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: order.currency, currencyDisplay: 'code' })
+    .format(agreement.totalCents / 100);
+  const fields = [
+    ['Order', order.reference], ['Buyer', agreement.buyerName], ['License fee', amount],
+    ['Accepted', new Date(agreement.acceptedAt).toISOString()], ['Template version', agreement.templateVersion],
+    ['Accepted quote hash', agreement.contentHash]
+  ];
+  return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escape(agreement.license)} · Joel Tracks</title>
+<style>
+  body { margin: 2rem auto; padding: 0 1rem; max-width: 46rem; font: 16px/1.55 system-ui,sans-serif; color: #16191a; overflow-wrap: anywhere; }
+  h1 { margin: 0; } dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; }
+  dd { margin: 0; } .terms { white-space: pre-wrap; }
+  @media print { body { margin: 0; padding: 0; } }
+</style>
+<main>
+  <p>Joel Tracks</p>
+  <h1>${escape(agreement.license)}</h1>
+  <p>${escape(agreement.title)}</p>
+  <dl>${fields.map(([label, value]) => '<dt>' + label + '</dt><dd>' + escape(value) + '</dd>').join('')}</dl>
+  <h2>Accepted license terms</h2>
+  <div class="terms">${escape(agreement.text)}</div>
+</main>
+</html>`;
+}

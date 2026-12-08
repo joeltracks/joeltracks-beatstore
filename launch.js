@@ -4,6 +4,9 @@ let purchaseServiceAvailable = false;
 let purchaseOrder = null;
 let purchaseLoad = false;
 let accessToken = '';
+let stagingProvider;
+let stagingQuote;
+let stagingCartKey;
 const contactEmail = 'joeltracks2000@gmail.com';
 const instagramURL = 'https://www.instagram.com/prodbyjo_el/';
 const emailLink = (subject='') => 'mailto:' + contactEmail + (subject ? '?subject=' + encodeURIComponent(subject) : '');
@@ -33,8 +36,13 @@ function showPurchases() {
   }
   if (purchaseOrder) {
     const amount = new Intl.NumberFormat('en-US',{style:'currency',currency:purchaseOrder.currency}).format(purchaseOrder.totalCents/100);
+    const agreements = purchaseOrder.agreements ?? [];
+    const licenseLinks = agreements.length ? '<h2>Your licenses</h2><ul class="purchase-files">'+agreements.map(agreement=>
+      '<li>'+icon('file',20)+'<span>'+escapeHTML(agreement.title)+' · '+escapeHTML(agreement.license)+'</span>'+
+      '<a class="btn secondary" href="/api/access/agreements/'+encodeURIComponent(agreement.id)+'">View license<span class="sr-only"> for '+escapeHTML(agreement.title)+'</span></a></li>'
+    ).join('')+'</ul>' : '';
     nav(page('Your purchase', 'Files and agreements for your paid order.',
-      '<section class="access-panel purchase-panel"><div class="panel-heading"><div><span class="section-label">'+escapeHTML(purchaseOrder.reference)+'</span><h2>Ready for your session</h2></div><strong>'+escapeHTML(amount)+'</strong></div><ul class="purchase-items">'+purchaseOrder.items.map(item=>'<li><h3>'+escapeHTML(item.title)+'</h3><p>'+escapeHTML(item.license)+'</p></li>').join('')+'</ul><h2>Your files</h2>'+(purchaseOrder.files.length?'<ul class="purchase-files">'+purchaseOrder.files.map(file=>'<li>'+icon('file',20)+'<span>'+escapeHTML(file.name)+'</span><a class="btn secondary" href="'+escapeHTML(file.url)+'">Download<span class="sr-only"> '+escapeHTML(file.name)+'</span></a></li>').join('')+'</ul>':'<p>Your files are being prepared. Contact JT if you need help.</p>')+'<p class="access-help">Your access session expires automatically. You can request another link using the same order details.</p><button class="text-link" type="button" id="access-logout">Close purchase access</button><p id="access-status" class="form-status" role="status"></p></section>'));
+      '<section class="access-panel purchase-panel"><div class="panel-heading"><div><span class="section-label">'+escapeHTML(purchaseOrder.reference)+'</span><h2>Ready for your session</h2></div><strong>'+escapeHTML(amount)+'</strong></div><ul class="purchase-items">'+purchaseOrder.items.map(item=>'<li><h3>'+escapeHTML(item.title)+'</h3><p>'+escapeHTML(item.license)+'</p></li>').join('')+'</ul><h2>Your files</h2>'+(purchaseOrder.files.length?'<ul class="purchase-files">'+purchaseOrder.files.map(file=>'<li>'+icon('file',20)+'<span>'+escapeHTML(file.name)+'</span><a class="btn secondary" href="'+escapeHTML(file.url)+'">Download<span class="sr-only"> '+escapeHTML(file.name)+'</span></a></li>').join('')+'</ul>':'<p>Your files are being prepared. Contact JT if you need help.</p>')+licenseLinks+'<p class="access-help">Your access session expires automatically. You can request another link using the same order details.</p><button class="text-link" type="button" id="access-logout">Close purchase access</button><p id="access-status" class="form-status" role="status"></p></section>'));
     return;
   }
   nav(page('Access your purchase', 'Your beats and agreements, without another password.',
@@ -73,9 +81,75 @@ function referenceLicenseCards(id=''){
   }).join('')+'</div>';
 }
 function renderReferenceLicenses(){nav(page('Compare licenses','Choose the files your release needs.',referenceLicenseCards()+'<div class="license-notes"><section><h2>Review before purchase</h2><p>The complete license agreement will be available for review before checkout opens. File packages do not by themselves define usage permissions.</p></section><section><h2>Need different terms?</h2><p>Discuss price, deliverables and royalty splits directly with JT.</p><a class="text-link" href="#contacts">Discuss custom licensing '+icon('arrow',18)+'</a></section></div>'));}
+function stagingPaymentPath(){return 'payment-attempts'+(stagingProvider==='paypal'?'/paypal':'');}
+function stagingSelections(){return cartRows().map(({beatId,tierId})=>({beatId,tierId}));}
+function stagingReturnReference(){
+  const reference=new URLSearchParams(location.search).get('paymentReference');
+  return /^JT-(PP|PS)-[a-f0-9]{32}$/.test(reference??'')?reference:'';
+}
+function showStagingResult(reference){
+  const cancelled=new URLSearchParams(location.search).get('cancelled')==='1';
+  nav(page('Test payment status','Sandbox checkout', '<section class="access-panel"><h2>Payment status</h2><p id="staging-payment-status" class="form-status" role="status">'+(cancelled?'You returned without approving the payment.':'Checking the existing payment…')+'</p><button id="staging-verify" class="btn" type="button">Check payment status</button> <a class="text-link" href="/#purchases">Access your purchase</a></section>'));
+  const button=document.getElementById('staging-verify');
+  const status=document.getElementById('staging-payment-status');
+  const paymentPath=stagingPaymentPath()+'/'+encodeURIComponent(reference);
+  async function check(verify){
+    button.disabled=true;
+    try{
+      const {payment}=await accessAPI(paymentPath+(verify?'/verify':''),verify?{}:undefined);
+      const messages={paid:'Payment verified. Delivery is being prepared.',failed:'Payment failed.',abandoned:'Payment was abandoned.',review:'Payment needs review.',initializing:'Payment is still being prepared.',pending:'Payment is awaiting confirmation.'};
+      status.textContent=(messages[payment.status]??'Payment status is unavailable.')+' Order '+payment.orderReference+'.';
+      button.hidden=payment.status==='paid';
+    }catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+  }
+  button.addEventListener('click',()=>check(true));
+  if(!cancelled)check(false);
+}
+function showStagingReview(quote){
+  const agreements=quote.items.map(item=>'<details class="agreement"><summary>Read agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</summary><p class="agreement-body staging-agreement-text">'+escapeHTML(item.agreement)+'</p></details>').join('');
+  const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:quote.currency,currencyDisplay:'code'}).format(quote.totalCents/100);
+  const name=stagingProvider==='paypal'?'PayPal':'Paystack';
+  nav(page('Review your agreements','Sandbox checkout', '<section class="access-panel"><h2>Order total '+escapeHTML(amount)+'</h2><p>Delivery email '+escapeHTML(quote.buyer.email)+'</p>'+agreements+'<form id="staging-assent"><label class="staging-assent"><input name="accepted" type="checkbox" required> I have reviewed and accept the agreements above.</label><button class="btn" type="submit">Continue to '+name+' test payment</button><p id="staging-review-status" class="form-status" role="status"></p></form><a class="text-link" href="#cart">Return to cart</a></section>'));
+  const form=document.getElementById('staging-assent');
+  const button=form.querySelector('button');
+  const status=document.getElementById('staging-review-status');
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(stagingCartKey!==JSON.stringify(stagingSelections())||Date.parse(quote.expiresAt)<=Date.now()){
+      stagingQuote=undefined;button.disabled=true;
+      status.textContent='This quote is out of date. Return to the cart to review a fresh quote.';
+      return;
+    }
+    button.disabled=true;status.textContent='Opening the test payment…';
+    try{
+      const {order}=await accessAPI('quotes/'+encodeURIComponent(quote.id)+'/accept',{accepted:true,contentHash:quote.contentHash});
+      const {payment}=await accessAPI(stagingPaymentPath(),{orderReference:order.reference});
+      if(payment.authorizationUrl){location.assign(payment.authorizationUrl);return;}
+      const url=new URL(location.href);url.searchParams.set('paymentReference',payment.reference);
+      history.replaceState(null,'',url);showCheckout();
+    }catch(error){status.textContent=error.message;button.disabled=false;}
+  });
+}
 function showCheckout(){
+  if(stagingProvider===undefined){
+    stagingProvider=null;
+    accessAPI('staging-checkout').then(({provider})=>{
+      if(provider!=='paypal'&&provider!=='paystack')return;
+      stagingProvider=provider;if(route()==='checkout')showCheckout();
+    }).catch(()=>{});
+  }
+  const reference=stagingReturnReference();
+  if(stagingProvider&&reference){showStagingResult(reference);return;}
   const rows=cartRows();
   if(!rows.length){nav(page('Checkout','',empty('Your cart is empty','Choose a beat and a license before checkout.','<a class="btn" href="#store">Browse beats</a>')));return;}
+  if(stagingProvider){
+    if(stagingQuote&&stagingCartKey===JSON.stringify(stagingSelections())&&Date.parse(stagingQuote.expiresAt)>Date.now()){
+      showStagingReview(stagingQuote);return;
+    }
+    nav(page('Guest checkout','Sandbox checkout', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label><button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'','The test quote shows the exact charge currency and total.')+'</div>'));
+    return;
+  }
   nav(page('Guest checkout','No account registration required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="guest-checkout-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Email for files and agreement<input name="email" type="email" autocomplete="email" required maxlength="254"></label><p>Your email is used for order confirmation and secure purchase access.</p><button class="btn" disabled type="submit">Continue to agreement review</button><p class="form-status" role="status">Checkout is not open yet. Contact JT about licensing.</p><a class="text-link" href="#contacts">Contact JT</a></form></section>'+summary(rows,'','Full agreements and payment must be available before an order can be placed.')+'</div>'));
 }
 async function playBeat(id,force=false){
@@ -105,6 +179,23 @@ function customerFooter(){
   return '<section class="release-band" aria-labelledby="release-title"><div class="shell"><div class="release-heading"><div><p class="section-label">Beyond the studio</p><h2 id="release-title">Your song. Your next release</h2><p>Your selected license defines the permitted uses and limits.</p></div><a class="text-link" href="#licenses">Explore licenses '+icon('arrow',18)+'</a></div><ul class="release-platforms" aria-label="Examples of release platforms">'+releasePlatformLogos()+'</ul><div class="release-uses">'+[['footerAudio','Audio releases','Streaming services and digital downloads, within your license terms.'],['footerVideo','Music videos','Share your finished video as permitted by your agreement.'],['footerLive','Live performances','Take your song to the stage within your license permissions.']].map(([graphic,title,text])=>'<article class="release-use">'+jtGraphics[graphic]+'<h3>'+title+'</h3><p>'+text+'</p></article>').join('')+'</div><p class="release-footnote">Distribution and platform requirements also apply. For radio, TV, film, advertising or games, <a href="#contacts">discuss your release with JT</a>.</p></div></section><div class="site-footer-main"><div class="shell site-footer-grid"><section class="site-footer-column footer-about">'+brandLink()+'<p>R&B, Afro and Trap beats by Joel Tracks.</p><a class="text-link" href="'+instagramURL+'" target="_blank" rel="noopener noreferrer">'+icon('instagram',18)+' Instagram</a></section><nav class="site-footer-column" aria-label="Browse"><h2>Find your sound</h2>'+['All beats',...categories].map(category=>'<a href="#store" data-footer-category="'+escapeHTML(category)+'">'+escapeHTML(category)+'</a>').join('')+'<a href="#favorites">Favorites</a></nav><nav class="site-footer-column" aria-label="Help"><h2>Here to help</h2><a href="#licenses">Licenses</a><a href="#contacts">Custom licensing</a><a href="#contacts">Contact JT</a><a href="#blog">The blog</a></nav><section class="site-footer-column"><h2>Your purchases</h2><p>Request secure access to your order’s files and agreement.</p><a class="text-link" href="#purchases">Access your purchase '+icon('arrow',18)+'</a><a class="text-link" href="'+emailLink('Help with my purchase')+'">'+icon('mail',18)+' Email JT</a></section></div><div class="shell site-footer-bottom"><p>© '+new Date().getFullYear()+' Joel Tracks</p><nav aria-label="Contact and privacy"><a href="'+emailLink()+'">'+contactEmail+'</a><a href="#cookies">Cookie policy</a><button class="text-link" type="button" data-cookie-settings>Cookie settings</button></nav></div></div>';
 }
 document.addEventListener('submit',async event=>{
+  if(event.target.id==='staging-quote-form'){
+    event.preventDefault();
+    const form=event.target;
+    const button=form.querySelector('button');
+    const status=document.getElementById('staging-quote-status');
+    const items=stagingSelections();
+    const buyer=Object.fromEntries(new FormData(form));
+    const payload=JSON.stringify({buyer,items});
+    if(form.dataset.quotePayload!==payload){form.dataset.quotePayload=payload;form.dataset.intentId=crypto.randomUUID();}
+    button.disabled=true;status.textContent='Preparing your agreements…';
+    try{
+      const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,buyer,items});
+      stagingQuote=quote;stagingCartKey=JSON.stringify(items);
+      if(form.isConnected&&route()==='checkout')showCheckout();
+    }catch(error){status.textContent=error.message;button.disabled=false;}
+    return;
+  }
   if(event.target.id==='guest-checkout-form'){event.preventDefault();return;}
   if(event.target.id!=='purchase-access-form')return;
   event.preventDefault();
