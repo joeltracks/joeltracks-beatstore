@@ -72,6 +72,10 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
   const send = createGmailSender({ clientId: gmailId, clientSecret: gmailSecret, refreshToken: gmailRefresh });
   const dependencies = {
     repository, checkout: { ...checkout, ...payment }, purchaseConfirmations: repository,
+    async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
+      const { renderPurchasedAgreementPdf } = await import('./order-agreement-pdf.ts');
+      return renderPurchasedAgreementPdf(...args);
+    },
     publicationStorage: createPublicationStorage(account, r2Key, r2Secret, undefined, bucket),
     gmail: { queue: repository, async submit(email: Parameters<typeof send>[0]) {
       if (email.to !== sellerMailbox) throw new GmailMailError('rejected');

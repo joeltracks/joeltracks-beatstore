@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, processAccessEmails, type Bindings } from '../server/app.ts';
+import { renderPurchasedAgreementPdf } from '../server/order-agreement-pdf.ts';
 import { hash, unseal, seal, safeFilename } from '../server/security.ts';
 import type { Repository, AccessOrder, MailJob } from '../server/repository.ts';
 
@@ -99,6 +100,48 @@ test('only a paid order session can read its frozen agreement, with escaped text
   assert.ok(!html.includes(agreement.text));
   x.db.paid = false;
   assert.equal((await get(path, { Cookie: cookie })).status, 404);
+});
+test('PDF downloads are private, use the accepted snapshot and stay off when no renderer is configured', async () => {
+  const x = setup();
+  const agreement = {
+    id: 'beat-one', title: "Artist's beat", license: 'Basic License', text: 'Frozen terms — version 1',
+    templateVersion: '1', acceptedAt: fixture.paidAt, contentHash: 'b'.repeat(64), totalCents: 5000, buyerName: 'Buyer'
+  };
+  x.db.orderSnapshot = { ...fixture, agreements: [agreement] };
+  let renders = 0;
+  const app = createApp({ ...x.dependencies, async renderAgreementPdf(order, source) {
+    renders++;
+    assert.equal(order.reference, fixture.reference);
+    assert.deepEqual(source, agreement);
+    return renderPurchasedAgreementPdf(order, source);
+  } });
+  const cookie = await signIn(x);
+  const get = (path: string, auth = '', target = app) => target.fetch(
+    new Request(env.APP_ORIGIN + path, { headers: { Cookie: auth } }), env
+  );
+  const order = await (await get('/api/access/order', cookie)).json();
+  const agreementPath = order.agreements[0].url;
+  const pdfPath = order.agreements[0].pdfUrl;
+  assert.equal(agreementPath, '/api/access/agreements/beat-one');
+  assert.equal(pdfPath, agreementPath + '/pdf');
+  assert.equal((await get(pdfPath)).status, 404);
+  assert.equal((await get('/api/access/agreements/another-beat/pdf', cookie)).status, 404);
+  assert.equal((await get(pdfPath, cookie, x.app)).status, 404);
+  assert.equal(renders, 0);
+
+  const pdf = await get(pdfPath, cookie);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get('Content-Type'), 'application/pdf');
+  assert.equal(pdf.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(pdf.headers.get('Content-Disposition'), 'attachment; filename="JT-TEST-1-Artist-s-beat-license.pdf"');
+  const bytes = Buffer.from(await pdf.arrayBuffer());
+  assert.match(bytes.subarray(0, 10).toString('ascii'), /^%PDF-1\./);
+  assert.equal(pdf.headers.get('Content-Length'), String(bytes.length));
+  assert.match((await get(agreementPath, cookie)).headers.get('Content-Type')!, /^text\/html/);
+
+  x.db.paid = false;
+  assert.equal((await get(pdfPath, cookie)).status, 404);
+  assert.equal(renders, 1);
 });
 test('unauthenticated and cross-order file requests are denied before storage reads',async()=>{
   const x=setup();let reads=0;const bindings={...env,PRIVATE_FILES:{head:async()=>({size:4}),get:async()=>{reads++;return null;}}};

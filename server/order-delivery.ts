@@ -15,16 +15,20 @@ export async function preparePurchaseConfirmations(queue: PurchaseConfirmationQu
   }
 }
 
-export function renderPurchasedAgreement(order: AccessOrder, agreement: AccessAgreement) {
-  const escape = (value: string) => value.replace(/[&<>"']/g, char =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+export function purchasedAgreementFields(order: AccessOrder, agreement: AccessAgreement) {
   const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: order.currency, currencyDisplay: 'code' })
     .format(agreement.totalCents / 100);
-  const fields = [
+  return [
     ['Order', order.reference], ['Buyer', agreement.buyerName], ['License fee', amount],
     ['Accepted', new Date(agreement.acceptedAt).toISOString()], ['Template version', agreement.templateVersion],
     ['Accepted quote hash', agreement.contentHash]
-  ];
+  ] as const;
+}
+
+export function renderPurchasedAgreement(order: AccessOrder, agreement: AccessAgreement) {
+  const escape = (value: string) => value.replace(/[&<>"']/g, char =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+  const fields = purchasedAgreementFields(order, agreement);
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">

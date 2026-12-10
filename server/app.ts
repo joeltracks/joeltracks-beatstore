@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { registerSellerRoutes, type SellerDependencies } from './seller-routes.ts';
@@ -6,7 +6,7 @@ import { registerPublicCatalogRoutes } from './publication-routes.ts';
 import {registerPublicManagementRoutes} from './dashboard-routes.ts';
 import { payPalWebhookPath, paystackWebhookPath, registerCheckoutRoutes } from './checkout-routes.ts';
 import type { CheckoutDependencies } from './checkout.ts';
-import { createRepository, type GmailDeliveryQueue, type PurchaseConfirmationQueue, type Repository } from './repository.ts';
+import { createRepository, type AccessAgreement, type AccessOrder, type GmailDeliveryQueue, type PurchaseConfirmationQueue, type Repository } from './repository.ts';
 import { hash, keyedHash, randomToken, seal, unseal, validToken, safeFilename } from './security.ts';
 import { orderAccessEmail, purchaseConfirmationEmail, sendResendEmail, type TransactionalEmail } from './resend.ts';
 import { GmailMailError } from './gmail.ts';
@@ -37,6 +37,7 @@ interface Dependencies extends SellerDependencies {
   sendMail?: (job: { id: string; email: string; url: string }) => Promise<void>;
   gmail?: { queue: GmailDeliveryQueue; submit: (email: TransactionalEmail) => Promise<string> };
   purchaseConfirmations?: PurchaseConfirmationQueue;
+  renderAgreementPdf?: (order: AccessOrder, agreement: AccessAgreement) => Promise<Uint8Array<ArrayBuffer>>;
 }
 const genericMessage = 'If these details match a paid order, we’ll email an access link. Check your inbox and spam folder.';
 const customerReplyTo = 'joeltracks2000@gmail.com';
@@ -175,19 +176,34 @@ export function createApp(dependencies: Dependencies = {}) {
     if (!order) return c.json({ error: 'Request a fresh access link to view your purchase.' }, 401);
     return c.json({ reference: order.reference, currency: order.currency, totalCents: order.totalCents, paidAt: order.paidAt, items: order.items,
       agreements: (order.agreements ?? []).map(agreement => ({
-        id: agreement.id, title: agreement.title, license: agreement.license, url: '/api/access/agreements/' + encodeURIComponent(agreement.id)
+        id: agreement.id, title: agreement.title, license: agreement.license,
+        url: '/api/access/agreements/' + encodeURIComponent(agreement.id),
+        pdfUrl: dependencies.renderAgreementPdf ? '/api/access/agreements/' + encodeURIComponent(agreement.id) + '/pdf' : undefined
       })),
       files: order.files.map(file => ({ id: file.id, name: file.name, type: file.type, url: '/api/access/files/' + encodeURIComponent(file.id) })) });
   });
-  app.get('/api/access/agreements/:id', async c => {
+  async function purchasedAgreement(c: Context<{ Bindings: Bindings }>, format: 'html' | 'pdf') {
     if (!configured(c.env, dependencies)) return c.json({ error: 'Purchase access is not available yet.' }, 503);
     const token = getCookie(c, cookieName(c.env));
     const order = validToken(token) ? await repository(c.env, dependencies).order(await hash(token)) : null;
     const agreement = order?.agreements?.find(item => item.id === c.req.param('id'));
     if (!order || !agreement) return c.json({ error: 'License agreement is unavailable for this purchase.' }, 404);
+    if (format === 'pdf' && dependencies.renderAgreementPdf) {
+      const pdf = await dependencies.renderAgreementPdf(order, agreement);
+      const filename = (order.reference + '-' + agreement.title).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 120) + '-license.pdf';
+      return c.body(pdf, 200, {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="' + filename + '"',
+        'Content-Length': String(pdf.byteLength)
+      });
+    }
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     return c.html(renderPurchasedAgreement(order, agreement));
-  });
+  }
+  app.get('/api/access/agreements/:id', c => purchasedAgreement(c, 'html'));
+  if (dependencies.renderAgreementPdf) {
+    app.get('/api/access/agreements/:id/pdf', c => purchasedAgreement(c, 'pdf'));
+  }
   app.on(['GET', 'HEAD'], '/api/access/files/:id', async c => {
     if (!configured(c.env, dependencies)) return c.json({ error: 'Purchase access is not available yet.' }, 503);
     const token = getCookie(c, cookieName(c.env));
