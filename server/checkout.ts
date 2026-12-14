@@ -37,7 +37,7 @@ export interface QuoteSources {
 }
 export interface QuoteItem extends QuoteSource { discountCents: number; totalCents: number }
 export interface QuoteSnapshot {
-  fx?: ExchangeRate & Totals;
+  fx?: ExchangeRate & Totals & { itemPricesCents: number[] };
   id: string;
   buyer: { name: string; email: string };
   currency: CheckoutCurrency;

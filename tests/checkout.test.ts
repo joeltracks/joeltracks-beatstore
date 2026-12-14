@@ -411,7 +411,7 @@ test('the accepted USD discount and KES charge stay frozen across retries, payme
   f.db.sources!.currency = 'USD';
   const { quote, payment } = await f.initialize();
   assert.deepEqual(quote.fx, { source: 'Frankfurter', date: '2026-12-04', rateMicros: 130067890,
-    subtotalCents: 30007, discountCents: 4501, totalCents: 25506 });
+    itemPricesCents: [10003, 20004], subtotalCents: 30007, discountCents: 4501, totalCents: 25506 });
   assert.equal(quote.currency, 'KES');
   assert.equal(Date.parse(quote.expiresAt) - clock.getTime(), 300000);
   assert.equal(quote.totalCents, Math.round(25506 * 130.06789));

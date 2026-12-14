@@ -3,6 +3,7 @@ import { createApp, processAccessEmails, type Bindings } from './app.ts';
 import { createCheckoutRepository } from './checkout-repository.ts';
 import { createGmailSender, GmailMailError, sellerMailbox } from './gmail.ts';
 import { createPayPalSandbox } from './paypal.ts';
+import { createKesRateSource } from './kes.ts';
 import { createPaystackProvider } from './paystack.ts';
 import { createPublicationStorage } from './publications.ts';
 import { createRepository } from './repository.ts';
@@ -62,7 +63,7 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
     } else {
       const mode = vars.PAYSTACK_TEST_WEBHOOK_MODE;
       if (mode !== 'legacy' && mode !== 'timestamped') return unavailable;
-      payment = { paystack: createPaystackProvider({ testSecretKey: vars.PAYSTACK_TEST_SECRET_KEY ?? '', webhook:
+      payment = { kesRate: createKesRateSource(), paystack: createPaystackProvider({ testSecretKey: vars.PAYSTACK_TEST_SECRET_KEY ?? '', webhook:
         mode === 'legacy' ? { mode } : { mode, signingSecrets: [vars.PAYSTACK_TEST_WEBHOOK_SECRET ?? ''] }
       }) };
     }

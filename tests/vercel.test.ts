@@ -94,6 +94,48 @@ test('staging exposes the selected test provider and rejects unapproved buyer em
   }
 });
 
+test('staging quotes preserve USD license prices and convert only Paystack to KES', async context => {
+  const beatId = '10000000-0000-4000-8000-000000000001';
+  const asset = '10000000-0000-4000-8000-000000000002';
+  const buyer = { name: 'Test Buyer', email: 'joeltracks2000@gmail.com' };
+  let rates = 0;
+  context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.href === 'https://api.frankfurter.dev/v2/rate/USD/KES') {
+      rates++;
+      return Response.json({ base: 'USD', quote: 'KES', rate: 130.08, date: new Date().toISOString().slice(0, 10) });
+    }
+    assert.equal(url.origin, stagingVars.SUPABASE_URL);
+    switch (url.pathname.split('/').at(-1)) {
+      case 'jt_checkout_quote_for_intent': return Response.json(null);
+      case 'jt_checkout_quote_sources': return Response.json({
+        currency: 'USD', pricingVersion: 'sandbox', items: [{
+          beatId, tierId: 'basic', title: 'Test', publicationVersion: asset, templateVersion: 'test',
+          licenseName: 'Basic', licenseVersion: 1, agreement: 'Test only', exclusive: false,
+          priceCents: 5000, delivery: ['mp3'], assets: [{ id: asset, kind: 'mp3' }]
+        }]
+      });
+      case 'jt_checkout_save_quote': return Response.json((await request.json()).p_quote);
+      default: throw new Error('Unexpected checkout call');
+    }
+  });
+  for (const provider of ['paystack', 'paypal']) {
+    const staging = createStagingHandler({ ...stagingVars, CHECKOUT_STAGING_PROVIDER: provider,
+      PAYPAL_SANDBOX_CLIENT_ID: 'sandbox-fixture-client-id', PAYPAL_SANDBOX_CLIENT_SECRET: 'sandbox-fixture-secret',
+      PAYPAL_SANDBOX_MERCHANT_ID: 'TESTMERCHANT01', PAYPAL_SANDBOX_WEBHOOK_ID: 'TESTWEBHOOK01' })!;
+    const response = await staging(new Request(stagingOrigin + '/api/quotes', { method: 'POST',
+      headers: { Origin: stagingOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intentId: crypto.randomUUID(), buyer, items: [{ beatId, tierId: 'basic' }] }) }));
+    assert.equal(response.status, 201);
+    const { quote } = await response.json();
+    assert.equal(quote.currency, provider === 'paystack' ? 'KES' : 'USD');
+    assert.equal(quote.totalCents, provider === 'paystack' ? 650400 : 5000);
+    assert.deepEqual(quote.fx?.itemPricesCents, provider === 'paystack' ? [5000] : undefined);
+  }
+  assert.equal(rates, 1);
+});
+
 test('staging delivery invokes only its existing queue RPCs after bearer authentication', async context => {
   const paths: string[] = [];
   context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {

@@ -50,5 +50,6 @@ export function convertToKes(lines: QuoteItem[], rate: ExchangeRate) {
     return { ...line, priceCents, totalCents, discountCents: priceCents - totalCents };
   });
   return { currency: 'KES' as const, items,
-    fx: { ...rate, subtotalCents: usd, discountCents: usd - usdNet, totalCents: usdNet } };
+    fx: { ...rate, itemPricesCents: lines.map(line => line.priceCents),
+      subtotalCents: usd, discountCents: usd - usdNet, totalCents: usdNet } };
 }

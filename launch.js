@@ -115,23 +115,24 @@ function showStagingReview(quote){
   const fx=quote.fx;
   const name=stagingProvider==='paypal'?'PayPal':'Paystack';
   const agreements=quote.items.map(item=>'<details class="agreement"><summary>Read agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</summary><p class="agreement-body staging-agreement-text">'+escapeHTML(item.agreement)+'</p></details>').join('');
-  const fees=quote.items.map(item=>'<div class="summary-item"><span>'+escapeHTML(item.title)+'<small>'+escapeHTML(item.licenseName)+' · '+escapeHTML(item.delivery.join(' + ').toUpperCase())+'</small></span><strong>'+money(item.totalCents,quote.currency)+'</strong></div>').join('');
-  const displayRate=fx?new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(fx.rateMicros/1000000):'';
-  const conversion=fx?'<div class="sum-row"><span>Subtotal</span><span>'+money(fx.subtotalCents,'USD')+'</span></div>'+
-    (fx.discountCents?'<div class="sum-row bulk-discount"><span>Bulk discount</span><strong>−'+money(fx.discountCents,'USD')+'</strong></div>':'')+
-    '<div class="sum-row"><span>USD total</span><strong>'+money(fx.totalCents,'USD')+'</strong></div>'+
-    '<p class="access-help">1 USD = '+displayRate+' KES · '+escapeHTML(fx.source)+' · '+escapeHTML(fx.date)+'</p>':'';
+  const prices=fx||quote;
+  const usd=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+  const fees=quote.items.map((item,index)=>'<div class="summary-item"><span>'+escapeHTML(item.title)+'<small>'+escapeHTML(item.licenseName)+' · '+escapeHTML(item.delivery.join(' + ').toUpperCase())+'</small></span><strong>'+usd(fx?fx.itemPricesCents[index]:item.priceCents)+'</strong></div>').join('');
+  const discount=prices.discountCents?'<div class="sum-row"><span>Subtotal</span><span>'+usd(prices.subtotalCents)+'</span></div>'+
+    '<div class="sum-row bulk-discount"><span>Bulk discount</span><strong>−'+usd(prices.discountCents)+'</strong></div>':'';
+  const charge=fx?'<p class="access-help" id="paystack-charge">'+(checkoutTest?'Test charge':'Paystack will charge')+
+    ' <strong>'+amount+'</strong>. '+(checkoutTest?'No money will be taken. ':'')+
+    'Your bank sets the final USD amount and may charge a fee.</p>':'';
   const expires=new Date(quote.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
   nav(page('Review your agreements',checkoutTest?'Sandbox checkout':'Review each license before paying.',
     '<div class="checkout-grid"><section class="access-panel"><h2>Licenses for '+escapeHTML(quote.buyer.name)+'</h2>'+
     '<p>Delivery email · '+escapeHTML(quote.buyer.email)+'</p>'+agreements+
     '<button type="button" class="text-link" id="checkout-edit">Edit buyer details</button></section>'+
-    '<aside class="order-summary"><h2>Order summary</h2>'+fees+conversion+
-    '<div class="sum-row total"><span>Pay now</span><strong>'+amount+'</strong></div>'+
-    (fx?'<p class="access-help">Paystack will charge you in Kenyan shillings. Your bank may apply its own conversion rate or fees.</p>':'')+
+    '<aside class="order-summary"><h2>Order summary</h2>'+fees+discount+
+    '<div class="sum-row total"><span>Total</span><strong>'+usd(prices.totalCents)+' USD</strong></div>'+
     '<p class="access-help">Quote expires at '+escapeHTML(expires)+'.</p>'+
     '<form id="staging-assent"><label class="staging-assent"><input name="accepted" type="checkbox" required> I have reviewed and accept the agreements above.</label>'+
-    '<button class="btn" type="submit">'+(checkoutTest?'Continue to '+name+' test payment':'Pay '+amount+' with Paystack')+'</button>'+
+    charge+'<button class="btn" type="submit"'+(fx?' aria-describedby="paystack-charge"':'')+'>'+(checkoutTest?'Continue to '+name+' test payment':'Continue to Paystack')+'</button>'+
     '<p id="staging-review-status" class="form-status" role="status"></p></form><a class="text-link" href="#cart">Return to cart</a></aside></div>'));
   document.getElementById('checkout-edit').addEventListener('click',()=>{
     stagingQuote=undefined;showCheckout();
@@ -155,7 +156,7 @@ function showStagingReview(quote){
       if(order.totalCents!==quote.totalCents||order.currency!==quote.currency||payment.totalCents!==quote.totalCents||payment.currency!==quote.currency||payment.orderReference!==order.reference)throw new Error('Payment details changed. Contact Joel Tracks before paying.');
       if(payment.authorizationUrl){
         const target=new URL(payment.authorizationUrl);
-        if(!checkoutTest&&(target.origin!=='https://checkout.paystack.com'||target.username||target.password))throw new Error('Invalid payment link.');
+        if(stagingProvider==='paystack'&&(target.origin!=='https://checkout.paystack.com'||target.username||target.password))throw new Error('Invalid payment link.');
         location.assign(target.href);return;
       }
       const url=new URL(location.href);url.searchParams.set('paymentReference',payment.reference);
@@ -186,7 +187,7 @@ function showCheckout(){
       showStagingReview(stagingQuote);return;
     }
     const emailField=checkoutTest?'<label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label>':'<label class="field">Email for your files and licenses<input name="email" type="email" autocomplete="email" maxlength="254" required></label>';
-    nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+'<button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'',checkoutTest?'The test quote shows the exact charge currency and total.':'Prices are in USD. Review the exchange rate and exact KES charge before you pay with Paystack.')+'</div>'));
+    nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+'<button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'','Prices are in USD. Review your licenses and final charge before payment.')+'</div>'));
     return;
   }
   nav(page('Guest checkout','No account registration required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="guest-checkout-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Email for files and agreement<input name="email" type="email" autocomplete="email" required maxlength="254"></label><p>Your email is used for order confirmation and secure purchase access.</p><button class="btn" disabled type="submit">Continue to agreement review</button><p class="form-status" role="status">Checkout is not open yet. Contact JT about licensing.</p><a class="text-link" href="#contacts">Contact JT</a></form></section>'+summary(rows,'','Full agreements and payment must be available before an order can be placed.')+'</div>'));
@@ -230,7 +231,7 @@ document.addEventListener('submit',async event=>{
     button.disabled=true;status.textContent='Preparing your agreements…';
     try{
       const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,buyer,items});
-      if(!checkoutTest&&(!quote.fx||quote.currency!=='KES'))throw new Error('Unable to confirm the exchange rate. Please try again.');
+      if(stagingProvider==='paystack'&&(quote.currency!=='KES'||!Array.isArray(quote.fx?.itemPricesCents)||quote.fx.itemPricesCents.length!==quote.items.length||quote.fx.itemPricesCents.reduce((sum,price)=>sum+price,0)!==quote.fx.subtotalCents))throw new Error('Unable to confirm the exchange rate. Please try again.');
       stagingQuote=quote;stagingCartKey=JSON.stringify(items);
       if(form.isConnected&&route()==='checkout')showCheckout();
     }catch(error){status.textContent=error.message;button.disabled=false;}
