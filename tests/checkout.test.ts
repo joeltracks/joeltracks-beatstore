@@ -7,7 +7,7 @@ import type {
   CartItem, CheckoutOrder, PaymentAttempt, PaymentObservation, QuoteSnapshot, QuoteSources, WebhookReceipt
 } from '../server/checkout.ts';
 import type { CheckoutRepository } from '../server/checkout-repository.ts';
-import { createPaystackProvider } from '../server/paystack.ts';
+import { createPaystackProvider, createProductionPaystackProvider } from '../server/paystack.ts';
 import { randomToken } from '../server/security.ts';
 
 const env: Bindings = { APP_ORIGIN: 'https://store.example' };
@@ -120,40 +120,48 @@ class IsolatedCheckoutRepository implements CheckoutRepository {
   }
 }
 
-function fixture(mode: 'legacy' | 'timestamped' = 'legacy') {
+const production = {
+  VERCEL_ENV: 'production', APP_ORIGIN: 'https://joeltracks.vercel.app',
+  SUPABASE_URL: 'https://pihmwsdlbmfffjmqscbo.supabase.co',
+  PAYSTACK_LIVE_SECRET_KEY: 'rk_live_' + randomToken(),
+  PAYSTACK_LIVE_WEBHOOK_SECRET: 'whsec_' + randomToken()
+};
+
+function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'live' = 'test') {
+  const env = { APP_ORIGIN: domain === 'live' ? production.APP_ORIGIN : 'https://store.example' };
   const db = new IsolatedCheckoutRepository();
-  const testSecretKey = 'sk_test_' + randomToken();
-  const signingSecret = 'whsec_' + randomToken();
+  const apiKey = domain === 'live' ? production.PAYSTACK_LIVE_SECRET_KEY : 'sk_test_' + randomToken();
+  const signingSecret = domain === 'live' ? production.PAYSTACK_LIVE_WEBHOOK_SECRET : 'whsec_' + randomToken();
   const outgoing: Record<string, unknown>[] = [];
   let failInitialization = false;
   let verificationOverrides: Record<string, unknown> = {};
   let verifies = 0;
-  const paystack = createPaystackProvider({
-    testSecretKey, now: () => clock,
-    webhook: mode === 'legacy' ? { mode } : { mode, signingSecrets: [signingSecret] },
-    fetch: async (target, init) => {
-      const url = new URL(String(target));
-      assert.equal(url.origin, 'https://api.paystack.co');
-      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer ' + testSecretKey);
-      assert.equal(init?.redirect, 'error');
-      if (url.pathname === '/transaction/initialize') {
-        assert.equal(init?.method, 'POST');
-        const request = JSON.parse(String(init?.body));
-        outgoing.push(request);
-        if (failInitialization) throw new Error('Fixture: provider response lost');
-        return Response.json({ status: true, data: { reference: request.reference, authorization_url: 'https://checkout.paystack.com/fixture' } });
-      }
-      assert.equal(init?.method, 'GET');
-      verifies++;
-      const reference = url.pathname.split('/').at(-1);
-      const request = outgoing.find(row => row.reference === reference);
-      if (!request) return Response.json({ status: false }, { status: 404 });
-      return Response.json({ status: true, data: {
-        id: 123456, domain: 'test', status: 'success', reference,
-        amount: Number(request.amount), currency: request.currency, metadata: request.metadata,
-        customer: { email: request.email }, paid_at: clock.toISOString(), ...verificationOverrides
-      } });
+  const transport: typeof fetch = async (target, init) => {
+    const url = new URL(String(target));
+    assert.equal(url.origin, 'https://api.paystack.co');
+    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer ' + apiKey);
+    assert.equal(init?.redirect, 'error');
+    if (url.pathname === '/transaction/initialize') {
+      assert.equal(init?.method, 'POST');
+      const request = JSON.parse(String(init?.body));
+      outgoing.push(request);
+      if (failInitialization) throw new Error('Fixture: provider response lost');
+      return Response.json({ status: true, data: { reference: request.reference, authorization_url: 'https://checkout.paystack.com/fixture' } });
     }
+    assert.equal(init?.method, 'GET');
+    verifies++;
+    const reference = url.pathname.split('/').at(-1);
+    const request = outgoing.find(row => row.reference === reference);
+    if (!request) return Response.json({ status: false }, { status: 404 });
+    return Response.json({ status: true, data: {
+      id: 123456, domain, status: 'success', reference,
+      amount: Number(request.amount), currency: request.currency, metadata: request.metadata,
+      customer: { email: request.email }, paid_at: clock.toISOString(), ...verificationOverrides
+    } });
+  };
+  const options = { now: () => clock, fetch: transport };
+  const paystack = domain === 'live' ? createProductionPaystackProvider(production, options) : createPaystackProvider({
+    ...options, testSecretKey: apiKey, webhook: mode === 'legacy' ? { mode } : { mode, signingSecrets: [signingSecret] }
   });
   const app = createApp({ checkout: { repository: db, paystack, quoteLifetimeSeconds: 900, now: () => clock } });
   let cookie = '';
@@ -186,9 +194,9 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy') {
     assert.equal(response.status, 200);
     return { ...value, payment: (await response.json()).payment };
   }
-  function webhook(reference: string, time = Math.floor(clock.getTime() / 1000), tamper = false, legacy = mode === 'legacy') {
-    const body = '{ "event": "charge.success", "data": { "id": 123456, "domain": "test", "reference": "' + reference + '" } }';
-    const hmac = createHmac('sha512', legacy ? testSecretKey : signingSecret).update(legacy ? body : time + '.' + body).digest('hex');
+  function webhook(reference: string, time = Math.floor(clock.getTime() / 1000), tamper = false, legacy = mode === 'legacy', eventDomain = domain) {
+    const body = '{ "event": "charge.success", "data": { "id": 123456, "domain": "' + eventDomain + '", "reference": "' + reference + '" } }';
+    const hmac = createHmac('sha512', legacy ? apiKey : signingSecret).update(legacy ? body : time + '.' + body).digest('hex');
     const headers = new Headers({ 'Content-Type': 'application/json' });
     if (legacy) headers.set('x-paystack-signature', hmac);
     else headers.set('paystack-signature', 't=' + time + ',v1=key_1:' + hmac);
@@ -338,4 +346,37 @@ test('checkout stays closed without injected dependencies and shopper writes rem
   assert.equal((await f.app.fetch(verifyRequest, env)).status, 403);
   assert.equal(f.db.quotes.size, 0);
   assert.equal((await f.app.fetch(request('https://other.example'), env)).status, 403);
+});
+
+test('production Paystack requires isolated live credentials, the storefront origin and the live project', () => {
+  for (const override of [
+    { VERCEL_ENV: 'preview' }, { CHECKOUT_STAGING_ENABLED: 'true' }, { APP_ORIGIN: 'https://other.example' },
+    { SUPABASE_URL: 'https://staging.supabase.co' }, { PAYSTACK_LIVE_SECRET_KEY: '' },
+    { PAYSTACK_LIVE_SECRET_KEY: 'sk_test_' + randomToken() }, { PAYSTACK_LIVE_SECRET_KEY: 'pk_live_' + randomToken() },
+    { PAYSTACK_LIVE_WEBHOOK_SECRET: '' }, { PAYSTACK_LIVE_WEBHOOK_SECRET: production.PAYSTACK_LIVE_SECRET_KEY }
+  ]) assert.throws(() => createProductionPaystackProvider({ ...production, ...override }), CheckoutError);
+});
+
+test('simulated live checkout verifies only live charges and fulfills once across duplicate notifications', async () => {
+  const f = fixture('timestamped', 'live'), { payment } = await f.initialize();
+  assert.equal(f.outgoing[0].callback_url, production.APP_ORIGIN + '/api/payment-attempts/callback');
+  assert.equal((await f.webhook(payment.reference, undefined, false, true)).status, 401);
+  assert.equal((await f.webhook(payment.reference, undefined, false, false, 'test')).status, 200);
+  assert.equal(f.db.events.size, 0);
+  assert.equal(f.verifies(), 0);
+  assert.equal((await f.webhook(payment.reference)).status, 200);
+  assert.equal((await f.webhook(payment.reference)).status, 200);
+  assert.equal(f.verifies(), 1);
+  assert.equal(f.db.fulfillmentJobs, 1);
+});
+
+test('a test transaction cannot settle a live order via shopper verification or a signed live event', async () => {
+  for (const viaWebhook of [true, false]) {
+    const f = fixture('timestamped', 'live'), { payment } = await f.initialize();
+    f.override({ domain: 'test' });
+    if (viaWebhook) await f.webhook(payment.reference);
+    else await f.send('/api/payment-attempts/' + payment.reference + '/verify', {});
+    assert.equal(f.db.observed[0].status, 'review');
+    assert.equal(f.db.fulfillmentJobs, 0);
+  }
 });

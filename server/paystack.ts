@@ -16,7 +16,9 @@ export interface VerifiedTransaction {
   buyerEmail?: string;
   paidAt?: string;
 }
+export type PaystackDomain = 'test' | 'live';
 export interface PaystackProvider {
+  readonly domain: PaystackDomain;
   initialize(attempt: PaymentAttempt, callbackUrl: string): Promise<string>;
   verify(reference: string): Promise<VerifiedTransaction | null>;
   authenticateWebhook(headers: Headers, body: ArrayBuffer): Promise<boolean>;
@@ -98,7 +100,7 @@ async function verifyTimestamped(header: string, body: ArrayBuffer, secrets: rea
   return false;
 }
 
-export async function parseChargeEvent(body: ArrayBuffer): Promise<WebhookReceipt | null> {
+export async function parseChargeEvent(body: ArrayBuffer, expectedDomain: PaystackDomain): Promise<WebhookReceipt | null> {
   let value: unknown;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)); }
   catch { throw new CheckoutError('Invalid webhook JSON.'); }
@@ -106,8 +108,8 @@ export async function parseChargeEvent(body: ArrayBuffer): Promise<WebhookReceip
   if (value.event !== 'charge.success') return null;
   if (!isJsonObject(value.data)) throw new CheckoutError('Invalid charge event.');
   const { reference, id, domain } = value.data;
-  if (domain !== undefined && domain !== 'test') return null;
-  // Ignore signed events from unrelated reference namespaces, even if the same test account is in use.
+  if (domain !== undefined && domain !== expectedDomain) return null;
+  // Ignore signed events from unrelated reference namespaces, even if the same merchant account is in use.
   if (!isPaymentReference(reference)) return null;
   const transactionId = providerId(id);
   if (!transactionId) throw new CheckoutError('Invalid charge transaction ID.');
@@ -120,6 +122,25 @@ export function createPaystackProvider(options: PaystackOptions): PaystackProvid
   if (!/^sk_test_[A-Za-z0-9]{24,}$/.test(options.testSecretKey)) {
     throw new CheckoutError('A Paystack test secret is required.', 503);
   }
+  return buildProvider('test', options.testSecretKey, options);
+}
+
+// Only the production adapter may construct this provider. Saving keys alone never opens sales.
+export function createProductionPaystackProvider(
+  vars: NodeJS.ProcessEnv, transport: Pick<PaystackOptions, 'fetch' | 'now'> = {}
+): PaystackProvider {
+  const key = vars.PAYSTACK_LIVE_SECRET_KEY ?? '';
+  if (vars.VERCEL_ENV !== 'production' || vars.APP_ORIGIN !== 'https://joeltracks.vercel.app' ||
+      vars.SUPABASE_URL !== 'https://pihmwsdlbmfffjmqscbo.supabase.co' ||
+      vars.CHECKOUT_STAGING_ENABLED === 'true' || !/^(?:rk|sk)_live_[A-Za-z0-9_-]{24,}$/.test(key)) {
+    throw new CheckoutError('Production Paystack configuration is unavailable.', 503);
+  }
+  return buildProvider('live', key, {
+    ...transport, webhook: { mode: 'timestamped', signingSecrets: [vars.PAYSTACK_LIVE_WEBHOOK_SECRET ?? ''] }
+  });
+}
+
+function buildProvider(domain: PaystackDomain, key: string, options: Omit<PaystackOptions, 'testSecretKey'>): PaystackProvider {
   if (options.webhook.mode === 'timestamped' && (!options.webhook.signingSecrets.length ||
       options.webhook.signingSecrets.length > 2 || options.webhook.signingSecrets.some(secret => !/^whsec_\S+$/.test(secret)))) {
     throw new CheckoutError('Paystack webhook signing is not configured.', 503);
@@ -131,7 +152,7 @@ export function createPaystackProvider(options: PaystackOptions): PaystackProvid
     const response: Response = await send(apiOrigin + path, {
       method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: {
-        Authorization: 'Bearer ' + options.testSecretKey,
+        Authorization: 'Bearer ' + key,
         ...(body ? { 'Content-Type': 'application/json' } : {})
       },
       body: body ? JSON.stringify(body) : undefined
@@ -145,7 +166,11 @@ export function createPaystackProvider(options: PaystackOptions): PaystackProvid
   }
 
   return {
+    domain,
     async initialize(attempt, callbackUrl) {
+      if (domain === 'live' && callbackUrl !== 'https://joeltracks.vercel.app/api/payment-attempts/callback') {
+        throw new CheckoutError('Invalid production callback.', 503);
+      }
       const { order, reference } = attempt;
       if (order.status !== 'pending' || !isPaymentReference(reference) || !isOrderReference(order.reference) || !isUUID(order.quoteId) ||
           !isCheckoutAmount(order.totalCents) || !isCheckoutCurrency(order.currency) || !isCheckoutEmail(order.buyerEmail)) {
@@ -172,7 +197,7 @@ export function createPaystackProvider(options: PaystackOptions): PaystackProvid
       if (options.webhook.mode === 'timestamped') {
         return verifyTimestamped(headers.get('paystack-signature') ?? '', body, options.webhook.signingSecrets, now());
       }
-      return verifyHmac(options.testSecretKey, headers.get('x-paystack-signature') ?? '', body);
+      return verifyHmac(key, headers.get('x-paystack-signature') ?? '', body);
     }
   };
 }

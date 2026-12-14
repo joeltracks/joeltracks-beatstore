@@ -1,6 +1,6 @@
 import { hash, randomToken } from './security.ts';
 import type { CheckoutRepository } from './checkout-repository.ts';
-import type { PaystackProvider, VerifiedTransaction } from './paystack.ts';
+import type { PaystackDomain, PaystackProvider, VerifiedTransaction } from './paystack.ts';
 import type { PayPalCheckoutDependencies } from './paypal-checkout.ts';
 
 export class CheckoutError extends Error {
@@ -173,14 +173,14 @@ export function publicQuote(quote: QuoteSnapshot) {
   return { ...quote, items: quote.items.map(({ assets: _assets, ...item }) => item) };
 }
 
-export function paymentObservation(attempt: PaymentAttempt, transaction: VerifiedTransaction, now: Date): PaymentObservation {
+export function paymentObservation(attempt: PaymentAttempt, transaction: VerifiedTransaction, now: Date, expectedDomain: PaystackDomain): PaymentObservation {
   const base = {
     providerStatus: transaction.status,
     providerTransactionId: transaction.id,
     checkedAt: now.toISOString()
   };
   const { order } = attempt;
-  if (transaction.reference !== attempt.reference || transaction.domain !== 'test' ||
+  if (transaction.reference !== attempt.reference || transaction.domain !== expectedDomain ||
       transaction.amount !== order.totalCents || transaction.currency !== order.currency ||
       transaction.orderReference !== order.reference || transaction.quoteId !== order.quoteId ||
       transaction.buyerEmail !== order.buyerEmail) {
@@ -260,7 +260,7 @@ export function createCheckoutService(deps: CheckoutDependencies) {
       if (!attempt) throw new CheckoutError('Payment attempt not found.', 404);
       if (attempt.status === 'paid' || !(await db.claimShopperVerification(shopperHash, reference, now().toISOString()))) return attempt;
       const transaction = await provider.verify(reference);
-      return transaction ? db.applyObservation(reference, paymentObservation(attempt, transaction, now())) : attempt;
+      return transaction ? db.applyObservation(reference, paymentObservation(attempt, transaction, now(), provider.domain)) : attempt;
     },
     async receive(event: WebhookReceipt) {
       const provider = paystack();
@@ -275,7 +275,7 @@ export function createCheckoutService(deps: CheckoutDependencies) {
       if (!transaction || transaction.status !== 'success') {
         throw new CheckoutError('Provider confirmation is still pending.', 503);
       }
-      const observation = paymentObservation(attempt, transaction, now());
+      const observation = paymentObservation(attempt, transaction, now(), provider.domain);
       if (transaction.id !== event.transactionId) {
         await db.applyObservation(event.reference, {
           providerStatus: observation.providerStatus, providerTransactionId: observation.providerTransactionId,

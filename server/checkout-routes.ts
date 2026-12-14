@@ -161,7 +161,7 @@ export function registerCheckoutRoutes(
     if (!await dependencies.paystack.authenticateWebhook(c.req.raw.headers, raw)) {
       return c.json({ error: 'Invalid webhook signature.' }, 401);
     }
-    const event = await parseChargeEvent(raw);
+    const event = await parseChargeEvent(raw, dependencies.paystack.domain);
     if (event) await checkout.receive(event);
     return c.text('OK', 200);
   }));
