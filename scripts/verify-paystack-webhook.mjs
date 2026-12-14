@@ -2,8 +2,8 @@
 const origin = 'https://joeltracks.vercel.app';
 const target = origin + '/api/webhooks/paystack';
 const endpoints = 'https://api.paystack.co/integration/webhooks/endpoints';
-const title = 'Verify the Joel Tracks Paystack webhook on the December 14 production build';
-const expires = Date.parse('2026-12-14T08:05:00Z');
+const title = 'Run the protected Paystack verification after reconnecting Vercel';
+const expires = Date.parse('2026-12-14T11:35:00Z');
 
 export async function verifyWebhook(env, request = fetch, now = Date.now()) {
   if (env.VERCEL_ENV !== 'production' || env.VERCEL !== '1') return 'skipped';

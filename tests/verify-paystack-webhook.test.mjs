@@ -5,12 +5,12 @@ import { verifyWebhook } from '../scripts/verify-paystack-webhook.mjs';
 
 const env = {
   VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_ID: 'prj_1Bj5725BEd2wSG5bKOvZuDn02WBd',
-  VERCEL_GIT_COMMIT_REF: 'codex/checkout-staging', VERCEL_GIT_COMMIT_MESSAGE: 'Verify the Joel Tracks Paystack webhook on the December 14 production build',
+  VERCEL_GIT_COMMIT_REF: 'codex/checkout-staging', VERCEL_GIT_COMMIT_MESSAGE: 'Run the protected Paystack verification after reconnecting Vercel',
   APP_ORIGIN: 'https://joeltracks.vercel.app',
   PAYSTACK_LIVE_SECRET_KEY: 'rk_live_' + randomBytes(24).toString('hex'),
   PAYSTACK_LIVE_WEBHOOK_SECRET: 'whsec_' + randomBytes(24).toString('hex')
 };
-const now = Date.parse('2026-12-14T07:40:00Z');
+const now = Date.parse('2026-12-14T11:10:00Z');
 const row = { webhook_url: env.APP_ORIGIN + '/api/webhooks/paystack', enabled: true, webhook_url_code: 'WHK_demo' };
 const details = { ...row, events: { transactions: ['charge.success'] } };
 const list = { data: [row] };
@@ -38,7 +38,7 @@ test('only the approved production build can run the diagnostic, with checkout c
     { APP_ORIGIN: 'https://example.com' }, { CHECKOUT_LIVE_ENABLED: 'true' },
     { PAYSTACK_LIVE_SECRET_KEY: '' }, { PAYSTACK_LIVE_WEBHOOK_SECRET: undefined }
   ]) assert.deepEqual((await run([], overrides))[1], []);
-  assert.deepEqual(await run([], {}, Date.parse('2026-12-14T08:05:00Z')), ['skipped', []]);
+  assert.deepEqual(await run([], {}, Date.parse('2026-12-14T11:35:00Z')), ['skipped', []]);
 });
 
 test('follow cursors, recheck the exact subscription and ping it once without payment calls', async () => {
