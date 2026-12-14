@@ -6,7 +6,7 @@ import { createPayPalSandbox } from './paypal.ts';
 import { createPaystackProvider } from './paystack.ts';
 import { createPublicationStorage } from './publications.ts';
 import { createRepository } from './repository.ts';
-import { createStagingFileStorage } from './vercel-staging-files.ts';
+import { createPurchasedFileStorage } from './vercel-staging-files.ts';
 
 const liveDatabase = 'pihmwsdlbmfffjmqscbo';
 const deliveryPath = '/api/internal/staging-delivery';
@@ -84,7 +84,7 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
   };
   const env: Bindings = {
     APP_ORIGIN: origin, SUPABASE_URL: database, SUPABASE_SECRET_KEY: databaseKey, ACCESS_SECRET: accessSecret,
-    PRIVATE_FILES: createStagingFileStorage(account, bucket, r2Key, r2Secret)
+    PRIVATE_FILES: createPurchasedFileStorage(account, bucket, r2Key, r2Secret)
   };
   const app = createApp(dependencies);
   const expected = digest('Bearer ' + deliverySecret);
@@ -92,6 +92,7 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
   return async (request: Request) => {
     const url = new URL(request.url);
     if (url.origin !== origin) return reply(404);
+    if (request.method === 'GET' && url.pathname === '/api/checkout/config') return reply(200, { provider, test: true, open: true });
     if (request.method === 'GET' && url.pathname === '/api/staging-checkout') return reply(200, { provider });
     if (url.pathname !== deliveryPath) return app.fetch(request, env);
     if (request.method !== 'POST' || !timingSafeEqual(digest(request.headers.get('Authorization') ?? ''), expected)) return reply(404);

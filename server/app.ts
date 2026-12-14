@@ -19,6 +19,7 @@ interface AssetBody {
 }
 export interface Bindings {
   APP_ORIGIN: string;
+  VERCEL_HOSTED?: boolean;
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
@@ -39,7 +40,7 @@ interface Dependencies extends SellerDependencies {
   purchaseConfirmations?: PurchaseConfirmationQueue;
   renderAgreementPdf?: (order: AccessOrder, agreement: AccessAgreement) => Promise<Uint8Array<ArrayBuffer>>;
 }
-const genericMessage = 'If these details match a paid order, we’ll email an access link. Check your inbox and spam folder.';
+const genericMessage = 'If these details match a paid order, weÃ¢â‚¬â„¢ll email an access link. Check your inbox and spam folder.';
 const customerReplyTo = 'joeltracks2000@gmail.com';
 function origin(env: Bindings) {
   try {
@@ -136,6 +137,7 @@ export function createApp(dependencies: Dependencies = {}) {
     console.error(JSON.stringify({ event: 'access_api_error', path: c.req.path }));
     return c.json({ error: 'This service is temporarily unavailable. Please try again or contact JT.' }, 503);
   });
+  app.get('/api/checkout/config', c => c.json({ open: false }));
   app.get('/api/health', c => c.json({ status: 'ok' }));
   registerPublicCatalogRoutes(app,dependencies);
   registerPublicManagementRoutes(app,dependencies);
@@ -153,7 +155,7 @@ export function createApp(dependencies: Dependencies = {}) {
     const url = origin(c.env) + '/access#token=' + token;
     const payload = await seal(c.env.ACCESS_SECRET!, { email, url });
     // Trusted Cloudflare header in Workers; local requests share a rate bucket. Never trust arbitrary X-Forwarded-For.
-    const ip = c.req.header('CF-Connecting-IP') || 'local';
+    const ip = (c.env.VERCEL_HOSTED ? c.req.header('x-vercel-forwarded-for') : c.req.header('CF-Connecting-IP')) || 'local';
     await repository(c.env, dependencies).request({ reference, email, tokenHash: await hash(token), payload,
       ipHash: await keyedHash(c.env.ACCESS_SECRET!, 'ip:' + ip), emailHash: await keyedHash(c.env.ACCESS_SECRET!, 'email:' + email) });
     // Match and non-match responses never reveal whether an order/email exists; delivery is handled by the outbox.

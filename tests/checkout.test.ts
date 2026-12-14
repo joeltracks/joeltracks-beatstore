@@ -8,6 +8,7 @@ import type {
 } from '../server/checkout.ts';
 import type { CheckoutRepository } from '../server/checkout-repository.ts';
 import { createPaystackProvider, createProductionPaystackProvider } from '../server/paystack.ts';
+import { createKesRateSource } from '../server/kes.ts';
 import { randomToken } from '../server/security.ts';
 
 const env: Bindings = { APP_ORIGIN: 'https://store.example' };
@@ -127,7 +128,7 @@ const production = {
   PAYSTACK_LIVE_WEBHOOK_SECRET: 'whsec_' + randomToken()
 };
 
-function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'live' = 'test') {
+function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'live' = 'test', kesRate?: ReturnType<typeof createKesRateSource>) {
   const env = { APP_ORIGIN: domain === 'live' ? production.APP_ORIGIN : 'https://store.example' };
   const db = new IsolatedCheckoutRepository();
   const apiKey = domain === 'live' ? production.PAYSTACK_LIVE_SECRET_KEY : 'sk_test_' + randomToken();
@@ -163,7 +164,7 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'li
   const paystack = domain === 'live' ? createProductionPaystackProvider(production, options) : createPaystackProvider({
     ...options, testSecretKey: apiKey, webhook: mode === 'legacy' ? { mode } : { mode, signingSecrets: [signingSecret] }
   });
-  const app = createApp({ checkout: { repository: db, paystack, quoteLifetimeSeconds: 900, now: () => clock } });
+  const app = createApp({ checkout: { repository: db, paystack, quoteLifetimeSeconds: kesRate ? 300 : 900, kesRate, now: () => clock } });
   let cookie = '';
   function send(path: string, data?: unknown, session = cookie) {
     return app.fetch(new Request(env.APP_ORIGIN + path, {
@@ -378,5 +379,44 @@ test('a test transaction cannot settle a live order via shopper verification or 
     else await f.send('/api/payment-attempts/' + payment.reference + '/verify', {});
     assert.equal(f.db.observed[0].status, 'review');
     assert.equal(f.db.fulfillmentJobs, 0);
+  }
+});
+
+test('the accepted USD discount and KES charge stay frozen across retries, payment and fulfillment', async () => {
+  let requests = 0;
+  const source = createKesRateSource(async url => {
+    assert.equal(String(url), 'https://api.frankfurter.dev/v2/rate/USD/KES');
+    requests++;
+    return Response.json({ date: '2026-12-04', base: 'USD', quote: 'KES', rate: 130.06789 });
+  });
+  const f = fixture('timestamped', 'live', source);
+  f.db.sources!.currency = 'USD';
+  const { quote, payment } = await f.initialize();
+  assert.deepEqual(quote.fx, { source: 'Frankfurter', date: '2026-12-04', rateMicros: 130067890,
+    subtotalCents: 30007, discountCents: 4501, totalCents: 25506 });
+  assert.equal(quote.currency, 'KES');
+  assert.equal(Date.parse(quote.expiresAt) - clock.getTime(), 300000);
+  assert.equal(quote.totalCents, Math.round(25506 * 130.06789));
+  assert.equal(quote.items.reduce((n: number, item: {totalCents:number}) => n + item.totalCents, 0), quote.totalCents);
+  assert.equal(f.outgoing[0].amount, String(quote.totalCents));
+  assert.equal(f.outgoing[0].currency, 'KES');
+  assert.deepEqual(await f.quote(), quote);
+  assert.equal(requests, 1);
+  assert.equal((await f.webhook(payment.reference)).status, 200);
+  assert.equal(f.db.fulfillmentJobs, 1);
+});
+
+test('unavailable, stale, wrong-pair and invalid rates block quotes before payment', async () => {
+  const valid = { date: '2026-12-04', base: 'USD', quote: 'KES', rate: 130 };
+  for (const value of [{ date: '2026-11-30' }, { date: '2026-12-07' }, { date: 'bad' }, { base: 'EUR' },
+    { quote: 'USD' }, { rate: 0 }, { rate: '130' }, { rate: 999 }, null]) {
+    const f = fixture('timestamped', 'live', createKesRateSource(async () => {
+      if (!value) throw new Error('network');
+      return Response.json({ ...valid, ...value });
+    }));
+    f.db.sources!.currency = 'USD';
+    assert.equal((await f.send('/api/quotes', cart)).status, 503);
+    assert.equal(f.db.quotes.size, 0);
+    assert.equal(f.outgoing.length, 0);
   }
 });

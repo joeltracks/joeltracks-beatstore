@@ -168,7 +168,7 @@ function buildProvider(domain: PaystackDomain, key: string, options: Omit<Paysta
   return {
     domain,
     async initialize(attempt, callbackUrl) {
-      if (domain === 'live' && callbackUrl !== 'https://joeltracks.vercel.app/api/payment-attempts/callback') {
+      if (domain === 'live' && (attempt.order.currency !== 'KES' || callbackUrl !== 'https://joeltracks.vercel.app/api/payment-attempts/callback')) {
         throw new CheckoutError('Invalid production callback.', 503);
       }
       const { order, reference } = attempt;

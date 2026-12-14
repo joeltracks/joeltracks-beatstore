@@ -21,8 +21,11 @@ export interface CheckoutRepository {
   applyObservation(reference: string, observation: PaymentObservation, eventKey?: string): Promise<PaymentAttempt>;
 }
 
-// This adapter stays disconnected until the seller approves the database migration and sandbox configuration.
-export function createCheckoutRepository(url: string, secret: string): CheckoutRepository & PayPalCheckoutRepository & PayPalWebhookRepository {
+interface ProductionControls {
+  salesReady(): Promise<boolean>;
+  allowRequest(hash: string): Promise<boolean>;
+}
+export function createCheckoutRepository(url: string, secret: string): CheckoutRepository & PayPalCheckoutRepository & PayPalWebhookRepository & ProductionControls {
   const client = createClient(url, secret, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
@@ -45,6 +48,8 @@ export function createCheckoutRepository(url: string, secret: string): CheckoutR
     return data as T;
   }
   return {
+    salesReady: () => rpc('jt_checkout_sales_ready', {}),
+    allowRequest: hash => rpc('jt_allow_checkout_request', { p_hash: hash }),
     quoteSources: items => rpc('jt_checkout_quote_sources', { p_cart: items }),
     quoteForIntent: (shopperHash, intentId, intentHash) => rpc('jt_checkout_quote_for_intent', {
       p_shopper_hash: shopperHash, p_intent_id: intentId, p_intent_hash: intentHash

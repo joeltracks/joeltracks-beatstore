@@ -1,3 +1,6 @@
+import { createProductionHandler } from '../server/vercel-production.ts';
+import { randomToken } from '../server/security.ts';
+import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -141,4 +144,93 @@ test('staging buyer downloads authorize the paid file and stream only the reques
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(await response.text(), 'CD');
   assert.deepEqual(sent, ['HeadObjectCommand', 'GetObjectCommand']);
+});
+
+const productionVars = {
+  VERCEL_ENV: 'production', APP_ORIGIN: 'https://joeltracks.vercel.app',
+  SUPABASE_URL: 'https://pihmwsdlbmfffjmqscbo.supabase.co', SUPABASE_SECRET_KEY: randomToken(),
+  PAYSTACK_LIVE_SECRET_KEY: 'rk_live_' + randomToken(), PAYSTACK_LIVE_WEBHOOK_SECRET: 'whsec_' + randomToken(),
+  R2_ACCESS_KEY_ID: randomToken(), R2_SECRET_ACCESS_KEY: randomToken(), ACCESS_SECRET: randomToken(),
+  CRON_SECRET: randomToken(), GMAIL_CLIENT_ID: 'fixture', GMAIL_CLIENT_SECRET: randomToken(), GMAIL_REFRESH_TOKEN: randomToken()
+};
+
+test('production needs enabled sales, the live database, delivery credentials and approved prices', async context => {
+  let ready = false;
+  context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    assert.equal(url.origin, productionVars.SUPABASE_URL);
+    return Response.json(url.pathname.endsWith('/jt_checkout_sales_ready') ? ready : true);
+  });
+  const vars = { ...productionVars, CHECKOUT_LIVE_ENABLED: 'true' };
+  const url = vars.APP_ORIGIN + '/api/checkout/config';
+  assert.equal(createProductionHandler({ ...vars, VERCEL_ENV: 'preview' }, vars), undefined);
+  assert.equal(createProductionHandler(vars, { ...vars, SUPABASE_URL: stagingVars.SUPABASE_URL }), undefined);
+  const handler = createProductionHandler(vars, vars)!;
+  assert.equal((await (await handler(new Request(url))).json()).open, false);
+  ready = true;
+  assert.deepEqual(await (await handler(new Request(url))).json(), {open:true,provider:'paystack',test:false});
+  for (const override of [{ CHECKOUT_LIVE_ENABLED: '' }, { GMAIL_REFRESH_TOKEN: '' }, { PAYSTACK_LIVE_WEBHOOK_SECRET: '' }]) {
+    const closed = createProductionHandler({ ...vars, ...override }, vars)!;
+    assert.equal((await (await closed(new Request(url))).json()).open, false);
+    const quote = await closed(new Request(vars.APP_ORIGIN + '/api/quotes', {
+      method:'POST', headers:{Origin:vars.APP_ORIGIN,'Content-Type':'application/json'}, body:'{}'
+    }));
+    assert.equal(quote.status,503);
+  }
+});
+
+test('a verified production webhook queues and submits one receipt even when sales are paused', async context => {
+  const vars = productionVars;
+  const reference = 'JT-PS-' + '1'.repeat(32), orderReference = 'JT-' + '2'.repeat(32);
+  const quoteId = '10000000-0000-4000-8000-000000000001', email = 'buyer@example.test';
+  let paid = false, queued = false, sent = 0, payload = '', claimed = false;
+  context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin === 'https://api.paystack.co') {
+      assert.equal(url.pathname, '/transaction/verify/' + reference);
+      return Response.json({status:true,data:{id:101,domain:'live',reference,status:'success',amount:650300,currency:'KES',
+        customer:{email},paid_at:new Date().toISOString(),metadata:{order_reference:orderReference,quote_id:quoteId}}});
+    }
+    if (url.origin === 'https://oauth2.googleapis.com') return Response.json({access_token:randomToken(),expires_in:3600,token_type:'Bearer'});
+    if (url.origin === 'https://gmail.googleapis.com') {
+      const raw = Buffer.from((await request.json()).raw,'base64url').toString();
+      assert.ok(raw.includes('To: ' + email));
+      const receipt = Buffer.from(raw.split('\r\n\r\n')[1],'base64').toString();
+      assert.ok(receipt.includes(orderReference) && receipt.includes('6,503.00') && receipt.includes(vars.APP_ORIGIN+'/access#token='));
+      sent++;
+      return Response.json({id:'fixture-message'});
+    }
+    assert.equal(url.origin,vars.SUPABASE_URL);
+    const args = await request.json();
+    switch (url.pathname.split('/').at(-1)) {
+      case 'jt_checkout_record_event': return Response.json(paid ? 'processed':'pending');
+      case 'jt_checkout_provider_attempt': return Response.json({reference,status:'pending',order:{
+        reference:orderReference,status:'pending',quoteId,totalCents:650300,currency:'KES',buyerEmail:email}});
+      case 'jt_checkout_apply_observation':
+        assert.equal(args.p_observation.providerDomain,'live');
+        assert.equal(args.p_observation.status,'paid'); paid=true; return Response.json({});
+      case 'jt_checkout_next_confirmation': return Response.json(paid && !queued ? {
+        orderId:quoteId,email,reference:orderReference,currency:'KES',totalCents:650300,items:[{title:'Beat',license:'Basic'}]} : null);
+      case 'jt_checkout_queue_confirmation': queued=true;payload=args.p_payload;return Response.json(true);
+      case 'jt_claim_gmail_delivery':
+        if (!queued || claimed) return Response.json(null);
+        claimed=true;return Response.json({id:quoteId,payload,attempts:1,claim:quoteId});
+      case 'jt_finish_gmail_delivery': assert.equal(args.p_outcome,'sent'); return Response.json(true);
+      default: throw new Error('Unexpected RPC');
+    }
+  });
+  const app = createProductionHandler(vars,vars)!;
+  const path = vars.APP_ORIGIN + '/api/webhooks/paystack';
+  const body = JSON.stringify({event:'charge.success',data:{id:101,reference,domain:'live'}});
+  const time = Math.floor(Date.now()/1000);
+  const mac = createHmac('sha512',vars.PAYSTACK_LIVE_WEBHOOK_SECRET).update(time+'.'+body).digest('hex');
+  const webhook = () => app(new Request(path,{method:'POST',body,headers:{
+    'Content-Type':'application/json','paystack-signature':'t='+time+',v1=whk_test:'+mac}}));
+  assert.equal((await webhook()).status,200);
+  assert.equal((await webhook()).status,200);
+  assert.equal(sent,1);
+  const delivery = vars.APP_ORIGIN + '/api/internal/purchase-delivery';
+  assert.equal((await app(new Request(delivery))).status,404);
+  assert.equal((await app(new Request(delivery,{headers:{Authorization:'Bearer '+vars.CRON_SECRET}}))).status,204);
 });

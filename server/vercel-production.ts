@@ -1,0 +1,86 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createApp, processAccessEmails, type Bindings } from './app.ts';
+import { createCheckoutRepository } from './checkout-repository.ts';
+import { createGmailSender } from './gmail.ts';
+import { createKesRateSource } from './kes.ts';
+import { createProductionPaystackProvider } from './paystack.ts';
+import { createRepository } from './repository.ts';
+import { keyedHash } from './security.ts';
+import { createPurchasedFileStorage } from './vercel-staging-files.ts';
+
+const origin = 'https://joeltracks.vercel.app';
+const database = 'https://pihmwsdlbmfffjmqscbo.supabase.co';
+const digest = (value: string) => createHash('sha256').update(value).digest();
+const reply = (status: number, data?: object) => new Response(data ? JSON.stringify(data) : null, {
+  status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }
+});
+
+export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings) {
+  if (vars.VERCEL_ENV !== 'production' || base.APP_ORIGIN !== origin || base.SUPABASE_URL !== database ||
+      !base.SUPABASE_SECRET_KEY || !base.R2_ACCESS_KEY_ID || !base.R2_SECRET_ACCESS_KEY ||
+      vars.CHECKOUT_STAGING_ENABLED === 'true') return;
+  const access = vars.ACCESS_SECRET, cron = vars.CRON_SECRET;
+  const clientId = vars.GMAIL_CLIENT_ID, clientSecret = vars.GMAIL_CLIENT_SECRET, refreshToken = vars.GMAIL_REFRESH_TOKEN;
+  const ready = access && access.length >= 32 && cron && cron.length >= 32 && access !== cron &&
+    access !== base.SELLER_SESSION_SECRET && clientId && clientSecret && refreshToken;
+  const repository = createRepository(database, base.SUPABASE_SECRET_KEY);
+  const orders = createCheckoutRepository(database, base.SUPABASE_SECRET_KEY);
+  let paystack: ReturnType<typeof createProductionPaystackProvider> | undefined;
+  try { paystack = createProductionPaystackProvider(vars); }
+  catch { /* Buyer access and the storefront remain available during payment configuration. */ }
+  const salesReady = async () => Boolean(ready && paystack && vars.CHECKOUT_LIVE_ENABLED === 'true' &&
+    await orders.salesReady() === true);
+  const dependencies = {
+    repository,
+    checkout: paystack ? { repository: orders, paystack, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady } : undefined,
+    purchaseConfirmations: repository,
+    gmail: ready ? { queue: repository, submit: createGmailSender({ clientId, clientSecret, refreshToken }) } : undefined,
+    async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
+      const { renderPurchasedAgreementPdf } = await import('./order-agreement-pdf.ts');
+      return renderPurchasedAgreementPdf(...args);
+    }
+  };
+  const env: Bindings = {
+    ...base, VERCEL_HOSTED: true, ACCESS_SECRET: ready ? access : undefined,
+    PRIVATE_FILES: createPurchasedFileStorage('1b4bc53beb85cda4d8618ee8a695585f', 'joeltracks-private',
+      base.R2_ACCESS_KEY_ID, base.R2_SECRET_ACCESS_KEY)
+  };
+  const app = createApp(dependencies);
+  async function dispatch() {
+    try { await processAccessEmails(env, dependencies); return true; }
+    catch { console.error(JSON.stringify({ event: 'purchase_delivery_failed' })); return false; }
+  }
+
+  return async (request: Request) => {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (url.origin !== origin) return reply(404);
+    if (path === '/api/internal/purchase-delivery') {
+      if (!ready || request.method !== 'GET' ||
+          !timingSafeEqual(digest(request.headers.get('Authorization') ?? ''), digest('Bearer ' + cron))) return reply(404);
+      return reply(await dispatch() ? 204 : 503);
+    }
+    if (path === '/api/checkout/config' && request.method === 'GET') {
+      try { return reply(200, { provider: 'paystack', test: false, open: await salesReady() }); }
+      catch { return reply(503, { error: 'Checkout is temporarily unavailable.' }); }
+    }
+    if (request.method === 'POST' && (path.startsWith('/api/quotes') || path.startsWith('/api/payment-attempts'))) {
+      if (request.headers.get('Origin') !== origin) return reply(403);
+      if (!access || !paystack) return reply(503, { error: 'Checkout is unavailable.' });
+      const ip = request.headers.get('x-vercel-forwarded-for') || 'unknown';
+      try {
+        if (!await orders.allowRequest(await keyedHash(access, 'checkout:' + ip))) {
+          return reply(429, { error: 'Too many checkout requests. Please try again later.' });
+        }
+      } catch { return reply(503, { error: 'Checkout is temporarily unavailable.' }); }
+    }
+    const response = await app.fetch(request, env);
+    // Settlement is durable before Gmail runs. Retrying a webhook never creates another entitlement or email job.
+    if (ready && request.method === 'POST' && response.ok &&
+        (path === '/api/webhooks/paystack' || path === '/api/access/request' ||
+         /^\/api\/payment-attempts\/JT-PS-[a-f0-9]{32}\/verify$/.test(path))) {
+      await dispatch();
+    }
+    return response;
+  };
+}

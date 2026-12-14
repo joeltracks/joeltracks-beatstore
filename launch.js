@@ -5,6 +5,8 @@ let purchaseOrder = null;
 let purchaseLoad = false;
 let accessToken = '';
 let stagingProvider;
+let checkoutTest = false;
+let checkoutOpen = false;
 let stagingQuote;
 let stagingCartKey;
 const contactEmail = 'joeltracks2000@gmail.com';
@@ -90,7 +92,7 @@ function stagingReturnReference(){
 }
 function showStagingResult(reference){
   const cancelled=new URLSearchParams(location.search).get('cancelled')==='1';
-  nav(page('Test payment status','Sandbox checkout', '<section class="access-panel"><h2>Payment status</h2><p id="staging-payment-status" class="form-status" role="status">'+(cancelled?'You returned without approving the payment.':'Checking the existing payment…')+'</p><button id="staging-verify" class="btn" type="button">Check payment status</button> <a class="text-link" href="/#purchases">Access your purchase</a></section>'));
+  nav(page(checkoutTest?'Test payment status':'Your payment',checkoutTest?'Sandbox checkout':'Joel Tracks', '<section class="access-panel"><h2>Payment status</h2><p id="staging-payment-status" class="form-status" role="status">'+(cancelled?'You returned without approving the payment.':'Checking the existing payment…')+'</p><button id="staging-verify" class="btn" type="button">Check payment status</button> <a class="text-link" href="/#purchases">Access your purchase</a></section>'));
   const button=document.getElementById('staging-verify');
   const status=document.getElementById('staging-payment-status');
   const paymentPath=stagingPaymentPath()+'/'+encodeURIComponent(reference);
@@ -98,20 +100,44 @@ function showStagingResult(reference){
     button.disabled=true;
     try{
       const {payment}=await accessAPI(paymentPath+(verify?'/verify':''),verify?{}:undefined);
-      const messages={paid:'Payment verified. Delivery is being prepared.',failed:'Payment failed.',abandoned:'Payment was abandoned.',review:'Payment needs review.',initializing:'Payment is still being prepared.',pending:'Payment is awaiting confirmation.'};
+      const messages={paid:checkoutTest?'Payment verified. Delivery is being prepared.':'Payment verified. Check your email for a secure link to your files and licenses.',failed:'Payment failed.',abandoned:'Payment was abandoned.',review:'Payment needs review.',initializing:'Payment is still being prepared.',pending:'Payment is awaiting confirmation.'};
       status.textContent=(messages[payment.status]??'Payment status is unavailable.')+' Order '+payment.orderReference+'.';
       button.hidden=payment.status==='paid';
     }catch(error){status.textContent=error.message;}
     finally{button.disabled=false;}
   }
   button.addEventListener('click',()=>check(true));
-  if(!cancelled)check(false);
+  if(!cancelled)check(!checkoutTest);
 }
 function showStagingReview(quote){
-  const agreements=quote.items.map(item=>'<details class="agreement"><summary>Read agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</summary><p class="agreement-body staging-agreement-text">'+escapeHTML(item.agreement)+'</p></details>').join('');
-  const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:quote.currency,currencyDisplay:'code'}).format(quote.totalCents/100);
+  const money=(cents,currency)=>new Intl.NumberFormat('en-US',{style:'currency',currency,currencyDisplay:'code'}).format(cents/100);
+  const amount=money(quote.totalCents,quote.currency);
+  const fx=quote.fx;
   const name=stagingProvider==='paypal'?'PayPal':'Paystack';
-  nav(page('Review your agreements','Sandbox checkout', '<section class="access-panel"><h2>Order total '+escapeHTML(amount)+'</h2><p>Delivery email '+escapeHTML(quote.buyer.email)+'</p>'+agreements+'<form id="staging-assent"><label class="staging-assent"><input name="accepted" type="checkbox" required> I have reviewed and accept the agreements above.</label><button class="btn" type="submit">Continue to '+name+' test payment</button><p id="staging-review-status" class="form-status" role="status"></p></form><a class="text-link" href="#cart">Return to cart</a></section>'));
+  const agreements=quote.items.map(item=>'<details class="agreement"><summary>Read agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</summary><p class="agreement-body staging-agreement-text">'+escapeHTML(item.agreement)+'</p></details>').join('');
+  const fees=quote.items.map(item=>'<div class="summary-item"><span>'+escapeHTML(item.title)+'<small>'+escapeHTML(item.licenseName)+' · '+escapeHTML(item.delivery.join(' + ').toUpperCase())+'</small></span><strong>'+money(item.totalCents,quote.currency)+'</strong></div>').join('');
+  const displayRate=fx?new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(fx.rateMicros/1000000):'';
+  const conversion=fx?'<div class="sum-row"><span>Subtotal</span><span>'+money(fx.subtotalCents,'USD')+'</span></div>'+
+    (fx.discountCents?'<div class="sum-row bulk-discount"><span>Bulk discount</span><strong>−'+money(fx.discountCents,'USD')+'</strong></div>':'')+
+    '<div class="sum-row"><span>USD total</span><strong>'+money(fx.totalCents,'USD')+'</strong></div>'+
+    '<p class="access-help">1 USD = '+displayRate+' KES · '+escapeHTML(fx.source)+' · '+escapeHTML(fx.date)+'</p>':'';
+  const expires=new Date(quote.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
+  nav(page('Review your agreements',checkoutTest?'Sandbox checkout':'Review each license before paying.',
+    '<div class="checkout-grid"><section class="access-panel"><h2>Licenses for '+escapeHTML(quote.buyer.name)+'</h2>'+
+    '<p>Delivery email · '+escapeHTML(quote.buyer.email)+'</p>'+agreements+
+    '<button type="button" class="text-link" id="checkout-edit">Edit buyer details</button></section>'+
+    '<aside class="order-summary"><h2>Order summary</h2>'+fees+conversion+
+    '<div class="sum-row total"><span>Pay now</span><strong>'+amount+'</strong></div>'+
+    (fx?'<p class="access-help">Paystack will charge you in Kenyan shillings. Your bank may apply its own conversion rate or fees.</p>':'')+
+    '<p class="access-help">Quote expires at '+escapeHTML(expires)+'.</p>'+
+    '<form id="staging-assent"><label class="staging-assent"><input name="accepted" type="checkbox" required> I have reviewed and accept the agreements above.</label>'+
+    '<button class="btn" type="submit">'+(checkoutTest?'Continue to '+name+' test payment':'Pay '+amount+' with Paystack')+'</button>'+
+    '<p id="staging-review-status" class="form-status" role="status"></p></form><a class="text-link" href="#cart">Return to cart</a></aside></div>'));
+  document.getElementById('checkout-edit').addEventListener('click',()=>{
+    stagingQuote=undefined;showCheckout();
+    const buyer=document.getElementById('staging-quote-form');
+    if(buyer){buyer.elements.namedItem('name').value=quote.buyer.name;buyer.elements.namedItem('email').value=quote.buyer.email;}
+  });
   const form=document.getElementById('staging-assent');
   const button=form.querySelector('button');
   const status=document.getElementById('staging-review-status');
@@ -122,11 +148,16 @@ function showStagingReview(quote){
       status.textContent='This quote is out of date. Return to the cart to review a fresh quote.';
       return;
     }
-    button.disabled=true;status.textContent='Opening the test payment…';
+    button.disabled=true;status.textContent=checkoutTest?'Opening the test payment…':'Opening Paystack…';
     try{
       const {order}=await accessAPI('quotes/'+encodeURIComponent(quote.id)+'/accept',{accepted:true,contentHash:quote.contentHash});
       const {payment}=await accessAPI(stagingPaymentPath(),{orderReference:order.reference});
-      if(payment.authorizationUrl){location.assign(payment.authorizationUrl);return;}
+      if(order.totalCents!==quote.totalCents||order.currency!==quote.currency||payment.totalCents!==quote.totalCents||payment.currency!==quote.currency||payment.orderReference!==order.reference)throw new Error('Payment details changed. Contact Joel Tracks before paying.');
+      if(payment.authorizationUrl){
+        const target=new URL(payment.authorizationUrl);
+        if(!checkoutTest&&(target.origin!=='https://checkout.paystack.com'||target.username||target.password))throw new Error('Invalid payment link.');
+        location.assign(target.href);return;
+      }
       const url=new URL(location.href);url.searchParams.set('paymentReference',payment.reference);
       history.replaceState(null,'',url);showCheckout();
     }catch(error){status.textContent=error.message;button.disabled=false;}
@@ -135,20 +166,27 @@ function showStagingReview(quote){
 function showCheckout(){
   if(stagingProvider===undefined){
     stagingProvider=null;
-    accessAPI('staging-checkout').then(({provider})=>{
-      if(provider!=='paypal'&&provider!=='paystack')return;
-      stagingProvider=provider;if(route()==='checkout')showCheckout();
-    }).catch(()=>{});
+    nav(page('Checkout','', '<p class="form-status" role="status">Checking payment availability…</p>'));
+    accessAPI('checkout/config').then(({provider,test,open})=>{
+      if(provider!=='paystack'&&!(test===true&&provider==='paypal'))return;
+      stagingProvider=provider;checkoutTest=test===true;checkoutOpen=open===true;
+    }).catch(()=>{stagingProvider=undefined;}).finally(()=>{
+      if(route()!=='checkout')return;
+      if(stagingProvider===undefined){nav(page('Checkout','',empty('Checkout is temporarily unavailable','Your cart is saved. Please try again.','<a class="btn" href="#cart">Back to cart</a>')));return;}
+      showCheckout();
+    });
+    return;
   }
   const reference=stagingReturnReference();
   if(stagingProvider&&reference){showStagingResult(reference);return;}
   const rows=cartRows();
   if(!rows.length){nav(page('Checkout','',empty('Your cart is empty','Choose a beat and a license before checkout.','<a class="btn" href="#store">Browse beats</a>')));return;}
-  if(stagingProvider){
+  if(stagingProvider&&checkoutOpen){
     if(stagingQuote&&stagingCartKey===JSON.stringify(stagingSelections())&&Date.parse(stagingQuote.expiresAt)>Date.now()){
       showStagingReview(stagingQuote);return;
     }
-    nav(page('Guest checkout','Sandbox checkout', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label><button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'','The test quote shows the exact charge currency and total.')+'</div>'));
+    const emailField=checkoutTest?'<label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label>':'<label class="field">Email for your files and licenses<input name="email" type="email" autocomplete="email" maxlength="254" required></label>';
+    nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+'<button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'',checkoutTest?'The test quote shows the exact charge currency and total.':'Prices are in USD. Review the exchange rate and exact KES charge before you pay with Paystack.')+'</div>'));
     return;
   }
   nav(page('Guest checkout','No account registration required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="guest-checkout-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Email for files and agreement<input name="email" type="email" autocomplete="email" required maxlength="254"></label><p>Your email is used for order confirmation and secure purchase access.</p><button class="btn" disabled type="submit">Continue to agreement review</button><p class="form-status" role="status">Checkout is not open yet. Contact JT about licensing.</p><a class="text-link" href="#contacts">Contact JT</a></form></section>'+summary(rows,'','Full agreements and payment must be available before an order can be placed.')+'</div>'));
@@ -192,6 +230,7 @@ document.addEventListener('submit',async event=>{
     button.disabled=true;status.textContent='Preparing your agreements…';
     try{
       const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,buyer,items});
+      if(!checkoutTest&&(!quote.fx||quote.currency!=='KES'))throw new Error('Unable to confirm the exchange rate. Please try again.');
       stagingQuote=quote;stagingCartKey=JSON.stringify(items);
       if(form.isConnected&&route()==='checkout')showCheckout();
     }catch(error){status.textContent=error.message;button.disabled=false;}

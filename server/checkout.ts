@@ -1,3 +1,4 @@
+import { convertToKes, type ExchangeRate, type Totals } from './kes.ts';
 import { hash, randomToken } from './security.ts';
 import type { CheckoutRepository } from './checkout-repository.ts';
 import type { PaystackDomain, PaystackProvider, VerifiedTransaction } from './paystack.ts';
@@ -36,6 +37,7 @@ export interface QuoteSources {
 }
 export interface QuoteItem extends QuoteSource { discountCents: number; totalCents: number }
 export interface QuoteSnapshot {
+  fx?: ExchangeRate & Totals;
   id: string;
   buyer: { name: string; email: string };
   currency: CheckoutCurrency;
@@ -71,6 +73,7 @@ export interface WebhookReceipt {
   bodyHash: string;
 }
 export interface PaymentObservation {
+  providerDomain?: PaystackDomain;
   status: 'pending' | 'paid' | 'failed' | 'abandoned' | 'review';
   providerStatus: string;
   providerTransactionId: string;
@@ -84,6 +87,8 @@ export interface CheckoutDependencies {
   paypal?: PayPalCheckoutDependencies;
   quoteLifetimeSeconds: number;
   allowedBuyerEmail?: string;
+  salesReady?: () => Promise<boolean>;
+  kesRate?: (now: Date) => Promise<ExchangeRate>;
   now?: () => Date;
 }
 
@@ -111,7 +116,8 @@ function parseCart(input: unknown) {
   }
   const { name, email } = input.buyer;
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
-      /[\u0000-\u001f\u007f]/.test(name) || typeof email !== 'string' || !isCheckoutEmail(email.trim())) {
+      /[\u0000-\u001f\u007f]/.test(name) || typeof email !== 'string' || (!isCheckoutEmail(email.trim()) ||
+        /[<>()\[\],;:"\\]/.test(email) || !/@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email.trim()))) {
     throw new CheckoutError('Enter a valid buyer name and email address.');
   }
   const items: CartItem[] = input.items.map(item => {
@@ -175,7 +181,7 @@ export function publicQuote(quote: QuoteSnapshot) {
 
 export function paymentObservation(attempt: PaymentAttempt, transaction: VerifiedTransaction, now: Date, expectedDomain: PaystackDomain): PaymentObservation {
   const base = {
-    providerStatus: transaction.status,
+    providerDomain: expectedDomain, providerStatus: transaction.status,
     providerTransactionId: transaction.id,
     checkedAt: now.toISOString()
   };
@@ -204,12 +210,16 @@ export function paymentObservation(attempt: PaymentAttempt, transaction: Verifie
 export function createCheckoutService(deps: CheckoutDependencies) {
   const db = deps.repository;
   const now = deps.now ?? (() => new Date());
+  async function requireSales() {
+    if (deps.salesReady && !await deps.salesReady()) throw new CheckoutError('Checkout is currently closed.', 503);
+  }
   function paystack() {
     if (!deps.paystack) throw new CheckoutError('Paystack checkout is unavailable.', 503);
     return deps.paystack;
   }
   return {
     async quote(shopperHash: string, input: unknown) {
+      await requireSales();
       const cart = parseCart(input);
       if (deps.allowedBuyerEmail && cart.buyer.email !== deps.allowedBuyerEmail) {
         throw new CheckoutError('Use the designated test buyer email for this checkout.', 403);
@@ -222,10 +232,13 @@ export function createCheckoutService(deps: CheckoutDependencies) {
       }
       const sources = await db.quoteSources(cart.items);
       if (!sources) throw new CheckoutError('Approved checkout pricing or terms are unavailable.', 503);
-      const items = buildItems(cart.items, sources);
+      const lines = buildItems(cart.items, sources);
+      if (deps.kesRate && sources.currency !== 'USD') throw new CheckoutError('USD pricing is unavailable.', 503);
+      const pricing = deps.kesRate ? convertToKes(lines, await deps.kesRate(now())) : { currency: sources.currency, items: lines };
+      const { items } = pricing;
       const created = now();
       const quote = {
-        id: crypto.randomUUID(), buyer: cart.buyer, currency: sources.currency, pricingVersion: sources.pricingVersion, items,
+        id: crypto.randomUUID(), buyer: cart.buyer, pricingVersion: sources.pricingVersion, ...pricing,
         subtotalCents: items.reduce((sum, item) => sum + item.priceCents, 0),
         discountCents: items.reduce((sum, item) => sum + item.discountCents, 0),
         totalCents: items.reduce((sum, item) => sum + item.totalCents, 0),
@@ -234,11 +247,13 @@ export function createCheckoutService(deps: CheckoutDependencies) {
       const contentHash = await hash(JSON.stringify(quote));
       return publicQuote(await db.saveQuote(shopperHash, cart.intentId, intentHash, { ...quote, contentHash }));
     },
-    accept(shopperHash: string, quoteId: string, contentHash: string) {
+    async accept(shopperHash: string, quoteId: string, contentHash: string) {
+      await requireSales();
       return db.acceptQuote(shopperHash, quoteId, contentHash, 'JT-' + randomToken().slice(0, 32), now().toISOString());
     },
     async initialize(shopperHash: string, orderReference: string, origin: string) {
       const provider = paystack();
+      await requireSales();
       const { attempt, initialize } = await db.reserveAttempt(
         shopperHash, orderReference, 'JT-PS-' + randomToken().slice(0, 32), now().toISOString()
       );

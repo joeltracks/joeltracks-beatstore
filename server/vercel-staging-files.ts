@@ -2,7 +2,7 @@ import { GetObjectCommand, HeadObjectCommand, S3Client, S3ServiceException } fro
 import type { Bindings } from './app.ts';
 import { isUUID } from './checkout.ts';
 
-export function createStagingFileStorage(accountId: string, bucket: string, accessKeyId: string, secretAccessKey: string): NonNullable<Bindings['PRIVATE_FILES']> {
+export function createPurchasedFileStorage(accountId: string, bucket: string, accessKeyId: string, secretAccessKey: string): NonNullable<Bindings['PRIVATE_FILES']> {
   const storage = new S3Client({
     region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, forcePathStyle: true,
     credentials: { accessKeyId, secretAccessKey }, requestChecksumCalculation: 'WHEN_REQUIRED',
@@ -40,7 +40,7 @@ export function createStagingFileStorage(accountId: string, bucket: string, acce
         if (length === undefined || size === undefined || Boolean(match) !== Boolean(requested) ||
             match && (length !== Number(match[2]) - offset + 1 || offset + length > size)) {
           await body.cancel();
-          throw new Error('Invalid staging R2 response');
+          throw new Error('Invalid R2 response');
         }
         return { body, size, etag: result.ETag ?? '', ...(match ? { range: { offset, length } } : {}) };
       } catch (error) {
