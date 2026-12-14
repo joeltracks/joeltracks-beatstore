@@ -213,6 +213,24 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'li
   };
 }
 
+test('the production handler acknowledges a signed Paystack ping without a purchase or fulfillment', async () => {
+  const f = fixture('timestamped', 'live');
+  const time = Math.floor(clock.getTime() / 1000);
+  const body = JSON.stringify({event:'ping', data:{}});
+  const signature = createHmac('sha512', production.PAYSTACK_LIVE_WEBHOOK_SECRET).update(time + '.' + body).digest('hex');
+  const send = (payload: string) => f.app.fetch(new Request(production.APP_ORIGIN + '/api/webhooks/paystack', {
+    method: 'POST', body: payload, headers: {
+      'Content-Type': 'application/json', 'Paystack-Signature': 't=' + time + ',v1=whk_test:' + signature
+    }
+  }), production);
+  assert.equal((await send(body + ' ')).status, 401);
+  assert.equal((await send(body)).status, 200);
+  assert.equal(f.verifies(), 0);
+  assert.equal(f.db.events.size, 0);
+  assert.equal(f.db.orders.size, 0);
+  assert.equal(f.db.fulfillmentJobs, 0);
+});
+
 test('quotes use server prices, integer discounts and the frozen content required for assent', async () => {
   const f = fixture();
   const q = await f.quote();
