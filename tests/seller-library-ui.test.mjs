@@ -272,3 +272,21 @@ test('saved-card actions are rendered again after the upload becomes idle, witho
   assert.match(html[0],/data-publication-action="publish"[^>]*disabled/);
   assert.doesNotMatch(html.at(-1),/data-publication-action="publish"[^>]*disabled/,'The Publish action must become enabled after verification');
 });
+
+test('recovery panels distinguish the two codes and never submit mismatched passwords',async()=>{
+  const {ctx,run}=workspace();
+  assert.match(run("sellerView={stage:'password'};sellerAuthPanel()"),/Forgot password\?/);
+  assert.match(run("sellerView={stage:'recovery-request'};sellerAuthPanel()"),/Send email code/);
+  assert.match(run("sellerView={stage:'recovery-code'};sellerAuthPanel()"),/Email code.*maxlength="8"/);
+  const html=run("sellerView={stage:'recovery-password'};sellerAuthPanel()");
+  assert.equal((html.match(/autocomplete="new-password"/g)||[]).length,2);
+  assert.match(html,/Authenticator code.*maxlength="6"/);
+  assert.doesNotMatch(html,/Open workspace/);
+  let message='',focused=false;
+  ctx.FormData=class {get(name){return name;}};
+  ctx.document.getElementById=()=>({set textContent(value){message=value;}});
+  ctx.form={elements:{namedItem:()=>({focus:()=>{focused=true;}})}};
+  await run('submitRecovery(form)');
+  assert.match(message,/passwords don’t match/);
+  assert.ok(focused);
+});

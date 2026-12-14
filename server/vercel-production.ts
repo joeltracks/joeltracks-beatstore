@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createApp, processAccessEmails, type Bindings } from './app.ts';
 import { createCheckoutRepository } from './checkout-repository.ts';
+import { createSellerRecovery } from './seller-recovery.ts';
 import { createGmailSender } from './gmail.ts';
 import { createKesRateSource } from './kes.ts';
 import { createProductionPaystackProvider } from './paystack.ts';
@@ -30,11 +31,14 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
   catch { /* Buyer access and the storefront remain available during payment configuration. */ }
   const salesReady = async () => Boolean(ready && paystack && vars.CHECKOUT_LIVE_ENABLED === 'true' &&
     await orders.salesReady() === true);
+  const submit = clientId && clientSecret && refreshToken ? createGmailSender({ clientId, clientSecret, refreshToken }) : undefined;
   const dependencies = {
+    sellerRecovery: submit && base.SUPABASE_PUBLISHABLE_KEY
+      ? createSellerRecovery(database, base.SUPABASE_PUBLISHABLE_KEY, base.SUPABASE_SECRET_KEY, submit) : undefined,
     repository,
     checkout: paystack ? { repository: orders, paystack, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady } : undefined,
     purchaseConfirmations: repository,
-    gmail: ready ? { queue: repository, submit: createGmailSender({ clientId, clientSecret, refreshToken }) } : undefined,
+    gmail: ready && submit ? { queue: repository, submit } : undefined,
     async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
       const { renderPurchasedAgreementPdf } = await import('./order-agreement-pdf.ts');
       return renderPurchasedAgreementPdf(...args);

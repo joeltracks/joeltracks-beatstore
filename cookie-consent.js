@@ -140,6 +140,7 @@ function showCookiePolicy() {
         <dl class="cookie-inventory">
           <div><dt><code>__Host-jt-cookie-choice</code></dt><dd>Remembers whether you accepted or declined optional cookies for 180 days. It stores the choice and policy version.</dd></div>
           <div><dt><code>__Host-jt-order</code></dt><dd>Only set when an eligible buyer confirms a secure purchase-access link. It gives that browser access to the order for up to 30 minutes.</dd></div>
+          <div><dt><code>__Host-jt-seller-recovery</code></dt><dd>Only set when the seller requests a password reset. It keeps recovery in the same browser for up to 10 minutes per step and cannot open the dashboard.</dd></div>
           <div><dt><code>__Host-jt-seller</code></dt><dd>Only set during seller sign-in. It lasts up to 10 minutes before authenticator verification or up to eight hours after verification, with a 30-minute inactivity limit for the verified session.</dd></div>
         </dl>
         <p>Your browser also keeps your cart, favorites, and playback volume on this device until you clear the site’s data. These preferences use local storage instead of cookies.</p>

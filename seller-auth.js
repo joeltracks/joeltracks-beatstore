@@ -15,14 +15,69 @@ async function sellerAPI(path,data,retry=0){
   if(!response.ok){const error=new Error(result.error||'Please try again.');error.status=response.status;throw error;}
   return result;
 }
+function recoveryPanel(stage){
+  const request=stage==='recovery-request',check=stage==='recovery-code';
+  const title=request?'Reset your password':check?'Check your email':'Choose a new password';
+  const description=request?'We’ll send an eight-digit code to <strong>joeltracks2000@gmail.com</strong>. Have your authenticator ready.':
+    check?'Enter the code sent to <strong>joeltracks2000@gmail.com</strong> in this browser within 10 minutes.':
+    'Email verified. Enter your new password and the current code from your authenticator within 10 minutes.';
+  const fields=request?'':check?
+    '<label class="field">Email code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required></label>':
+    '<input type="hidden" name="email" value="joeltracks2000@gmail.com" autocomplete="username">'+
+    '<label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="new-password-help"></label>'+
+    '<p class="access-help" id="new-password-help">Use at least 12 characters and a password you haven’t used before.</p>'+
+    '<label class="field">Confirm new password<input type="password" name="confirm" autocomplete="new-password" minlength="12" maxlength="256" required></label>'+
+    '<label class="field">Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>';
+  return '<section class="access-panel seller-signin"><div class="access-symbol">'+icon('lock',26)+'</div>'+
+    '<h2 tabindex="-1" id="reset-heading">'+title+'</h2><p>'+description+'</p>'+
+    '<form id="seller-recovery-form" method="post">'+fields+'<button class="btn" type="submit">'+
+    (request?'Send email code':check?'Verify email code':'Reset password')+' '+icon('arrow',18)+'</button></form>'+
+    '<p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p>'+
+    (check?'<p class="access-help">Check your spam folder. You can request another code after one minute.</p>':'')+
+    (!request?'<button class="text-link" data-seller-action="recover">Request a new code</button><br>':'')+
+    '<button class="text-link" data-seller-action="back-login">Back to sign in</button></section>';
+}
+function showRecoveryStep(stage,message=''){
+  sellerView={stage};sellerError=message;sellerChecked=true;
+  renderSellerWorkspace();afterRender();
+  (document.getElementById('reset-heading')||document.querySelector('#seller-login-form [name="password"]'))?.focus();
+}
+async function submitRecovery(form){
+  const data=new FormData(form);
+  const request=sellerView.stage==='recovery-request',check=sellerView.stage==='recovery-code';
+  const code=data.get('code'),password=data.get('password');
+  if(!request&&!check&&password!==data.get('confirm')){
+    sellerMessage('The passwords don’t match. Enter the same password twice.');
+    form.elements.namedItem('confirm').focus();return;
+  }
+  const buttons=form.closest('section').querySelectorAll('button');
+  buttons.forEach(button=>button.disabled=true);
+  sellerMessage(request?'Sending your code…':check?'Checking your email code…':'Resetting your password…');
+  try{
+    const result=await sellerAPI('recovery/'+(request?'request':check?'check':'reset'),request?{}:check?{code}:{code,password});
+    form.reset();
+    if(!form.isConnected)return;
+    const message=result.stage==='password'?'Password changed. Sign in with your new password.'+
+      (result.signedOut?'':' Sign-out on other devices could not be confirmed.'):'';
+    showRecoveryStep(result.stage,message);
+  }catch(error){
+    if(!form.isConnected)return;
+    if(error.status===401){form.reset();showRecoveryStep('recovery-request',error.message);return;}
+    sellerMessage(error.message);
+    buttons.forEach(button=>button.disabled=false);
+    const field=form.elements.namedItem('code');
+    if(field){field.value='';field.focus();}
+  }
+}
 function sellerAuthPanel(){
   const stage=sellerView.stage;
+  if(stage.startsWith('recovery-'))return recoveryPanel(stage);
   if(stage==='loading')return '<section class="access-panel"><p role="status">Checking seller access…</p></section>';
   if(stage==='unavailable')return '<section class="access-panel"><h2>Sign-in setup is being completed</h2><p>'+escapeHTML(sellerError||'Secure server configuration is required before seller sign-in opens.')+'</p><button class="btn secondary" data-seller-action="retry">Check again</button></section>';
   const password=stage==='password';
   const enroll=stage==='enroll';
   const verify=stage==='verify-enrollment'||stage==='mfa';
-  return '<section class="access-panel seller-signin"><div class="access-symbol">'+icon('lock',26)+'</div><h2>'+(password?'Sign in to your workspace':enroll?'Secure your workspace':'Verify your authenticator')+'</h2><p>'+(password?'Private access for Joel Tracks. Use your seller password, then your authenticator code.':enroll?'Add Joel Tracks to your authenticator app. You’ll need its six-digit code each time you sign in.':'Enter the current six-digit code from your authenticator app.')+'</p>'+(password?'<form id="seller-login-form"><label class="field">Seller email<input type="email" name="email" value="joeltracks2000@gmail.com" autocomplete="username" readonly></label><label class="field">Password<input type="password" name="password" required maxlength="256" autocomplete="current-password"></label><button class="btn" type="submit">Continue '+icon('arrow',18)+'</button></form><p class="access-help">This workspace has one owner account. There is no public seller registration. For password recovery, use your Supabase project’s user-management tools.</p>':enroll?'<button class="btn" data-seller-action="enroll">Set up authenticator '+icon('arrow',18)+'</button>':'')+(stage==='verify-enrollment'?'<div class="seller-setup"><p>In your authenticator, choose <strong>Enter a setup key</strong>. Use account name <strong>Joel Tracks</strong>, choose <strong>Time based</strong>, then enter:</p><code class="seller-setup-key">'+escapeHTML(sellerSetupKey)+'</code><p class="access-help">Keep this key private. Save it securely before continuing.</p></div>':'')+(verify?'<form id="seller-mfa-form"><label class="field">Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-describedby="seller-code-help"></label><p class="access-help" id="seller-code-help">Use the current code, including any leading zeros.</p><button class="btn" type="submit">Open workspace '+icon('arrow',18)+'</button></form>':'')+'<p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p>'+(!password?'<button class="text-link" data-seller-action="logout">Cancel and sign out</button>':'')+'</section>';
+  return '<section class="access-panel seller-signin"><div class="access-symbol">'+icon('lock',26)+'</div><h2>'+(password?'Sign in to your workspace':enroll?'Secure your workspace':'Verify your authenticator')+'</h2><p>'+(password?'Private access for Joel Tracks. Use your seller password, then your authenticator code.':enroll?'Add Joel Tracks to your authenticator app. You’ll need its six-digit code each time you sign in.':'Enter the current six-digit code from your authenticator app.')+'</p>'+(password?'<form id="seller-login-form"><label class="field">Seller email<input type="email" name="email" value="joeltracks2000@gmail.com" autocomplete="username" readonly></label><label class="field">Password<input type="password" name="password" required maxlength="256" autocomplete="current-password"></label><button class="btn" type="submit">Continue '+icon('arrow',18)+'</button></form><button type="button" class="text-link" data-seller-action="recover">Forgot password?</button>':enroll?'<button class="btn" data-seller-action="enroll">Set up authenticator '+icon('arrow',18)+'</button>':'')+(stage==='verify-enrollment'?'<div class="seller-setup"><p>In your authenticator, choose <strong>Enter a setup key</strong>. Use account name <strong>Joel Tracks</strong>, choose <strong>Time based</strong>, then enter:</p><code class="seller-setup-key">'+escapeHTML(sellerSetupKey)+'</code><p class="access-help">Keep this key private. Save it securely before continuing.</p></div>':'')+(verify?'<form id="seller-mfa-form"><label class="field">Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-describedby="seller-code-help"></label><p class="access-help" id="seller-code-help">Use the current code, including any leading zeros.</p><button class="btn" type="submit">Open workspace '+icon('arrow',18)+'</button></form>':'')+'<p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p>'+(!password?'<button class="text-link" data-seller-action="logout">Cancel and sign out</button>':'')+'</section>';
 }
 function sellerDashboard(){
   if(!sellerOverview)return '<section class="access-panel"><p role="status">Loading your dashboard…</p><button class="btn secondary" data-seller-action="retry">Retry</button></section>';
@@ -59,6 +114,7 @@ async function loadSeller({background=false}={}){
   }finally{sellerLoading=false;if(epoch===sellerLoadEpoch&&redraw&&route().startsWith('studio')){renderSellerWorkspace();afterRender();}}
 }
 document.addEventListener('submit',async event=>{
+  if(event.target.id==='seller-recovery-form'){event.preventDefault();await submitRecovery(event.target);return;}
   if(!['seller-login-form','seller-mfa-form'].includes(event.target.id))return;
   event.preventDefault();const form=event.target,button=form.querySelector('button');
   button.disabled=true;sellerMessage('Verifying…');
@@ -74,6 +130,13 @@ document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-seller-action]');if(!button)return;
   button.disabled=true;const action=button.dataset.sellerAction;
   try{
+    if(action==='recover'||action==='back-login'){
+      if(['recovery-code','recovery-password'].includes(sellerView.stage)){
+        await sellerAPI('recovery/cancel',{});
+        if(!button.isConnected)return;
+      }
+      showRecoveryStep(action==='recover'?'recovery-request':'password');return;
+    }
     if(action==='retry'){sellerChecked=false;sellerView={stage:'loading'};sellerError='';renderSellerWorkspace();return;}
     if(action==='logout'){
       await sellerAPI('logout',{});sellerLoadEpoch++;sellerView={stage:'password'};sellerManagement=null;sellerOfferEditing='';sellerOverview=null;sellerBeatData=null;sellerBeatsAttempted=false;sellerBeatError='';sellerEditingId='';resetSellerFileSelection();sellerSetupKey='';sellerError='';sellerChecked=true;renderSellerWorkspace();return;

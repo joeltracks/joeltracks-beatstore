@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, type Bindings } from '../server/app.ts';
 import { sellerEmail, SellerAuthError, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerSession } from '../server/seller-auth.ts';
-import { hash, unseal } from '../server/security.ts';
+import { createSellerRecovery } from '../server/seller-recovery.ts';
+import { hash, randomToken, seal, unseal } from '../server/security.ts';
 const env:Bindings={APP_ORIGIN:'https://store.example',SELLER_SESSION_SECRET:'test-only-seller-encryption-key-'.repeat(2)};
 class Auth implements SellerAuth {
   verified=false;confirmed=true;email=sellerEmail;revoked=false;aal='aal1';elevatedLogin=false;
@@ -95,4 +96,150 @@ test('malformed JSON shapes cannot trigger login or MFA work',async()=>{
     assert.equal((await f.app.fetch(request('login',value),env)).status,400);
     assert.equal((await f.app.fetch(request('verify',value,cookie),env)).status,400);
   }
+});
+
+function resetFixture() {
+  const db = new Store(), auth = new Auth();
+  auth.verified = true;
+  let emailCode = '', consumed = false, password = '', sent = 0;
+  const app = createApp({ sellerAuth: auth, sellerRepository: db, sellerRecovery: {
+    async issue() { return { tokenHash: 'sensitive-supabase-token', userId: 'owner' }; },
+    async send(mail) {
+      assert.equal(mail.to, sellerEmail);
+      assert.doesNotMatch(mail.text, /sensitive-supabase-token|private-access|private-refresh/);
+      emailCode = mail.text.match(/\b\d{8}\b/)![0];
+      sent++;
+      return 'fake-message';
+    },
+    async exchange(token) {
+      if (consumed || token !== 'sensitive-supabase-token') throw new Error('expired');
+      consumed = true;
+      return auth.state().tokens;
+    },
+    async update(tokens, value) {
+      assert.equal(auth.aal, 'aal2');
+      assert.equal(tokens.accessToken, auth.state().tokens.accessToken);
+      password = value;
+      return true;
+    }
+  }});
+  const post = (step:string, body:unknown, cookie='', origin=env.APP_ORIGIN) =>
+    app.fetch(request('recovery/'+step,body,cookie,origin),env);
+  const start = async () => {
+    const response = await post('request', {email:'other@example.com'});
+    assert.deepEqual(await response.json(),{stage:'recovery-code'});
+    assert.match(response.headers.get('Set-Cookie')!, /HttpOnly.*Secure.*SameSite=Strict|Secure.*HttpOnly.*SameSite=Strict/);
+    assert.doesNotMatch(cookieOf(response),new RegExp(emailCode+'|sensitive-supabase-token'));
+    return cookieOf(response);
+  };
+  const verify = async () => {
+    const proof = await start();
+    const response = await post('check', {code:emailCode}, proof);
+    assert.deepEqual(await response.json(),{stage:'recovery-password'});
+    return cookieOf(response);
+  };
+  return { db,auth,app,post,start,verify,get code(){return emailCode;},get sent(){return sent;},get password(){return password;} };
+}
+const newCredentials = {password:'new-fake-password-123',code:'012345'};
+test('recovery verifies both codes, respects the owner pin and cannot be used for dashboard access',async()=>{
+  const f=resetFixture(),proof=await f.start();
+  const resume=async(cookie:string)=>(await f.app.fetch(request('session',undefined,cookie),env)).json();
+  assert.deepEqual(await resume(proof),{available:true,authenticated:false,stage:'recovery-code'});
+  assert.equal((await f.post('check',{code:f.code})).status,401);
+  const wrong=f.code==='00000000'?'99999999':'00000000';
+  assert.equal((await f.post('check',{code:wrong},proof)).status,400);
+  const check=await f.post('check',{code:f.code},proof);
+  assert.equal(check.status,200);
+  const grant=cookieOf(check);
+  assert.deepEqual(await resume(grant),{available:true,authenticated:false,stage:'recovery-password'});
+  assert.equal((await f.post('check',{code:f.code},proof)).status,401);
+  assert.equal((await f.app.fetch(request('overview',undefined,grant.replace('-recovery','')),env)).status,401);
+  assert.equal((await f.post('reset',{...newCredentials,password:'too-short'},grant)).status,400);
+  assert.equal((await f.post('reset',{...newCredentials,code:'111111'},grant)).status,400);
+  assert.equal(f.password,'');
+  const changed=await f.post('reset',newCredentials,grant);
+  assert.deepEqual(await changed.json(),{stage:'password',signedOut:true});
+  assert.match(changed.headers.get('set-cookie')!,/Max-Age=0/);
+  assert.equal(f.password,newCredentials.password);
+  assert.equal(f.db.sessions.size,0);
+  assert.equal((await f.post('reset',newCredentials,grant)).status,401);
+});
+test('email recovery fails closed on missing MFA, disabled owner and identity changes',async()=>{
+  for(const change of ['unverified','disabled','wrong-email']){
+    const f=resetFixture(),proof=await f.start();
+    if(change==='unverified')f.auth.verified=false;
+    if(change==='disabled')f.db.ownerEnabled=false;
+    if(change==='wrong-email')f.auth.email='someone@example.org';
+    assert.equal((await f.post('check',{code:f.code},proof)).status,403);
+    assert.equal(f.db.sessions.size,0);
+    assert.equal(f.password,'');
+  }
+});
+test('expired email codes and cancelled, stale or busy reset grants cannot update passwords',async()=>{
+  const f=resetFixture(),proof=await f.start();
+  const invalid=await unseal(env.SELLER_SESSION_SECRET+':reset:'+f.code,decodeURIComponent(proof.split('=')[1]));
+  invalid.expires=Date.now()-1;
+  const expired=proof.split('=')[0]+'='+encodeURIComponent(await seal(env.SELLER_SESSION_SECRET+':reset:'+f.code,invalid));
+  assert.equal((await f.post('check',{code:f.code},expired)).status,401);
+  const g=resetFixture(),grant=await g.verify();
+  g.db.busy=true;
+  assert.equal((await g.post('reset',newCredentials,grant)).status,409);
+  g.db.busy=false;
+  assert.equal((await g.post('cancel',{},grant)).status,200);
+  assert.equal((await g.post('reset',newCredentials,grant)).status,401);
+  assert.equal(g.password,'');
+});
+test('cross-origin, unconfigured, and throttled recovery requests send no extra emails',async()=>{
+  const f=resetFixture();
+  assert.equal((await fixture().app.fetch(request('recovery/request',{}),env)).status,503);
+  assert.equal((await f.post('request',{},'','https://other.example')).status,403);
+  assert.equal(f.sent,0);
+  const grant=await f.verify();
+  assert.equal((await f.post('request',{})).status,429);
+  assert.equal(f.sent,1);
+  for(let i=0;i<5;i++)assert.equal((await f.post('reset',{...newCredentials,code:'999999'},grant)).status,400);
+  assert.equal((await f.post('reset',newCredentials,grant)).status,429);
+  assert.equal(f.password,'');
+});
+
+test('Supabase recovery uses the owner address, the verified user session for updates and global sign-out',async context=>{
+  const base='https://recovery.example.test';
+  const user={id:crypto.randomUUID(),email:sellerEmail,role:'authenticated',email_confirmed_at:new Date().toISOString()};
+  const pub=randomToken(),secret=randomToken(),token=randomToken();
+  const b64=(v:object)=>Buffer.from(JSON.stringify(v)).toString('base64url');
+  const access=[b64({alg:'HS256',typ:'JWT'}),b64({sub:user.id,aal:'aal2',exp:Math.floor(Date.now()/1000)+3600}),b64({fixture:true})].join('.');
+  const hits:string[]=[];
+  context.mock.method(globalThis,'fetch',async(input: RequestInfo | URL,init?:RequestInit)=>{
+    const req=new Request(input,init),url=new URL(req.url);
+    assert.equal(url.origin,base);
+    const path=url.pathname.replace('/auth/v1/','');
+    hits.push(req.method+' '+path);
+    assert.equal(req.headers.get('apikey'),path==='admin/generate_link'?secret:pub);
+    if(path==='admin/generate_link'){
+      const body=await req.json();
+      assert.equal(body.email,sellerEmail);
+      assert.equal(body.type,'recovery');
+      return Response.json({...user,hashed_token:token,verification_type:'recovery'});
+    }
+    if(path==='verify'){
+      const body=await req.json();
+      assert.equal(body.token_hash,token);
+      assert.equal(body.type,'recovery');
+      return Response.json({access_token:access,refresh_token:randomToken(),expires_in:3600,token_type:'bearer',user});
+    }
+    assert.equal(req.headers.get('authorization'),'Bearer '+access);
+    if(path==='user'){
+      if(req.method==='PUT')assert.equal((await req.json()).password,newCredentials.password);
+      return Response.json(user);
+    }
+    assert.equal(path,'logout');
+    assert.equal(url.searchParams.get('scope'),'global');
+    return new Response(null,{status:204});
+  });
+  const recovery=createSellerRecovery(base,pub,secret,async()=>{throw new Error('No real emails');});
+  const issued=await recovery.issue();
+  assert.equal(issued.userId,user.id);
+  const tokens=await recovery.exchange(issued.tokenHash);
+  assert.equal(await recovery.update(tokens,newCredentials.password),true);
+  assert.deepEqual(hits,['POST admin/generate_link','POST verify','GET user','PUT user','POST logout']);
 });

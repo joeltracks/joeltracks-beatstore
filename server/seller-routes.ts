@@ -1,5 +1,6 @@
 import type { Hono, Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { recoveryStage, registerRecovery, type SellerRecovery } from './seller-recovery.ts';
 import type { Bindings } from './app.ts';
 import { createSellerAuth, createSellerRepository, SellerAuthError, sellerEmail, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerTokens } from './seller-auth.ts';
 import { registerUploadRoutes, type UploadDependencies } from './upload-routes.ts';
@@ -8,7 +9,7 @@ import type { PublicationDependencies } from './publications.ts';
 import {registerDashboardRoutes} from './dashboard-routes.ts';
 import type {DashboardDependencies} from './dashboard.ts';
 import { hash, randomToken, seal, unseal, validToken } from './security.ts';
-export interface SellerDependencies extends UploadDependencies,PublicationDependencies,DashboardDependencies { sellerAuth?:SellerAuth; sellerRepository?:SellerRepository; }
+export interface SellerDependencies extends UploadDependencies,PublicationDependencies,DashboardDependencies { sellerRecovery?:SellerRecovery; sellerAuth?:SellerAuth; sellerRepository?:SellerRepository; }
 type C=Context<{Bindings:Bindings}>;
 function isReady(env:Bindings,d:SellerDependencies){return Boolean(env.SELLER_SESSION_SECRET&&env.SELLER_SESSION_SECRET.length>=32&&(d.sellerAuth||env.SUPABASE_URL&&env.SUPABASE_PUBLISHABLE_KEY)&&(d.sellerRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY));}
 function services(env:Bindings,d:SellerDependencies){return {auth:d.sellerAuth||createSellerAuth(env.SUPABASE_URL!,env.SUPABASE_PUBLISHABLE_KEY!),repo:d.sellerRepository||createSellerRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!)};}
@@ -51,8 +52,9 @@ export function registerSellerRoutes(app:Hono<{Bindings:Bindings}>,d:SellerDepen
     if(!isReady(c.env,d))return c.json({error:'Seller sign-in is awaiting secure server configuration.',available:false},503);
     await next();
   });
+  registerRecovery(app, d.sellerRecovery, env => services(env, d));
   app.get('/api/seller/session',async c=>{
-    if(!getCookie(c,cookie(c.env)))return c.json({available:true,authenticated:false,stage:'password'});
+    if(!getCookie(c,cookie(c.env)))return c.json({available:true,authenticated:false,stage:d.sellerRecovery?recoveryStage(c):'password'});
     return useSession(c,false,async(s,_tools,_hash,_finish,ready)=>c.json({available:true,authenticated:ready,stage:stage(s,ready),email:sellerEmail}));
   });
   app.post('/api/seller/login',async c=>{

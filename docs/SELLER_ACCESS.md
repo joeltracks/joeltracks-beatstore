@@ -30,10 +30,18 @@ The Cloudflare target declares equivalent secret bindings, but no Cloudflare bac
 - A database lease serializes token refresh and MFA changes; simultaneous requests receive a retryable 409. Failure to persist refreshed credentials revokes the session.
 - Logout revokes the application session, requests local upstream sign-out and clears the cookie. Upstream session removal, disabled owner access, changed/unconfirmed email or MFA downgrade prevents later private reads.
 - Mutations require the configured same origin and JSON, with a 4 KB body limit. Persistent rate limits allow 20 password attempts per 15 minutes, 10 code attempts per five minutes per session, and three enrollment attempts per 10 minutes per session. These values are implementation safeguards, not provider guarantees. Infrastructure-level bot/abuse protection is still separate work.
-- Enrollment cannot replace an existing verified factor from a password-only session. Only the owner can see the setup secret after password verification. Save a securely protected backup before completing setup. No email recovery or MFA bypass is invented. Before live selling, enroll/test a second factor and document recovery through Supabase's administrative tools.
+- Enrollment cannot replace an existing verified factor from a password-only session. Only the owner can see the setup secret after password verification. Save a securely protected backup before completing setup. Password recovery requires the existing authenticator. A lost authenticator requires separate owner assistance through Supabase.
 - Sign-in, MFA and dashboard responses use private/no-store caching. UI state is rechecked after navigation and browser back/forward restoration. No seller data or token is saved in localStorage.
 
 The private dashboard reads real order counts, payment reports, activity, offers and versioned license/featured-beat settings. It shows empty states when no records exist. Private uploads, metadata editing and explicit publication remain connected; see [uploads](UPLOADS.md) and the [restored dashboard](DASHBOARD.md). The archived seller simulation is not re-enabled. The license editor permits 48 KiB JSON bodies and offer routes 24 KiB; other mutations retain the 4 KiB limit.
+
+## Seller password recovery
+
+On the [production dashboard](https://joeltracks.vercel.app/studio), choose **Forgot password?** and **Send email code**. Enter the eight-digit code from Gmail in the browser that started recovery within ten minutes. You then have ten minutes to enter the new password twice (12–256 characters) and the current six-digit authenticator code. After the update, sign in again. Keep all codes and passwords private.
+
+The production handler uses the existing Gmail sender and Supabase Auth configuration. No custom SMTP, database migration or new secret is required. Recovery is unavailable on preview deployments. The request sends only to the fixed owner address, at most once per minute and five times per hour. The email contains no sign-in link or provider token. The same browser must present a sealed, temporary HttpOnly cookie. Supabase consumes the recovery token when the email code is accepted. A separate, non-dashboard session checks the pinned owner and existing TOTP factor before a user-scoped password update. The server requests global sign-out afterwards. A warning appears if it cannot confirm sign-out.
+
+Local tests simulate Gmail and Supabase responses. A real recovery must be completed privately by the owner after deployment.
 
 ## Verification and remaining limits
 
