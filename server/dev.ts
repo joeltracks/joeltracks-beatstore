@@ -4,8 +4,8 @@ import { extname, resolve, relative, sep } from 'node:path';
 import { createApp, processAccessEmails, type Bindings } from './app.ts';
 
 const root = resolve('.');
-const extensions = new Set(['.html', '.css', '.js', '.svg', '.jpg', '.png', '.ico', '.woff2', '.txt']);
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const extensions = new Set(['.wasm', '.html', '.css', '.js', '.svg', '.jpg', '.png', '.ico', '.woff2', '.txt']);
+const types: Record<string, string> = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const runtimeFiles = new Set(['index.html', 'app.js', 'seller-auth.js', 'seller-uploads.js', 'seller-publishing.js', 'seller-workspace.js', 'store-management.js', 'seller-audio-worker.js', 'catalog.js', 'design.js', 'license-settings.js', 'storefront.js', 'graphics.js', 'license-proposals.js', 'beat-details.js', 'footer.js', 'bulk-deals.js', 'motion.js', 'launch.js', 'launch.css', 'style.css', 'type-motion.css', 'refresh.css', 'refinement.css', 'storefront.css', 'beat-details.css', 'footer.css', 'bulk-deals.css', 'design-system/tokens.css']);
 for (const file of ['store-portal.css', 'store-portal.js', 'effects/runtime.js', 'effects/support.js', 'effects/effects/portal.js', 'cookie-consent.css', 'cookie-consent.js']) runtimeFiles.add(file);
 const env: Bindings = {

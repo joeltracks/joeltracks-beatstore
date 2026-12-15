@@ -14,6 +14,12 @@ Implemented November 23, 2026, for the approved owner account. The seller dashbo
 
 Library load failures show a retry action instead of continuously requesting the API and hiding the upload form behind an indefinite loading message. Successful retries clear the failure state. Browser UI source regression checks cover this recovery path and the visible upload/edit entry points.
 
+## Key and BPM suggestions
+
+Select a WAV or MP3 in the seller editor. The dashboard reads explicit filename tags such as `Midnight_140BPM_F#min.wav` and estimates tempo and key from up to 45 seconds of audio. Saved and manually entered values take priority, followed by filename hints. Weak key estimates are shown for review. Check the tempo for half-time or double-time interpretations before publishing. Use **Reanalyze** to check the selected file again. If an estimate arrives after the draft was saved, choose **Save to drafts** or **Publish** to keep edits.
+
+Analysis runs locally using the analysis build of [libsonare](https://github.com/libraz/libsonare) from `@libraz/libsonare@2.0.0`. The unmodified analysis JS, loader, WASM, Apache 2.0 license and notices are in `assets/vendor/sonare-2.0.0`. Only the seller's selected audio triggers the worker. Failed or slow analysis leaves manual entry available.
+
 ## Duplicate files
 
 The dashboard compares SHA-256 fingerprints of equal-sized files before starting a transfer. A match on a current MP3, WAV or stems ZIP, or an active upload on another beat, shows the beat title. **Open existing beat** reveals its files and clears library filters while keeping the editor intact. Use **Resume** for an interrupted transfer or select different content for a replacement. Cover artwork can be shared between beats.

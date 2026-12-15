@@ -46,6 +46,12 @@
 @media(max-width:600px){.seller-library-actions{width:100%}.seller-library-actions .btn{flex:1}.seller-library-shortcut .btn{width:100%}}
 
 .seller-upload-panel .field-grid {gap:var(--space-5)}
+.beat-detection:not([hidden]) {grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;padding:8px 16px;background:var(--soft);border-radius:var(--radius-md);font-size:14px}
+.beat-detection span {flex:1 1 240px}
+.beat-detection button {color:var(--accent);min-height:44px}
+.beat-detection.analyzing span::before {content:"";display:inline-block;width:10px;height:10px;margin-right:10px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.beat-detection.analyzing span::before {animation:beat-detect 800ms linear infinite}}
+@keyframes beat-detect {to {transform:rotate(360deg)}}
 .seller-upload-panel input[type=file] {max-width:100%;font-size:14px;min-height:48px}
 .seller-upload-panel .field small {font-size:12px;line-height:1.6;color:var(--muted)}
 .seller-upload-panel h3 {margin-block:24px 12px}
