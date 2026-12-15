@@ -26,6 +26,8 @@ This agreement is between **ERICK GATUNA MBUGUA, trading as Joel Tracks** (joelt
 
 No standard-tier publishing or master percentage is incorporated into this agreement. Record the negotiated percentages and identify each recipient. When using a verified major-label placement to offer the 95/5 exception, include the contracting entity and authority for the specific release in the schedule. Any agreed exception becomes part of this agreement through the signed schedule.
 
+For performing rights organization (PRO) registration of the new composition, list the producer under the legal name **ERICK GATUNA MBUGUA** with **IPI 01181829538**. Record the publishing shares agreed in this contract and use any separate publisher information only if confirmed by that publisher.
+
 ## 2. Grant and delivery
 
 Joel Tracks grants the rights in the signed schedule when both parties have signed and the agreed payment is verified, unless the signed schedule specifies a later effective date. Joel Tracks retains rights in the beat except to the extent the parties expressly agree otherwise. The licensee may use the beat only within that grant. Delivery includes the agreed files and signed agreement. Any assignment or exclusive grant must expressly identify the rights, existing licenses and applicable restrictions.
