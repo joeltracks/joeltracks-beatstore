@@ -150,7 +150,7 @@ test('overview exposes uploads before orders and the library exposes all file in
   assert(overview.indexOf('Upload a beat') < overview.indexOf('Recent orders'));
   ctx.route = () => 'studio-catalog';
   ctx.libraryData = { ...data, beats: [{ id: 'test-id', title: '<Existing beat>', genre: 'R&B Beats', bpm: 88, key: 'C min', tags: ['soulful'], assets: [] }] };
-  run("sellerBeatData=libraryData;sellerEditingId='test-id'");
+  run("sellerBeatData=libraryData;sellerEditingId='test-id';sellerSelectedDraftId='test-id'");
   const library = run('sellerDashboard()');
   assert.match(library, /Edit beat & files/);
   assert.match(library, /Saved beats \(1\)/);
@@ -158,6 +158,79 @@ test('overview exposes uploads before orders and the library exposes all file in
   for (const kind of ['mp3', 'wav', 'stems', 'cover']) assert.match(library, new RegExp('type="file" name="' + kind + '"'));
   assert.match(library, /Leaving a field empty keeps an existing file/);
   assert.match(library, /data-id="test-id"/);
+});
+
+test('library search combines tags, key and tempo with genre and visibility without reordering the source',()=>{
+  const {ctx,run}=workspace();
+  ctx.beats=[
+    {id:'a',title:'Night 10',genre:'Afro Beats',tags:['late night'],key:'F♯ min',bpm:102,created:2,publication:{isPublished:true}},
+    {id:'b',title:'Night 2',genre:'Trap Beats',tags:['late'],key:'D min',bpm:89,created:1},
+    {id:'c',title:'Bright',genre:'Afro Beats',tags:['summer'],key:'C maj',bpm:131,created:3}
+  ];
+  const ids=filters=>{ctx.filters=filters;return run("libraryFilters={...defaultLibraryFilters,...filters};sortedSellerDrafts(matchingSellerDrafts(beats)).map(b=>b.id).join('')");};
+  assert.equal(ids({query:' #Late  f# 102 ',status:'published',genre:'Afro Beats'}),'a');
+  assert.equal(ids({query:'night',status:'private'}),'b');
+  assert.equal(ids({query:'night',genre:'Afro Beats',status:'private'}),'');
+  assert.equal(ids({}),'cab');
+  assert.equal(ids({sort:'oldest'}),'bac');
+  assert.equal(ids({sort:'title'}),'cba');
+  assert.equal(ids({sort:'fast'}),'cab');
+  assert.equal(ids({sort:'slow'}),'bac');
+  assert.equal(ctx.beats.map(b=>b.id).join(''),'abc');
+});
+
+test('expired cover links trigger one library refresh that preserves the editor',()=>{
+  const {ctx,run,events}=workspace();
+  let requests=0,removed=0;
+  ctx.loadSellerBeats=options=>{assert.equal(options.preserveEditor,true);requests++;};
+  const error={target:{matches:selector=>selector==='.draft-cover img',remove(){removed++;}}};
+  run('coverLinksLoadedAt=Date.now()-610000');
+  events.error[0](error);
+  events.error[0](error);
+  assert.equal(requests,1);
+  assert.equal(removed,2);
+});
+
+test('saved beats open one at a time without resetting the editor or upload queue', async()=>{
+  const {ctx,run,clicks,windowEvents}=workspace();
+  ctx.prefersQuietMotion=()=>true;
+  ctx.library={...data,beats:[
+    {id:'one',title:'Night & Day',genre:'Trap Beats',tags:[],bpm:80,coverUrl:'https://r2.example/art?a=1&b=2',
+      assets:[{id:'file1',kind:'wav',current:true,status:'ready',size:1024,filename:'original.wav'}]},
+    {id:'two',title:'<Second>',genre:'Afro Beats',bpm:110,assets:[{id:'file2',kind:'mp3',status:'uploading',filename:'paused.mp3'}]}
+  ]};
+  run("sellerBeatData=library;sellerEditingId='one';sellerQueuedFiles.set('wav',{});uploadRun.active=true");
+  const initial=run('sellerLibraryContent()');
+  assert.equal(initial.match(/aria-expanded="false"/g).length,2);
+  assert.match(initial,/src="https:\/\/r2.example\/art\?a=1&amp;b=2"/);
+  assert.match(initial,/aria-label="&lt;Second> files"/);
+  assert.doesNotMatch(initial,/original.wav|paused.mp3|Edit beat & files|class="draft-files"/);
+  let focused='';
+  const tiles=['one','two'].map(id=>({
+    dataset:{id,uploadAction:'select-draft'},closest:()=>grid,scrollIntoView(){},focus(){focused=id;},
+    setAttribute(name,value){this[name]=value;},nextElementSibling:{hidden:true,replaceChildren(){this.innerHTML='';}}
+  }));
+  const grid={querySelector:()=>tiles.find(t=>t['aria-expanded']==='true')};
+  const select=button=>clicks[0]({target:{closest:()=>button}});
+  await select(tiles[0]);
+  assert.match(tiles[0].nextElementSibling.innerHTML,/original.wav/);
+  assert.equal(tiles[0].nextElementSibling.hidden,false);
+  await select(tiles[1]);
+  assert.equal(tiles[0].nextElementSibling.innerHTML,'');
+  assert.equal(tiles[0].nextElementSibling.hidden,true);
+  assert.match(tiles[1].nextElementSibling.innerHTML,/paused.mp3.*Resume/);
+  assert.doesNotMatch(run('sellerLibraryContent()'),/original.wav/);
+  await select({dataset:{uploadAction:'close-draft'},closest:()=>grid});
+  assert.equal(focused,'two');
+  assert.equal(tiles[1].nextElementSibling.hidden,true);
+  await select(tiles[0]);await select(tiles[0]);
+  assert.equal(run('sellerSelectedDraftId'),'');
+  assert.equal(run('sellerEditingId'),'one');
+  assert.equal(run('sellerQueuedFiles.size'),1);
+  await select(tiles[1]);
+  ctx.route=()=>'studio';
+  windowEvents.hashchange[0]();
+  assert.equal(run('sellerSelectedDraftId'),'');
 });
 
 function automaticUploadWorkspace({valid=true}={}){
@@ -263,7 +336,7 @@ test('saved-card actions are rendered again after the upload becomes idle, witho
   const {ctx,choose,run}=automaticUploadWorkspace();
   vm.runInContext(await readFile(new URL('../seller-publishing.js',import.meta.url),'utf8'),ctx);
   ctx.publicationData={...data,publishingAvailable:true,beats:[{id:'saved-beat-id',title:'Ready beat',genre:'R&B Beats',bpm:88,key:'C min',tags:[],assets:[],fileAvailability:{mp3:true,wav:false,stems:false}}]};
-  run('sellerBeatData=publicationData');
+  run("sellerBeatData=publicationData;sellerSelectedDraftId='saved-beat-id'");
   const html=[];
   ctx.document.querySelector=selector=>selector==='.seller-draft-list'?{replaceWith:node=>html.push(node.html)}:null;
   ctx.document.createElement=()=>{let markup='';return {set innerHTML(value){markup=value;},content:{querySelector:()=>({html:markup})}};};

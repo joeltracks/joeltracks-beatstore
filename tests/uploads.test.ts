@@ -29,11 +29,11 @@ class Objects implements UploadStorage {
   async remove(key:string){this.objects.delete(key);}
   async abort(key:string){this.uploads.delete(key);}
 }
-function fixture(){
+function fixture(publicationStorage?:import('../server/publications.ts').PublicationStorage){
   const drafts=new Drafts(),objects=new Objects();let mfa=true;let session=true;
   const auth:SellerAuth={async login(){throw Error('Not used');},async inspect(){return {tokens:{accessToken:'test',refreshToken:'test'},identity:{id:'owner',email:'joeltracks2000@gmail.com',confirmed:true,aal:mfa?'aal2':'aal1',authSessionId:'auth-session'},factors:[{id:'factor',verified:true}]};},async enroll(){throw Error('Not used');},async verify(){throw Error('Not used');},async logout(){}};
   const db:SellerRepository={async rate(){return true;},async create(){return true;},async acquire(h){return h===ownerHash&&session?{payload:payload,userId:'owner',authSessionId:'auth-session',mfa}:null;},async save(){return true;},async revoke(){session=false;},async overview(){return {paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]};}};
-  const app=createApp({sellerAuth:auth,sellerRepository:db,uploadRepository:drafts,uploadStorage:objects});
+  const app=createApp({sellerAuth:auth,sellerRepository:db,uploadRepository:drafts,uploadStorage:objects,publicationStorage});
   return {app,drafts,objects,setMfa:(value:boolean)=>{mfa=value;}};
 }
 import {seal} from '../server/security.ts';
@@ -47,6 +47,32 @@ async function finish(f:ReturnType<typeof fixture>,upload:Awaited<ReturnType<typ
 
 test('anonymous, password-only and cross-origin callers cannot create uploads',async()=>{const f=fixture();assert.equal((await f.app.fetch(req('beats',{},''),env)).status,401);f.setMfa(false);assert.equal((await f.app.fetch(req('beats',{}),env)).status,403);assert.equal((await f.app.fetch(req('beats',{},cookie,'https://evil.example'),env)).status,403);assert.equal(f.objects.writes,0);});
 test('file policy rejects empty, oversized, wrong-extension and unsafe filenames',()=>{for(const value of [{kind:'mp3',filename:'a.wav',size:10,sha256:'a'.repeat(64)},{kind:'mp3',filename:'../a.mp3',size:10,sha256:'a'.repeat(64)},{kind:'stems',filename:'a.zip',size:uploadLimits.stems+1,sha256:'a'.repeat(64)},{kind:'cover',filename:'a.svg',size:10,sha256:'a'.repeat(64)},{kind:'mp3',filename:'a.mp3',size:0,sha256:'a'.repeat(64)},null])assert.throws(()=>validateFile(value),UploadError);assert.throws(()=>validateBeat({title:'x',genre:'Other',bpm:90,key:'',tags:[]}),UploadError);});
+test('only the authenticated seller gets a signed image for the current verified cover',async()=>{
+  const signed:string[]=[];
+  const f=fixture({async inspect(){throw Error('Unused');},async sign(media){
+    signed.push(media.key+' '+media.contentType);
+    return 'https://r2.example/signed-cover';
+  }});
+  const audio=await start(f);
+  await finish(f,audio);
+  const id=crypto.randomUUID();
+  const cover:Asset={...audio.asset,id,kind:'cover',filename:'art.jpeg',content_type:'image/jpeg',final_key:'beats/'+audio.beatId+'/'+id};
+  f.drafts.assets.set(id,cover);
+  assert.equal((await f.app.fetch(req('beats',undefined,''),env)).status,401);
+  f.setMfa(false);
+  assert.equal((await f.app.fetch(req('beats'),env)).status,403);
+  assert.equal(signed.length,0);
+  f.setMfa(true);
+  const response=await f.app.fetch(req('beats'),env);
+  assert.match(response.headers.get('cache-control')||'',/private, no-store/);
+  assert.equal((await response.json()).beats[0].coverUrl,'https://r2.example/signed-cover');
+  assert.deepEqual(signed,[cover.final_key+' image/jpeg']);
+  for(const change of [{is_current:false},{status:'uploading'},{filename:'unsafe.svg'}]){
+    f.drafts.assets.set(id,{...cover,...change});
+    assert.equal((await (await f.app.fetch(req('beats'),env)).json()).beats[0].coverUrl,null);
+  }
+  assert.equal(signed.length,1);
+});
 test('selected and incomplete files do not enable any license package',async()=>{const f=fixture(),a=await start(f);const before=await f.app.fetch(req('beats'),env);assert.deepEqual((await before.json()).beats[0].fileAvailability,{mp3:false,wav:false,stems:false});const result=await f.app.fetch(req('uploads/'+a.id+'/complete',{}),env);assert.equal(result.status,409);assert.equal(f.drafts.assets.get(a.id)!.status,'uploading');});
 test('verified multipart files alone become current; no object key leaks in list/status',async()=>{const f=fixture(),a=await start(f);assert.equal((await finish(f,a)).status,200);const r=await f.app.fetch(req('beats'),env),text=await r.text();assert(!text.includes('staging/')&&!text.includes('beats/'));assert.deepEqual(JSON.parse(text).beats[0].fileAvailability,{mp3:true,wav:false,stems:false});assert.equal(f.objects.objects.has(a.asset.staging_key),false);assert.equal((await f.app.fetch(req('uploads/'+a.id+'/complete',{}),env)).status,200);});
 test('corrupted bytes and format spoofing fail verification and never activate a tier',async()=>{for(const bytes of [Buffer.from('WRONGbytes'),Buffer.from('ID3fixture')]){const f=fixture(),a=await start(f,bytes);if(bytes.toString().startsWith('ID3'))a.bytes=Buffer.from('ID3altered');assert.equal((await finish(f,a)).status,400);assert.equal(f.drafts.assets.get(a.id)!.status,'failed');assert.equal(f.drafts.assets.get(a.id)!.is_current,false);}});

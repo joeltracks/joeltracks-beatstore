@@ -2,6 +2,12 @@
 
 The secure seller shell now exposes Overview, Beat library & files, Analytics, Payments, Custom offers, Featured beat and Licenses. Uploads, automatic WAV-to-MP3 conversion, progress feedback and explicit publication remain in the existing library. The archived local seller simulation is not loaded.
 
+## Finding a saved beat
+
+In **Beat library & files**, choose **Saved beats** to jump to the cover grid. Search by title, tag, musical key or BPM. Combine genre and publication filters, then sort by upload date, title or tempo. **Reset** restores the full library, newest first.
+
+Select a cover to see its verified files, incomplete uploads, license availability and publishing controls. Select it again or use the close button to collapse it. A beat without artwork shows its initials. Only the signed-in seller receives temporary links to verified draft cover images.
+
 ## Saved settings and records
 
 - Featured beat and its manual label are saved server-side. Automatic selection uses the newest published beat. Selecting “Top played” or “Top seller” is an editorial label, not an automatic ranking claim.

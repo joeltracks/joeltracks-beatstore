@@ -7,9 +7,9 @@ import {dashboardConfigured,dashboardRepository} from './dashboard-routes.ts';
 import type {DashboardDependencies} from './dashboard.ts';
 
 export function publicationRepository(env:Bindings,d:PublicationDependencies){return d.publicationRepository||createPublicationRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
-function publicationStorage(env:Bindings,d:PublicationDependencies){return d.publicationStorage||createPublicationStorage('1b4bc53beb85cda4d8618ee8a695585f',env.R2_ACCESS_KEY_ID!,env.R2_SECRET_ACCESS_KEY!);}
+export function publicationStorage(env:Bindings,d:PublicationDependencies){return d.publicationStorage||createPublicationStorage('1b4bc53beb85cda4d8618ee8a695585f',env.R2_ACCESS_KEY_ID!,env.R2_SECRET_ACCESS_KEY!);}
 export function publicationConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
-function storageConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);}
+export function storageConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);}
 
 export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies){
   app.get('/api/catalog',async c=>{

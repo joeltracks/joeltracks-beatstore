@@ -1,11 +1,26 @@
 import type { Hono, Context } from 'hono';
 import type { Bindings } from './app.ts';
 import { createUploadRepository, createUploadStorage, UploadError, partSize, uploadLimits, validateBeat, validateFile, validId, type UploadRepository, type UploadStorage, type Asset, type UploadPart } from './uploads.ts';
-import { publicationRepository,publicationConfigured } from './publication-routes.ts';
-import type { PublicationDependencies } from './publications.ts';
+import { publicationRepository,publicationConfigured,publicationStorage,storageConfigured } from './publication-routes.ts';
+import type { PublicationDependencies, PublicationStorage } from './publications.ts';
 export interface UploadDependencies extends PublicationDependencies {uploadRepository?:UploadRepository;uploadStorage?:UploadStorage;}
 type C=Context<{Bindings:Bindings}>;
 export type SellerGuard=(c:C,action:(hash:string)=>Promise<Response>)=>Promise<Response>;
+
+// Sign covers in the authenticated list so parallel image loads never contend for the seller session.
+async function draftCoverUrl(beat:Record<string,unknown>,storage?:PublicationStorage){
+  if(!storage||!validId(beat.id)||!Array.isArray(beat.assets))return null;
+  const cover=beat.assets.find(a=>a.kind==='cover'&&a.current===true&&a.status==='ready');
+  if(!validId(cover?.id))return null;
+  try{
+    const {contentType,size}=validateFile(cover);
+    return await storage.sign({key:`beats/${beat.id}/${cover.id}`,contentType,size});
+  }catch{
+    // A missing or invalid image must never block editing or resuming uploads.
+    return null;
+  }
+}
+
 export function registerUploadRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:UploadDependencies){
   const ready=(env:Bindings)=>Boolean(d.uploadStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);
   const repo=(env:Bindings)=>d.uploadRepository||createUploadRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);
@@ -28,7 +43,11 @@ export function registerUploadRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerG
     try{
       const db=repo(c.env),beats=await db.list(hash) as Record<string,unknown>[];
       const publications=publicationConfigured(c.env,d)?await publicationRepository(c.env,d).states(hash):{};
-      return c.json({beats:beats.map(b=>({...b,publication:publications[String(b.id)]||null})),storageAvailable:ready(c.env),publishingAvailable:publicationConfigured(c.env,d),limits:uploadLimits,partSize});
+      const covers=storageConfigured(c.env,d)?publicationStorage(c.env,d):undefined;
+      const library=await Promise.all(beats.map(async b=>({
+        ...b,coverUrl:await draftCoverUrl(b,covers),publication:publications[String(b.id)]||null
+      })));
+      return c.json({beats:library,storageAvailable:ready(c.env),publishingAvailable:publicationConfigured(c.env,d),limits:uploadLimits,partSize});
     }
     catch(e){if(e instanceof UploadError)return c.json({error:e.message},e.status as 400);throw e;}
   }));

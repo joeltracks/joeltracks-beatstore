@@ -6,7 +6,7 @@ const fileAccept={mp3:'.mp3,audio/mpeg',wav:'.wav,audio/wav',stems:'.zip,applica
 const bytesLabel=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB';
 const sellerQueuedFiles=new Map(),sellerFileStates=new Map();
 const sellerFileHashes=new WeakMap();
-let sellerAutoStartTimer;
+let sellerAutoStartTimer,coverLinksLoadedAt=0;
 function resetSellerFileSelection(){clearTimeout(sellerAutoStartTimer);sellerQueuedFiles.clear();sellerFileStates.clear();}
 function sellerMissingDetails(form){
   const fields=form.elements,missing=[];
@@ -91,7 +91,7 @@ function refreshSellerDraftCards(){
 async function loadSellerBeats({preserveEditor=false}={}){
   if(sellerBeatLoading||sellerView.stage!=='ready')return;sellerBeatLoading=true;sellerBeatsAttempted=true;
   sellerBeatError='';
-  try{sellerBeatData=await sellerAPI('beats');}
+  try{sellerBeatData=await sellerAPI('beats');coverLinksLoadedAt=Date.now();}
   catch(error){sellerBeatError=error.message;}
   finally{
     sellerBeatLoading=false;
@@ -157,20 +157,135 @@ async function prepareSellerFiles(files){
   }
   return files.sort((a,b)=>['wav','mp3','stems','cover'].indexOf(a.kind)-['wav','mp3','stems','cover'].indexOf(b.kind));
 }
+let sellerSelectedDraftId='';
+const defaultLibraryFilters={query:'',genre:'',status:'',sort:'newest'};
+let libraryFilters={...defaultLibraryFilters};
+function matchingSellerDrafts(beats){
+  const {genre,status,query}=libraryFilters;
+  const normalize=text=>text.toLowerCase().replaceAll('♯','#').replaceAll('♭','b');
+  const terms=normalize(query).trim().split(/\s+/).map(word=>word.replace(/^#/,''));
+  return beats.filter(beat=>{
+    if(genre&&beat.genre!==genre)return false;
+    if(status&&status!==(beat.publication?.isPublished?'published':'private'))return false;
+    const text=normalize([beat.title,beat.genre,beat.key,beat.bpm,...(beat.tags||[])].join(' '));
+    return terms.every(term=>text.includes(term));
+  });
+}
+function sortedSellerDrafts(beats){
+  const byTitle=(a,b)=>a.title.localeCompare(b.title,'en',{numeric:true,sensitivity:'base'});
+  const compare={
+    newest:(a,b)=>b.created-a.created,oldest:(a,b)=>a.created-b.created,
+    title:byTitle,slow:(a,b)=>a.bpm-b.bpm||byTitle(a,b),fast:(a,b)=>b.bpm-a.bpm||byTitle(a,b)
+  };
+  return beats.slice().sort(compare[libraryFilters.sort]);
+}
+function sellerDraftList(beats){
+  if(!beats.length)return empty('No beat drafts yet','Add the first beat using the form above.');
+  const matches=matchingSellerDrafts(beats);
+  const visible=new Set(matches.map(beat=>beat.id));
+  if(!visible.has(sellerSelectedDraftId))sellerSelectedDraftId='';
+  const select=(name,label,options)=>'<label class="field">'+label+'<select data-draft-filter="'+name+'">'+
+    options.map(([value,text])=>'<option value="'+escapeHTML(value)+'"'+(libraryFilters[name]===value?' selected':'')+'>'+escapeHTML(text)+'</option>').join('')+'</select></label>';
+  return '<div class="draft-list-heading"><h2>Saved beats</h2><span role="status" data-draft-count>'+matches.length+' of '+beats.length+'</span><button type="button" class="text-link" data-upload-action="reset-filters"'+(hasDraftFilters()?'':' hidden')+'>Reset</button></div>'+
+    '<div class="draft-tools" role="search" aria-label="Saved beats">'+
+    '<label class="field draft-search">Search beats<span>'+icon('search',18)+'<input type="search" data-draft-filter="query" placeholder="Title, tag, key or BPM" value="'+escapeHTML(libraryFilters.query)+'"></span></label>'+
+    select('genre','Genre',[['','All genres'],...categories.map(genre=>[genre,genre])])+
+    select('status','Status',[['','All statuses'],['published','Published'],['private','Private drafts']])+
+    select('sort','Sort by',[['newest','Newest first'],['oldest','Oldest first'],['title','Title A–Z'],['slow','BPM low to high'],['fast','BPM high to low']])+'</div>'+
+    '<div class="draft-no-results"'+(matches.length?' hidden':'')+'>No beats match your search or filters.</div>'+
+    '<div class="seller-draft-grid">'+sortedSellerDrafts(beats).map(beat=>sellerDraftTile(beat,!visible.has(beat.id))).join('')+'</div>';
+}
+function hasDraftFilters(){
+  return Object.keys(defaultLibraryFilters).some(name=>libraryFilters[name]!==defaultLibraryFilters[name]);
+}
+function updateDraftFilters(control){
+  const list=control.closest('.seller-draft-list'),grid=list.querySelector('.seller-draft-grid');
+  const name=control.dataset.draftFilter;
+  if(name)libraryFilters[name]=control.value;
+  else{
+    libraryFilters={...defaultLibraryFilters};
+    for(const field of list.querySelectorAll('[data-draft-filter]'))field.value=libraryFilters[field.dataset.draftFilter];
+    list.querySelector('input[type=search]').focus({preventScroll:true});
+  }
+  const beats=sellerBeatData.beats,matches=matchingSellerDrafts(beats);
+  const visible=new Set(matches.map(beat=>beat.id));
+  const tiles=new Map();
+  for(const tile of grid.querySelectorAll('.draft-cover')){
+    const id=tile.dataset.id;
+    tiles.set(id,tile);
+    tile.hidden=!visible.has(id);
+    if(tile.hidden&&id===sellerSelectedDraftId)collapseSellerDraft(tile);
+  }
+  // Reuse cover elements while typing and keep keyboard order aligned with the sort.
+  if(!name||name==='sort'){
+    for(const beat of sortedSellerDrafts(beats)){
+      const tile=tiles.get(beat.id);
+      grid.append(tile,tile.nextElementSibling);
+    }
+  }
+  list.querySelector('[data-draft-count]').textContent=matches.length+' of '+beats.length;
+  list.querySelector('.draft-no-results').hidden=matches.length>0;
+  list.querySelector('[data-upload-action="reset-filters"]').hidden=!hasDraftFilters();
+}
+function sellerDraftDetails(b){
+    const pending=b.assets.filter(a=>a.status!=='ready'),current=b.assets.filter(a=>a.current);
+    const tiersText=tiers.filter(t=>t.id!=='custom').map(t=>'<span class="status-pill">'+escapeHTML(t.name.replace(' License',''))+': '+(licenseAvailability(b,t).enabled?'available':'missing '+escapeHTML(missingLicenseFiles(b,t)))+'</span>').join('');
+    return '<article class="panel seller-draft"><div class="panel-heading"><div class="draft-heading"><span class="subtle-label">'+(b.publication?.isPublished?'Published beat · draft editor':'Private draft')+'</span><h3>'+escapeHTML(b.title)+'</h3><p>'+escapeHTML(b.genre)+' · '+b.bpm+' BPM'+(b.key?' · '+escapeHTML(b.key):'')+'</p></div><button type="button" class="btn secondary small" data-upload-action="edit" data-id="'+b.id+'" '+(uploadRun.active?'disabled':'')+'>Edit beat & files</button><button type="button" class="draft-close" data-upload-action="close-draft" aria-label="Close beat files">'+icon('x',20)+'</button></div><div class="draft-license-status">'+tiersText+'</div>'+(typeof sellerPublicationControls==='function'?sellerPublicationControls(b):'')+'<ul class="draft-files">'+current.map(a=>'<li><span>'+icon(a.kind==='cover'?'image':'file',18)+'<strong>'+fileLabels[a.kind]+'</strong> '+escapeHTML(a.filename)+' <small>'+bytesLabel(a.size)+' · Verified</small></span><button class="text-link" type="button" data-upload-action="remove" data-id="'+a.id+'" '+(uploadRun.active?'disabled':'')+' aria-label="Remove '+escapeHTML(a.filename)+' from this beat">Remove</button></li>').join('')+pending.map(a=>'<li><span><strong>'+fileLabels[a.kind]+'</strong> '+escapeHTML(a.filename)+' <small>'+escapeHTML(a.status==='verifying'?'Verification pending':a.status==='initializing'?'Setup incomplete':'Upload paused or incomplete')+'</small></span><div class="pending-actions">'+(a.status==='initializing'?'':'<label class="btn secondary small">Resume<input class="sr-only" type="file" accept="'+(a.kind==='mp3'?fileAccept.mp3+',.wav,audio/wav':fileAccept[a.kind])+'" data-resume-upload="'+a.id+'" '+(uploadRun.active?'disabled':'')+'></label>')+'<button type="button" class="text-link" data-upload-action="abort" data-id="'+a.id+'" '+(uploadRun.active?'disabled':'')+'>Cancel</button></div></li>').join('')+'</ul>'+(current.length?'':'<p class="access-help">No verified files yet.</p>')+'</article>';
+}
+function sellerDraftTile(beat,hidden=false){
+  const id=escapeHTML(beat.id),title=escapeHTML(beat.title),open=beat.id===sellerSelectedDraftId;
+  const initials=beat.title.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase();
+  const image=beat.coverUrl?'<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+escapeHTML(beat.coverUrl)+'">':'';
+  return '<button type="button" class="draft-cover"'+(hidden?' hidden':'')+' data-upload-action="select-draft" data-id="'+id+'" aria-label="'+title+' files" aria-controls="draft-files-'+id+'" aria-expanded="'+open+'">'+
+    '<span class="draft-record" aria-hidden="true">'+escapeHTML(initials)+'</span>'+image+'<span class="draft-caption">'+title+'</span></button>'+
+    '<div class="draft-details" id="draft-files-'+id+'"'+(open?'>'+sellerDraftDetails(beat):' hidden>')+'</div>';
+}
+function collapseSellerDraft(tile){
+  tile.setAttribute('aria-expanded','false');
+  tile.nextElementSibling.hidden=true;
+  tile.nextElementSibling.replaceChildren();
+  sellerSelectedDraftId='';
+}
+function toggleSellerDraft(button){
+  const grid=button.closest('.seller-draft-grid');
+  const previous=grid.querySelector('.draft-cover[aria-expanded="true"]');
+  if(previous)collapseSellerDraft(previous);
+  if(button===previous||button.dataset.uploadAction==='close-draft'){
+    previous?.focus({preventScroll:true});
+    previous?.scrollIntoView({block:'nearest'});
+    return;
+  }
+  const beat=sellerBeatData.beats.find(b=>b.id===button.dataset.id);
+  if(!beat)return;
+  sellerSelectedDraftId=beat.id;
+  button.setAttribute('aria-expanded','true');
+  button.nextElementSibling.innerHTML=sellerDraftDetails(beat);
+  button.nextElementSibling.hidden=false;
+  button.scrollIntoView({block:'start',behavior:prefersQuietMotion()?'instant':'smooth'});
+}
+document.addEventListener('error',event=>{
+  const image=event.target;
+  if(!image.matches?.('.draft-cover img'))return;
+  image.remove();
+  // Lazy images in a long-running session can outlive their ten-minute R2 links.
+  if(coverLinksLoadedAt&&Date.now()-coverLinksLoadedAt>9*60*1000&&!sellerBeatLoading&&
+     sellerView.stage==='ready'&&route()==='studio-catalog'&&!uploadRun.active){
+    coverLinksLoadedAt=0;
+    loadSellerBeats({preserveEditor:true});
+  }
+},true);
 function sellerLibraryContent(){
   if(!sellerBeatData){
+    sellerSelectedDraftId='';
+    libraryFilters={...defaultLibraryFilters};
     if(!sellerBeatLoading&&!sellerBeatsAttempted)setTimeout(loadSellerBeats,0);
     return '<div class="page-title"><h1>Beat library</h1><p>Manage beat details, audio files and artwork.</p></div><section class="panel" aria-live="polite">'+(sellerBeatError?'<h2>Couldn’t load your beat library</h2><p>'+escapeHTML(sellerBeatError)+'</p><button class="btn" type="button" data-upload-action="refresh">Retry loading library</button>':'<p role="status">Loading your private drafts and upload form…</p>')+'</section>';
   }
   const beats=sellerBeatData.beats,editing=beats.find(b=>b.id===sellerEditingId),limits=sellerBeatData.limits;
   const input=(name,label,type='text',extra='')=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+escapeHTML(editing?.[name]??'')+'" '+extra+'></label>';
   const files=['wav','mp3','stems','cover'].map(kind=>'<label class="field">'+(kind==='wav'?'WAV (creates MP3 automatically)':kind==='mp3'?'MP3 (optional with WAV)':fileLabels[kind])+'<input type="file" name="'+kind+'" accept="'+fileAccept[kind]+'"><small>'+(kind==='mp3'?'Optional with WAV: a full-length MP3 is generated automatically. A selected MP3 overrides conversion.':kind==='wav'?'Upload a WAV to also create a high-quality MP3 for previews and MP3 licenses. Mono/stereo PCM or float WAV.':kind==='cover'?'JPG, PNG or WebP.':'Optional; required for Unlimited.')+' Up to '+bytesLabel(limits[kind])+'.</small></label>').join('');
-  const cards=beats.map(b=>{
-    const pending=b.assets.filter(a=>a.status!=='ready'),current=b.assets.filter(a=>a.current);
-    const tiersText=tiers.filter(t=>t.id!=='custom').map(t=>'<span class="status-pill">'+escapeHTML(t.name.replace(' License',''))+': '+(licenseAvailability(b,t).enabled?'available':'missing '+escapeHTML(missingLicenseFiles(b,t)))+'</span>').join('');
-    return '<article class="panel seller-draft"><div class="panel-heading"><div><span class="subtle-label">'+(b.publication?.isPublished?'Published beat · draft editor':'Private draft')+'</span><h3>'+escapeHTML(b.title)+'</h3><p>'+escapeHTML(b.genre)+' · '+b.bpm+' BPM'+(b.key?' · '+escapeHTML(b.key):'')+'</p></div><button type="button" class="btn secondary small" data-upload-action="edit" data-id="'+b.id+'" '+(uploadRun.active?'disabled':'')+'>Edit beat & files</button></div><div class="draft-license-status">'+tiersText+'</div>'+(typeof sellerPublicationControls==='function'?sellerPublicationControls(b):'')+'<ul class="draft-files">'+current.map(a=>'<li><span>'+icon(a.kind==='cover'?'image':'file',18)+'<strong>'+fileLabels[a.kind]+'</strong> '+escapeHTML(a.filename)+' <small>'+bytesLabel(a.size)+' · Verified</small></span><button class="text-link" type="button" data-upload-action="remove" data-id="'+a.id+'" '+(uploadRun.active?'disabled':'')+' aria-label="Remove '+escapeHTML(a.filename)+' from this beat">Remove</button></li>').join('')+pending.map(a=>'<li><span><strong>'+fileLabels[a.kind]+'</strong> '+escapeHTML(a.filename)+' <small>'+escapeHTML(a.status==='verifying'?'Verification pending':a.status==='initializing'?'Setup incomplete':'Upload paused or incomplete')+'</small></span><div class="pending-actions">'+(a.status==='initializing'?'':'<label class="btn secondary small">Resume<input class="sr-only" type="file" accept="'+(a.kind==='mp3'?fileAccept.mp3+',.wav,audio/wav':fileAccept[a.kind])+'" data-resume-upload="'+a.id+'" '+(uploadRun.active?'disabled':'')+'></label>')+'<button type="button" class="text-link" data-upload-action="abort" data-id="'+a.id+'" '+(uploadRun.active?'disabled':'')+'>Cancel</button></div></li>').join('')+'</ul>'+(current.length?'':'<p class="access-help">No verified files yet.</p>')+'</article>';
-  }).join('');
-  return '<div class="seller-page-heading"><div class="page-title"><p class="section-label">Your private catalog</p><h1>Beat library</h1><p>Add beats and edit their audio, artwork and details. Uploads and edits stay private until you publish them.</p></div><div class="seller-library-actions"><button class="btn" type="button" data-upload-action="new" '+(uploadRun.active?'disabled':'')+'>'+icon('upload',18)+' Add a beat</button><button class="btn secondary" type="button" data-upload-action="library-list">Saved beats ('+beats.length+')</button></div></div>'+ (sellerBeatError?'<p role="status">'+escapeHTML(sellerBeatError)+' <button class="text-link" type="button" data-upload-action="refresh">Retry</button></p>':'')+(!sellerBeatData.storageAvailable?'<div class="callout"><p>Upload storage is not configured yet.</p></div>':'')+'<section class="panel seller-upload-panel" aria-labelledby="beat-editor-title" tabindex="-1"><div class="panel-heading"><h2 id="beat-editor-title">'+(editing?'Edit '+escapeHTML(editing.title):'Add a beat')+'</h2>'+(editing?'<button class="text-link" type="button" data-upload-action="new" '+(uploadRun.active?'disabled':'')+'>Add another beat</button>':'')+'</div><form id="seller-beat-form" data-id="'+escapeHTML(editing?.id||'')+'"><div class="field-grid">'+input('title','Beat title *','text','required maxlength="100"')+'<label class="field">Category *<select name="genre" required><option value="">Choose category</option>'+categories.map(c=>'<option '+(editing?.genre===c?'selected':'')+'>'+escapeHTML(c)+'</option>').join('')+'</select></label>'+input('bpm','BPM *','number','required min="1" max="400" step="1"')+input('key','Musical key','text','maxlength="70"')+'<label class="field wide">Searchable tags<input name="tags" value="'+escapeHTML(editing?.tags.join(', ')||'')+'" maxlength="650" placeholder="soulful, late night, guitar"><small>Comma separated, up to 16 tags.</small></label></div><h3>Upload or replace files</h3><p class="access-help">Choose a file to start uploading automatically. Fields marked * are required first. You can select more files while an upload runs; they will queue next. Leaving a field empty keeps an existing file. Replacements take effect only after verification.</p><div class="field-grid">'+files+'</div><div id="seller-file-feedback" aria-live="polite">'+sellerFileFeedbackHTML()+'</div><div id="upload-progress"></div><p class="access-help">Basic needs MP3. Premium needs MP3 + WAV. Unlimited also needs stems. Files enable tiers only after verification. Removing a file changes availability for this draft; retained versions are not deleted.</p><button class="btn" type="submit" '+(!sellerBeatData.storageAvailable||uploadRun.active?'disabled':'')+'><span data-seller-submit-label>Save beat details</span> '+icon('upload',18)+'</button><p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p></form></section><section class="seller-draft-list" aria-label="Saved beat drafts" tabindex="-1">'+(cards||empty('No beat drafts yet','Add the first beat using the form above.'))+'</section>';
+  const cards=sellerDraftList(beats);
+  return '<div class="seller-page-heading"><div class="page-title"><p class="section-label">Your private catalog</p><h1>Beat library</h1><p>Add beats and edit their audio, artwork and details. Uploads and edits stay private until you publish them.</p></div><div class="seller-library-actions"><button class="btn" type="button" data-upload-action="new" '+(uploadRun.active?'disabled':'')+'>'+icon('upload',18)+' Add a beat</button><button class="btn secondary" type="button" data-upload-action="library-list">Saved beats ('+beats.length+')</button></div></div>'+ (sellerBeatError?'<p role="status">'+escapeHTML(sellerBeatError)+' <button class="text-link" type="button" data-upload-action="refresh">Retry</button></p>':'')+(!sellerBeatData.storageAvailable?'<div class="callout"><p>Upload storage is not configured yet.</p></div>':'')+'<section class="panel seller-upload-panel" aria-labelledby="beat-editor-title" tabindex="-1"><div class="panel-heading"><h2 id="beat-editor-title">'+(editing?'Edit '+escapeHTML(editing.title):'Add a beat')+'</h2>'+(editing?'<button class="text-link" type="button" data-upload-action="new" '+(uploadRun.active?'disabled':'')+'>Add another beat</button>':'')+'</div><form id="seller-beat-form" data-id="'+escapeHTML(editing?.id||'')+'"><div class="field-grid">'+input('title','Beat title *','text','required maxlength="100"')+'<label class="field">Category *<select name="genre" required><option value="">Choose category</option>'+categories.map(c=>'<option '+(editing?.genre===c?'selected':'')+'>'+escapeHTML(c)+'</option>').join('')+'</select></label>'+input('bpm','BPM *','number','required min="1" max="400" step="1"')+input('key','Musical key','text','maxlength="70"')+'<label class="field wide">Searchable tags<input name="tags" value="'+escapeHTML(editing?.tags.join(', ')||'')+'" maxlength="650" placeholder="soulful, late night, guitar"><small>Comma separated, up to 16 tags.</small></label></div><h3>Upload or replace files</h3><p class="access-help">Choose a file to start uploading automatically. Fields marked * are required first. You can select more files while an upload runs; they will queue next. Leaving a field empty keeps an existing file. Replacements take effect only after verification.</p><div class="field-grid">'+files+'</div><div id="seller-file-feedback" aria-live="polite">'+sellerFileFeedbackHTML()+'</div><div id="upload-progress"></div><p class="access-help">Basic needs MP3. Premium needs MP3 + WAV. Unlimited also needs stems. Files enable tiers only after verification. Removing a file changes availability for this draft; retained versions are not deleted.</p><button class="btn" type="submit" '+(!sellerBeatData.storageAvailable||uploadRun.active?'disabled':'')+'><span data-seller-submit-label>Save beat details</span> '+icon('upload',18)+'</button><p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p></form></section><section class="seller-draft-list" aria-label="Saved beat drafts" tabindex="-1">'+cards+'</section>';
 }
 async function checksum(file){
   const hasher=await hashwasm.createSHA256();hasher.init();uploadRun.phase='hash';uploadRun.total=file.size;uploadRun.loaded=0;uploadRun.message='Checking '+file.name+'…';uploadFeedback();
@@ -250,6 +365,7 @@ document.addEventListener('submit',event=>{
 });
 document.addEventListener('change',event=>{
   const input=event.target;
+  if(input.dataset.draftFilter&&input.type!=='search')return updateDraftFilters(input);
   if(input.form?.id==='seller-beat-form'&&input.type==='file')return queueSellerFile(input.form,input);
   if(input.form?.id==='seller-beat-form'&&sellerQueuedFiles.size&&!uploadRun.active)scheduleSellerFiles(input.form);
   const id=input.dataset.resumeUpload;if(!id||!input.files?.[0]||uploadRun.active)return;
@@ -269,12 +385,17 @@ document.addEventListener('change',event=>{
   });
 });
 function scheduleSellerFiles(form){clearTimeout(sellerAutoStartTimer);sellerAutoStartTimer=setTimeout(()=>startSellerFiles(form),400);}
-document.addEventListener('input',event=>{if(event.target.form?.id==='seller-beat-form'&&sellerQueuedFiles.size&&!uploadRun.active)scheduleSellerFiles(event.target.form);});
+document.addEventListener('input',event=>{
+  if(event.target.dataset?.draftFilter==='query')return updateDraftFilters(event.target);
+  if(event.target.form?.id==='seller-beat-form'&&sellerQueuedFiles.size&&!uploadRun.active)scheduleSellerFiles(event.target.form);
+});
 document.addEventListener('invalid',event=>{
   const form=event.target.form;if(form?.id==='seller-beat-form')sellerMessage('Check the required beat details. Selected files stay queued until the form is valid.');
 },true);
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-upload-action]');if(!button)return;const action=button.dataset.uploadAction,id=button.dataset.id;
+  if(action==='reset-filters'){updateDraftFilters(button);return;}
+  if(action==='select-draft'||action==='close-draft'){toggleSellerDraft(button);return;}
   if(action==='open-new'){resetSellerFileSelection();sellerEditingId='';return;}
   if(action==='library-list'){const list=document.querySelector('.seller-draft-list');list?.focus({preventScroll:true});list?.scrollIntoView({behavior:prefersQuietMotion()?'instant':'smooth',block:'start'});return;}
   if(action==='pause'){uploadRun.stopped=true;uploadRun.xhr?.abort();uploadRun.cancelConversion?.();return;}
@@ -286,4 +407,9 @@ document.addEventListener('click',async event=>{
   catch(error){sellerMessage(error.message);button.disabled=false;}
 });
 window.addEventListener('beforeunload',event=>{if(uploadRun.active||sellerQueuedFiles.size){event.preventDefault();event.returnValue='';}});
-window.addEventListener('hashchange',()=>{if(route()!=='studio-catalog'&&uploadRun.active&&uploadRun.phase!=='verify'){uploadRun.stopped=true;uploadRun.xhr?.abort();uploadRun.cancelConversion?.();}});
+window.addEventListener('hashchange',()=>{
+  if(route()==='studio-catalog')return;
+  sellerSelectedDraftId='';
+  libraryFilters={...defaultLibraryFilters};
+  if(uploadRun.active&&uploadRun.phase!=='verify'){uploadRun.stopped=true;uploadRun.xhr?.abort();uploadRun.cancelConversion?.();}
+});
