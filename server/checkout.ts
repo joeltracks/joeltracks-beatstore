@@ -17,7 +17,7 @@ export type FixedTier = typeof fixedTiers[number];
 export type CheckoutCurrency = 'KES' | 'USD';
 type DeliveryFile = 'mp3' | 'wav' | 'stems';
 export type PaymentStatus = 'initializing' | 'pending' | 'paid' | 'failed' | 'abandoned' | 'review';
-export interface CartItem { beatId: string; tierId: FixedTier }
+export interface CartItem { beatId: string; tierId: FixedTier | 'custom'; offerHash?:string; email?:string }
 export interface QuoteSource extends CartItem {
   title: string;
   publicationVersion: string;
@@ -109,7 +109,7 @@ export const isCheckoutEmail = (value: unknown): value is string =>
 export const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function parseCart(input: unknown) {
+async function parseCart(input: unknown) {
   if (!isJsonObject(input) || !isUUID(input.intentId) || !isJsonObject(input.buyer) ||
       !Array.isArray(input.items) || input.items.length < 1 || input.items.length > 25) {
     throw new CheckoutError('Enter your buyer details and choose between 1 and 25 beats.');
@@ -120,12 +120,15 @@ function parseCart(input: unknown) {
         /[<>()\[\],;:"\\]/.test(email) || !/@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email.trim()))) {
     throw new CheckoutError('Enter a valid buyer name and email address.');
   }
-  const items: CartItem[] = input.items.map(item => {
+  const items: CartItem[] = await Promise.all(input.items.map(async (item):Promise<CartItem> => {
+    if(isJsonObject(item)&&isUUID(item.beatId)&&item.tierId==='custom'&&typeof item.token==='string'&&/^[a-f0-9]{64}$/.test(item.token)){
+      return {beatId:item.beatId.toLowerCase(),tierId:'custom',offerHash:await hash(item.token),email:email.trim().toLowerCase()};
+    }
     if (!isJsonObject(item) || !isUUID(item.beatId) || !fixedTiers.includes(item.tierId as FixedTier)) {
       throw new CheckoutError('Choose a valid fixed license for each beat.');
     }
     return { beatId: item.beatId.toLowerCase(), tierId: item.tierId as FixedTier };
-  });
+  }));
   if (new Set(items.map(item => item.beatId)).size !== items.length) {
     throw new CheckoutError('Choose one license per beat.');
   }
@@ -137,9 +140,9 @@ function buildItems(cart: CartItem[], source: QuoteSources): QuoteItem[] {
   if (!isCheckoutCurrency(source.currency) || !source.pricingVersion || !Array.isArray(source.items)) {
     throw new CheckoutError('Approved checkout pricing is unavailable.', 503);
   }
-  const matched = cart.map(({ beatId, tierId }) => {
+  const matched = cart.map(({ beatId, tierId, offerHash }) => {
     const item = source.items.find(row => row.beatId === beatId && row.tierId === tierId);
-    if (!item || item.exclusive !== false || !isUUID(item.publicationVersion) || !item.templateVersion ||
+    if (!item || (tierId==='custom' && item.offerHash!==offerHash) || item.exclusive !== false || !isUUID(item.publicationVersion) || !item.templateVersion ||
         !Number.isSafeInteger(item.licenseVersion) || item.licenseVersion < 1 || !item.agreement?.trim() ||
         !isCheckoutAmount(item.priceCents) || !Array.isArray(item.delivery) || !item.delivery.length ||
         !Array.isArray(item.assets) || new Set(item.delivery).size !== item.delivery.length) {
@@ -155,7 +158,7 @@ function buildItems(cart: CartItem[], source: QuoteSources): QuoteItem[] {
     });
     // Copy known fields only. Private storage keys and mutable catalog data never enter a quote.
     return {
-      beatId, tierId, title: item.title, publicationVersion: item.publicationVersion,
+      beatId, tierId, ...(offerHash?{offerHash}:{}), title: item.title, publicationVersion: item.publicationVersion,
       licenseName: item.licenseName, licenseVersion: item.licenseVersion, templateVersion: item.templateVersion,
       agreement: item.agreement, exclusive: false, priceCents: item.priceCents,
       delivery: [...item.delivery], assets
@@ -176,7 +179,7 @@ function buildItems(cart: CartItem[], source: QuoteSources): QuoteItem[] {
 }
 
 export function publicQuote(quote: QuoteSnapshot) {
-  return { ...quote, items: quote.items.map(({ assets: _assets, ...item }) => item) };
+  return { ...quote, items: quote.items.map(({ assets: _assets, offerHash: _hash, ...item }) => item) };
 }
 
 export function paymentObservation(attempt: PaymentAttempt, transaction: VerifiedTransaction, now: Date, expectedDomain: PaystackDomain): PaymentObservation {
@@ -220,7 +223,7 @@ export function createCheckoutService(deps: CheckoutDependencies) {
   return {
     async quote(shopperHash: string, input: unknown) {
       await requireSales();
-      const cart = parseCart(input);
+      const cart = await parseCart(input);
       if (deps.allowedBuyerEmail && cart.buyer.email !== deps.allowedBuyerEmail) {
         throw new CheckoutError('Use the designated test buyer email for this checkout.', 403);
       }

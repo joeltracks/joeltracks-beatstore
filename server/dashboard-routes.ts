@@ -5,7 +5,7 @@ import type {SellerGuard} from './upload-routes.ts';
 import {createDashboardRepository,validateFeature,validateLicense,validateOffer,type DashboardDependencies} from './dashboard.ts';
 import {validId,UploadError} from './uploads.ts';
 import {decideOffer,notifySeller} from './offer-mail.ts';
-import {keyedHash} from './security.ts';
+import {hash as digest,keyedHash} from './security.ts';
 export function dashboardConfigured(env:Bindings,d:DashboardDependencies){return Boolean(d.dashboardRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
 export function dashboardRepository(env:Bindings,d:DashboardDependencies){return d.dashboardRepository||createDashboardRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
 async function handled(c:any,work:()=>Promise<unknown>){try{return c.json(await work());}catch(e){if(e instanceof UploadError)return c.json({error:e.message},e.status);throw e;}}
@@ -23,7 +23,7 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
  })));
  app.post('/api/seller/offers/:id',c=>guard(c,async hash=>handled(c,async()=>{
   const id=c.req.param('id'),data=await c.req.json();if(!validId(id))throw new UploadError('Offer not found.',404);
-  return decideOffer(dashboardRepository(c.env,d),d.offerMail,hash,id,data);
+  return decideOffer(dashboardRepository(c.env,d),d.offerMail,hash,id,data,c.env.APP_ORIGIN!);
  })));
  app.post('/api/seller/seen',c=>guard(c,async hash=>handled(c,async()=>{
   const kind=(await c.req.json())?.kind;if(!['offers','payments'].includes(kind))throw new UploadError('Unknown notification section.');
@@ -31,6 +31,15 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
  })));
 }
 export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:DashboardDependencies){
+ app.post('/api/offers/review',c=>handled(c,async()=>{
+  const data=await c.req.json();
+  if(typeof data?.token!=='string'||!/^[a-f0-9]{64}$/.test(data.token)||typeof data.accept!=='boolean')
+    throw new UploadError('Open the private link in your email.');
+  if(!dashboardConfigured(c.env,d))throw new UploadError('Offer review is unavailable.',503);
+  const db=dashboardRepository(c.env,d);
+  if(!db.reviewProposal)throw new UploadError('Offer review is unavailable.',503);
+  return db.reviewProposal(await digest(data.token),data.accept);
+ }));
  app.post('/api/offers',c=>handled(c,async()=>{
   if(!dashboardConfigured(c.env,d)||!c.env.SELLER_SESSION_SECRET&&!d.dashboardRepository)throw new UploadError('Custom offers are temporarily unavailable. Email JT instead.',503);
   const data=validateOffer(await c.req.json());

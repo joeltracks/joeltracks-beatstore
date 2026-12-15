@@ -62,8 +62,55 @@ function addCustom(){ showOffer(); }
 function showOffer(id='') {
   customOfferForm(id);
 }
-function showBuyerOffers(){
-  nav(page('Custom licensing','Discuss your release directly with JT.',empty('Let’s find the right terms','Email JT with the beat, price, files and royalty splits you want to discuss.','<a class="btn" href="'+emailLink('Custom license enquiry')+'">Email JT '+icon('mail',18)+'</a>')));
+// Keep bearer links in this tab's memory, away from storage, logs and checkout URLs.
+let privateToken='', privateReview;
+function capturePrivateOffer(){
+  privateToken=location.hash.slice(7);
+  history.replaceState(null,'',location.pathname+'#offers');
+  privateReview=accessAPI('offers/review',{token:privateToken,accept:false}).catch(error=>({error:error.message}));
+}
+async function showBuyerOffers(){
+  if(!privateToken){
+    nav(page('Custom licensing','Open the private link from your latest email to review a proposal.',
+      '<button class="btn" data-action="offer">Make an offer</button>'));
+    return;
+  }
+  nav(page('Custom license','', '<p role="status">Loading your offer…</p>'));
+  const token=privateToken, proposal=await privateReview;
+  if(route()!=='offers'||token!==privateToken||catalogStatus==='loading')return;
+  const track=beat(proposal.beatId);
+  if(proposal.error||!track||track.publicationVersion!==proposal.publicationVersion){
+    nav(page('Offer unavailable','',empty('Check your latest email',escapeHTML(proposal.error||'This version of the beat is unavailable.'),'<a class="btn" href="#contacts">Contact Joel Tracks</a>')));
+    return;
+  }
+  const accepted=Boolean(proposal.acceptedAt);
+  const action=proposal.ordered?'<p>An order has already been created for this offer.</p><a href="#purchases">Access purchases</a>':
+    '<form id="proposal-accept">'+(accepted?'<p>Terms accepted. You can add this license to your cart.</p>':'<label class="staging-assent"><input required type="checkbox"> I have reviewed and accept the custom terms above.</label>')+
+    '<p class="access-help">Payment is separate. Files and your license are delivered after payment verification.</p>'+
+    '<button type="submit" class="btn">'+(accepted?'Add to cart':'Accept terms and add to cart')+'</button><p role="status" class="form-status"></p></form>';
+  nav(page('Your custom license','', '<section class="access-panel proposal-review"><div class="license-beat">'+
+    '<button class="cart-art" data-action="play" data-id="'+escapeHTML(track.id)+'" aria-label="Preview beat">'+cover(track,true)+'<span>'+icon('play',20)+'</span></button>'+
+    '<div><h2>'+escapeHTML(track.title)+'</h2><p>'+escapeHTML(track.genre)+' · '+track.bpm+' BPM · '+escapeHTML(track.key)+'</p></div></div>'+
+    '<h2>'+cash(proposal.priceCents/100)+' USD</h2><p>'+escapeHTML(proposal.delivery.join(' + ').toUpperCase())+'</p>'+
+    '<div class="admin-prewrap">'+escapeHTML(proposal.agreement)+'</div>'+action+
+    '<a class="text-link" href="'+emailLink('Custom license '+proposal.reference)+'">Request changes '+icon('mail',16)+'</a></section>'));
+  const form=document.getElementById('proposal-accept');
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=form.querySelector('button'),status=form.querySelector('[role=status]');
+    button.disabled=true;status.textContent='Checking your offer…';
+    try{
+      const agreed=await accessAPI('offers/review',{token,accept:true});
+      if(!form.isConnected||token!==privateToken)return;
+      if(!agreed.acceptedAt||agreed.ordered||agreed.agreement!==proposal.agreement)throw new Error('Reopen the latest offer email to check its status.');
+      privateReview=Promise.resolve(agreed);
+      const offer={...agreed,token,id:agreed.reference,revision:agreed.licenseVersion,price:agreed.priceCents/100,status:'Terms agreed'};
+      offers=offers.filter(o=>o.beatId!==track.id).concat(offer);
+      cart=cart.filter(row=>row.beatId!==track.id);
+      cart.push({beatId:track.id,tierId:'custom',offerId:offer.id,revision:offer.revision});
+      save('cart',cart);stagingQuote=undefined;location.hash='cart';
+    }catch(error){status.textContent=error.message;button.disabled=false;}
+  });
 }
 function showContacts(){
   nav(page('Let’s talk records','Questions about a beat, your session or a custom agreement?',
@@ -85,7 +132,9 @@ function referenceLicenseCards(id=''){
 }
 function renderReferenceLicenses(){nav(page('Compare licenses','Choose the files your release needs.',referenceLicenseCards()+'<div class="license-notes"><section><h2>Review before purchase</h2><p>The complete license agreement will be available for review before checkout opens. File packages do not by themselves define usage permissions.</p></section><section><h2>Need different terms?</h2><p>Discuss price, deliverables and royalty splits directly with JT.</p><a class="text-link" href="#contacts">Discuss custom licensing '+icon('arrow',18)+'</a></section></div>'));}
 function stagingPaymentPath(){return 'payment-attempts'+(stagingProvider==='paypal'?'/paypal':'');}
-function stagingSelections(){return cartRows().map(({beatId,tierId})=>({beatId,tierId}));}
+function stagingSelections(){
+  return cartRows().map(row=>({beatId:row.beatId,tierId:row.tierId,...(row.tierId==='custom'?{token:cartLicense(row).offer.token}:{})}));
+}
 function stagingReturnReference(){
   const reference=new URLSearchParams(location.search).get('paymentReference');
   return /^JT-(PP|PS)-[a-f0-9]{32}$/.test(reference??'')?reference:'';
@@ -185,7 +234,8 @@ function showCheckout(){
     if(stagingQuote&&stagingCartKey===JSON.stringify(stagingSelections())&&Date.parse(stagingQuote.expiresAt)>Date.now()){
       showStagingReview(stagingQuote);return;
     }
-    const emailField=checkoutTest?'<label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label>':'<label class="field">Email for your files and licenses<input name="email" type="email" autocomplete="email" maxlength="254" required></label>';
+    const custom=rows.find(row=>row.tierId==='custom');
+    const emailField=custom?'<label class="field">Delivery email for this offer<input name="email" type="email" readonly value="'+escapeHTML(cartLicense(custom).offer.email)+'"></label>':checkoutTest?'<label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label>':'<label class="field">Email for your files and licenses<input name="email" type="email" autocomplete="email" maxlength="254" required></label>';
     nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+'<button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'',checkoutTest?'The test quote shows the exact charge currency and total.':'Prices are in USD. Review the exchange rate and exact KES charge before you pay with Paystack.')+'</div>'));
     return;
   }
@@ -226,7 +276,7 @@ document.addEventListener('submit',async event=>{
     const items=stagingSelections();
     const buyer=Object.fromEntries(new FormData(form));
     const payload=JSON.stringify({buyer,items});
-    if(form.dataset.quotePayload!==payload){form.dataset.quotePayload=payload;form.dataset.intentId=crypto.randomUUID();}
+    if(form.quotePayload!==payload){form.quotePayload=payload;form.dataset.intentId=crypto.randomUUID();}
     button.disabled=true;status.textContent='Preparing your agreements…';
     try{
       const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,buyer,items});

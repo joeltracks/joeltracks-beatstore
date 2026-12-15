@@ -23,31 +23,43 @@ function managementPayments(){
 }
 function managementOfferList(){
   return (sellerManagement.offers||[]).map(o=>{
-    const open=['Offer received','Counter offered'].includes(o.status);
+    const open=!o.acceptedAt&&o.status!=='Declined';
     const action=open?'<button class="btn secondary small" type="button" data-admin-action="offer-edit" data-id="'+escapeHTML(o.id)+'">Review &amp; reply</button>':'';
-    return '<article class="panel"><div class="panel-heading"><div><span class="subtle-label">'+escapeHTML(o.status)+(o.unread?' · New':'')+'</span><h2>'+escapeHTML(o.title)+'</h2><p>'+escapeHTML(o.artist)+' · '+cash(o.price)+'</p></div>'+action+'</div><p><a href="mailto:'+escapeHTML(o.email)+'">'+escapeHTML(o.email)+'</a></p><p class="access-help">Artist publishing: '+(o.publishing===null?'To negotiate':Number(o.publishing)+'%')+' · Artist master: '+(o.master===null?'To negotiate':Number(o.master)+'%')+' · Revision '+Number(o.revision)+'</p><p class="admin-prewrap">'+escapeHTML(o.terms)+'</p><small class="admin-reference">'+escapeHTML(o.reference)+'</small></article>';
+    return '<article class="panel"><div class="panel-heading"><div><span class="subtle-label">'+escapeHTML(o.acceptedAt?'Buyer accepted':o.delivery?'Awaiting buyer acceptance':o.status)+(o.unread?' · New':'')+'</span><h2>'+escapeHTML(o.title)+'</h2><p>'+escapeHTML(o.artist)+' · '+cash(o.price)+'</p></div>'+action+'</div><p class="offer-contact"><span class="subtle-label">Buyer contact email</span><a href="mailto:'+escapeHTML(encodeURIComponent(o.email))+'">'+icon('mail',17)+' '+escapeHTML(o.email)+'</a></p><p class="access-help">Artist publishing: '+(o.publishing===null?'To negotiate':Number(o.publishing)+'%')+' · Artist master: '+(o.master===null?'To negotiate':Number(o.master)+'%')+' · Revision '+Number(o.revision)+'</p><p class="access-help">'+escapeHTML(o.delivery?.join(' + ').toUpperCase())+'</p><p class="admin-prewrap">'+escapeHTML(o.terms)+'</p><small class="admin-reference">'+escapeHTML(o.reference)+'</small></article>';
   }).join('')||empty('No custom offers yet','Submitted offers will appear here with an unread notification.');
 }
 function managementOfferEditor(){
   const o=(sellerManagement.offers||[]).find(o=>o.id===sellerOfferEditing);
   if(!o)return '';
-  const accept=o.status==='Offer received'?'<option value="accept">Accept offer</option>':'<option value="confirm">Confirm buyer agreed by email</option>';
+  const beat=(sellerManagement.catalog||[]).find(b=>b.id===o.beatId);
+  const accept='<option value="accept">'+(o.delivery?'Reissue terms for acceptance':'Accept offer')+'</option>';
+  const files=['mp3','wav','stems'].map(file=>{
+    const available=beat?.fileAvailability?.[file];
+    return '<label class="staging-assent"><input name="delivery" type="checkbox" value="'+file+'" '+(available?(o.delivery?.includes(file)?'checked':''):'disabled')+'> '+file.toUpperCase()+(available?'':' · Unavailable')+'</label>';
+  }).join('');
   return '<section class="panel"><h2>Reply about '+escapeHTML(o.title)+'</h2>'+
-    '<form id="seller-offer-form" data-id="'+escapeHTML(o.id)+'" data-version="'+o.revision+'">'+
-    '<p>To '+escapeHTML(o.artist)+' · '+escapeHTML(o.email)+'</p>'+
-    '<p class="access-help">Your decision and the terms below will be emailed to the buyer. They can reply by email. No payment or license will be issued.</p>'+
+    '<form id="seller-offer-form" data-publication="'+escapeHTML(beat?.publicationVersion)+'" data-id="'+escapeHTML(o.id)+'" data-version="'+o.revision+'">'+
+    '<p class="offer-contact"><span class="subtle-label">Buyer contact email · '+escapeHTML(o.artist)+'</span><a href="mailto:'+escapeHTML(encodeURIComponent(o.email))+'">'+icon('mail',17)+' '+escapeHTML(o.email)+'</a></p>'+
+    '<p class="access-help">A private link lets the buyer review and accept these terms. A new proposal replaces the previous link.</p>'+
     '<div class="field-grid"><label class="field">Decision<select required name="decision"><option value="">Choose a response</option>'+accept+'<option value="counter">Propose new terms</option><option value="decline">Decline offer</option></select></label>'+
     '<label class="field">Price (USD)<input readonly name="price" type="number" min="0.01" max="1000000" step=".01" required value="'+o.price+'"></label>'+
     ['publishing','master'].map(k=>'<label class="field">Artist '+k+' share (%)<input readonly name="'+k+'" type="number" min="0" max="100" step=".01" placeholder="Open to negotiation" value="'+(o[k]??'')+'"></label>').join('')+
-    '<label class="field wide">Release plans and terms<textarea readonly name="terms" rows="5" maxlength="4000">'+escapeHTML(o.terms)+'</textarea></label></div>'+
+    '</div><div class="offer-contract" hidden><fieldset><legend>Files included</legend>'+files+'</fieldset>'+
+    '<p class="access-help">Previous message</p><p class="admin-prewrap">'+escapeHTML(o.terms)+'</p>'+
+    '<label class="field">Full custom license terms<textarea name="terms" rows="9" maxlength="4000">'+escapeHTML(o.delivery?o.terms:'')+'</textarea></label>'+
+    '<p class="access-help">These are the full terms for the buyer’s contract. The beat, price, files and splits are added automatically. No standard tier text is included.</p></div>'+
     '<div class="offer-actions"><button class="btn" type="submit" disabled>Email decision</button><button class="text-link" type="button" data-admin-action="offer-close">Cancel</button></div><p class="form-status" role="status" id="seller-offer-status"></p></form></section>';
 }
 document.addEventListener('change',event=>{
   const select=event.target;
   if(select.form?.id!=='seller-offer-form'||select.name!=='decision')return;
   const form=select.form;
-  form.querySelectorAll('input,textarea').forEach(field=>{
-    field.readOnly=select.value!=='counter';
+  const issuing=['counter','accept'].includes(select.value);
+  form.querySelector('.offer-contract').hidden=!issuing;
+  form.elements.terms.required=issuing;
+  form.querySelectorAll('input[type=number]').forEach(field=>{
+    field.readOnly=select.value!=='counter'&&field.defaultValue!=='';
+    field.required=issuing;
     if(field.readOnly)field.value=field.defaultValue;
   });
   const button=form.querySelector('[type="submit"]');
@@ -105,11 +117,13 @@ document.addEventListener('submit',async event=>{
  try{const number=k=>Number(data.get(k)),optional=k=>data.get(k)===''?null:number(k);let path,body;
   if(form.id==='seller-feature-form'){path='settings/feature';body={beatId:data.get('beatId'),label:data.get('label'),version:Number(form.dataset.version)};}
   else if(form.id==='seller-license-form'){path='settings/license';body={id:form.dataset.id,version:Number(form.dataset.version),price:number('price'),publishing:number('publishing'),major:number('major'),indie:number('indie'),delivery:data.getAll('delivery'),grant:data.get('grant'),limits:data.get('limits'),terms:data.get('terms')};}
-  else{path='offers/'+form.dataset.id;body={revision:Number(form.dataset.version),price:number('price'),publishing:optional('publishing'),master:optional('master'),decision:data.get('decision'),terms:data.get('terms')};status.textContent='Saving and emailing the buyer…';form.querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=true);}
+  else{path='offers/'+form.dataset.id;body={revision:Number(form.dataset.version),price:number('price'),publishing:optional('publishing'),master:optional('master'),decision:data.get('decision'),terms:data.get('terms'),delivery:data.getAll('delivery'),publicationVersion:form.dataset.publication};
+    if(body.decision!=='decline'&&!body.delivery.length){status.textContent='Select at least one available file.';return;}
+    status.textContent='Saving and emailing the buyer…';form.querySelectorAll('input:enabled,textarea,select,button').forEach(el=>{el.dataset.sending='';el.disabled=true;});}
   const result=await sellerAPI(path,body);if(result.version)form.dataset.version=result.version;if(result.revision)form.dataset.version=result.revision;
   if(form.id==='seller-offer-form'){
     const offer=sellerManagement.offers.find(o=>o.id===form.dataset.id);
-    if(offer)Object.assign(offer,{price:body.price,publishing:body.publishing,master:body.master,terms:body.terms,status:result.status,revision:result.revision,unread:false});
+    if(offer)Object.assign(offer,body.decision==='decline'?{}:{price:body.price,publishing:body.publishing,master:body.master,terms:body.terms,delivery:body.delivery},{status:result.status,revision:result.revision,unread:false});
     if(sellerOfferEditing===form.dataset.id)sellerOfferEditing='';
     if(route()==='studio-offers'){
       renderSellerWorkspace();
@@ -117,13 +131,13 @@ document.addEventListener('submit',async event=>{
       const notice=document.createElement('p');
       notice.className='form-status';notice.setAttribute('role','status');
       report.before(notice);
-      notice.textContent=result.status+'. '+(result.delivery==='submitted'?'Gmail accepted the email to '+offer.email+'.':'Decision saved. Email delivery is unconfirmed. Check Gmail Sent before contacting '+offer.email+' directly.');
+      notice.textContent=(result.status==='Declined'?'Declined':'Awaiting buyer acceptance')+'. '+(result.delivery==='submitted'?'Gmail accepted the email to '+offer.email+'.':'Decision saved. Email delivery is unconfirmed. Check Gmail Sent before contacting '+offer.email+' directly.');
       notice.scrollIntoView({block:'nearest'});
     }
     await loadSellerManagement();return;
   }
   await loadSellerManagement();status.textContent='Saved.';if(typeof refreshPublishedCatalog==='function'&&form.id!=='seller-offer-form')await refreshPublishedCatalog();
- }catch(error){status.textContent=error.message;}finally{button.disabled=false;if(form.id==='seller-offer-form')form.querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=false);}
+ }catch(error){status.textContent=error.message;}finally{button.disabled=false;if(form.id==='seller-offer-form')form.querySelectorAll('[data-sending]').forEach(el=>{delete el.dataset.sending;el.disabled=false;});}
 });
 // Only changed reporting panels refresh. Upload, license and negotiation forms are never polled/redrawn.
 setInterval(()=>{if(!document.hidden&&!document.activeElement?.matches('input,select,textarea')&&sellerView.stage==='ready'&&['studio','studio-stats','studio-payments','studio-offers'].includes(route())&&!sellerOfferEditing)loadSellerManagement().catch(()=>{sellerChecked=false;loadSeller();});},30000);

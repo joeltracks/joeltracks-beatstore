@@ -16,7 +16,7 @@ function fixture(offerMail?:(message:TransactionalEmail)=>Promise<string>){
  let mfa=true;const writes:unknown[][]=[];
  const auth:SellerAuth={async login(){throw Error('unused');},async inspect(tokens){return {tokens,identity:{id:'owner',email:'joeltracks2000@gmail.com',confirmed:true,aal:mfa?'aal2':'aal1',authSessionId:'session'},factors:[{id:'factor',verified:true}]};},async enroll(){throw Error('unused');},async verify(){throw Error('unused');},async logout(){}};
  const sessions:SellerRepository={async rate(){return true;},async create(){return true;},async acquire(h){return h===ownerHash?{payload,userId:'owner',authSessionId:'session',mfa}:null;},async save(){return true;},async revoke(){},async overview(){return {paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]};}};
- const db:DashboardRepository={async data(){return {offers:[saved]};},async settings(){return {licenses:initialLicenseSettings,feature:{beatId:'',label:'Featured beat',version:1}};},async saveSetting(...args){writes.push(args);return {version:2};},async createOffer(...args){writes.push(args);return {reference:'JT-OFFER-TEST'};},async beatTitle(){return 'Stylish';},async updateOffer(...args){writes.push(args);Object.assign(saved,args[2]);return {revision:++saved.revision};},async seen(...args){writes.push(args);},async event(...args){writes.push(args);}};
+ const db:DashboardRepository={async data(){return {offers:[saved],catalog:[{id,publicationVersion:id,fileAvailability:{mp3:true,wav:true,stems:false}}]};},async settings(){return {licenses:initialLicenseSettings,feature:{beatId:'',label:'Featured beat',version:1}};},async saveSetting(...args){writes.push(args);return {version:2};},async createOffer(...args){writes.push(args);return {reference:'JT-OFFER-TEST'};},async reviewProposal(tokenHash,accept){writes.push([tokenHash,accept]);return {accepted:accept};},async beatTitle(){return 'Stylish';},async updateOffer(...args){writes.push(args);Object.assign(saved,args[2]);return {revision:++saved.revision,agreement:[saved.price.toFixed(2),saved.publishing+'%',saved.terms].join(' ')};},async seen(...args){writes.push(args);},async event(...args){writes.push(args);}};
  return {app:createApp({offerMail,sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,setMfa:(v:boolean)=>mfa=v};
 }
 const request=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
@@ -77,26 +77,33 @@ test('custom licenses notify the owner and accept only stored terms once',async(
  assert.deepEqual(await response.json(),{reference:'JT-OFFER-TEST'});
  assert.equal(mail[0].to,'joeltracks2000@gmail.com');
  for(const field of [proposal.artist,proposal.email,proposal.terms,'Stylish','200.00','80%','/#studio-offers'])assert.ok(mail[0].text.includes(field));
- const body={decision:'accept',revision:1,email:'other@example.test',price:1};
- assert.deepEqual(await (await post(body)).json(),{status:'Terms agreed',revision:2,delivery:'submitted'});
+ const body={decision:'accept',revision:1,email:'other@example.test',price:1,publishing:50,terms:'Full contract',delivery:['mp3'],publicationVersion:id};
+ assert.deepEqual(await (await post(body)).json(),{status:'Counter offered',revision:2,delivery:'submitted'});
  assert.equal(mail[1].to,proposal.email);
  assert.match(mail[1].text,/200.00/);
  assert.equal((await post(body)).status,409);
- assert.equal((await post({...body,revision:2})).status,409);
+ const token=mail[1].text.match(/https:\/\/store\.example\/#offer=([a-f0-9]{64})/)?.[1];
+ assert.ok(token);
+ assert.equal((f.writes[1][2] as {tokenHash:string}).tokenHash,await hash(token));
+ for(const accept of [false,true]){
+   const response=await f.app.fetch(request('/api/offers/review',{token,accept},''),env);
+   assert.deepEqual(await response.json(),{accepted:accept});
+   assert.deepEqual(f.writes.at(-1),[await hash(token),accept]);
+ }
  assert.equal(mail.length,2);
 });
-test('counterproposals require changes and confirmation after buyer reply',async()=>{
+test('counterproposals require available files, splits and full terms',async()=>{
  const mail:TransactionalEmail[]=[];
  const f=fixture(async message=>{mail.push(message);return 'queued';});
  const post=(body:object)=>f.app.fetch(request('/api/seller/offers/'+id,body),env);
- const body={...proposal,revision:1,decision:'counter'};
+ const body={...proposal,revision:1,decision:'counter',delivery:['mp3'],publicationVersion:id};
  assert.equal((await post(body)).status,400);
  assert.equal((await post({...body,price:350,publishing:50,terms:'New terms'})).status,200);
  assert.match(mail[0].text,/350.00[\s\S]*50%[\s\S]*New terms/);
- assert.equal((await post({decision:'accept',revision:2})).status,409);
- assert.equal((await post({decision:'confirm',revision:2})).status,200);
- assert.match(mail[1].text,/350.00/);
- assert.notEqual(mail[0].idempotencyKey,mail[1].idempotencyKey);
+ assert.equal((await post({...body,revision:2,publishing:50,delivery:['stems']})).status,409);
+ assert.equal((await post({decision:'confirm',revision:2})).status,400);
+ assert.equal((await post({...body,revision:2,publishing:50,terms:' '})).status,400);
+ assert.equal(mail.length,1);
 });
 test('Gmail errors preserve submitted offers and report uncertain decisions without retries',async()=>{
  const f=fixture(async()=>{throw Error('timeout');});

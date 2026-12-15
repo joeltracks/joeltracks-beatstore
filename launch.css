@@ -179,3 +179,14 @@
 #seller-offer-form {scroll-margin-top:120px}
 #seller-offer-form .offer-actions {display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:18px}
 #seller-offer-form input:read-only,#seller-offer-form textarea:read-only {color:var(--muted)}
+
+.offer-contact {display:grid;gap:5px;overflow-wrap:anywhere}
+.offer-contact a {width:fit-content;max-width:100%;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+.offer-contact svg {vertical-align:middle}
+
+.offer-contract fieldset {display:flex;gap:16px;flex-wrap:wrap;padding:14px;border:1px solid var(--line);border-radius:8px;margin:18px 0}
+.offer-contract textarea {white-space:pre-wrap}
+.proposal-review {max-width:760px;margin-inline:auto;overflow-wrap:anywhere}
+.proposal-review .admin-prewrap {line-height:1.65;white-space:pre-wrap}
+.proposal-review .staging-assent {margin:20px 0}
+.proposal-review .btn {margin-block:12px}

@@ -1,3 +1,4 @@
+import {randomToken,hash as digest} from './security.ts';
 import {sellerMailbox} from './gmail.ts';
 import type {DashboardDependencies, DashboardRepository} from './dashboard.ts';
 import {validateOffer} from './dashboard.ts';
@@ -5,7 +6,7 @@ import {UploadError} from './uploads.ts';
 
 type Terms = {price:number; publishing:number|null; master:number|null; terms:string};
 type Proposal = Terms & {artist:string; email:string; beatId:string};
-type Offer = Proposal & {title:string; id:string; reference:string; revision:number; status:string};
+type Offer = Proposal & {title:string; id:string; reference:string; revision:number; status:string; acceptedAt?:string};
 type Sender = DashboardDependencies['offerMail'];
 
 function summary(offer:Proposal, title:string, reference:string) {
@@ -38,32 +39,39 @@ export async function notifySeller(db:DashboardRepository, send:Sender, offer:Pr
   });
 }
 
-export async function decideOffer(db:DashboardRepository, send:Sender, hash:string, id:string, body:any) {
+export async function decideOffer(db:DashboardRepository, send:Sender, hash:string, id:string, body:any, origin:string) {
   if(!send)throw new UploadError('Email delivery is unavailable. No decision was saved.',503);
   const decision=body?.decision;
-  if(!['accept','counter','confirm','decline'].includes(decision)||!Number.isInteger(body.revision))
+  if(!['accept','counter','decline'].includes(decision)||!Number.isInteger(body.revision))
     throw new UploadError('Choose a decision and review the current offer.');
-  const {offers}=await db.data(hash) as {offers:Offer[]};
+  const {offers,catalog}=await db.data(hash) as {offers:Offer[];catalog:{id:string;publicationVersion:string;fileAvailability:Record<string,boolean>}[]};
   const offer=offers.find(item=>item.id===id);
-  if(!offer||offer.revision!==body.revision||!['Offer received','Counter offered'].includes(offer.status))
+  if(!offer||offer.revision!==body.revision||offer.acceptedAt||offer.status==='Declined')
     throw new UploadError('Refresh and review the latest offer before replying.',409);
-  if((decision==='accept'&&offer.status!=='Offer received')||(decision==='confirm'&&offer.status!=='Counter offered'))
-    throw new UploadError('Check the negotiation status before replying.',409);
-
   const counter=decision==='counter',declined=decision==='decline';
-  const status=counter?'Counter offered':declined?'Declined':'Terms agreed';
-  // Only a counterproposal can change terms. Identity and recipient always come from the inbox.
-  const values=validateOffer({...(counter?body:offer),status,revision:offer.revision},true);
-  if(counter&&values.price===offer.price&&values.master===offer.master&&values.publishing===offer.publishing&&values.terms===offer.terms)
-    throw new UploadError('Change the price, shares or terms before proposing new terms.');
-  const result=await db.updateOffer(hash,id,values,offer.revision) as {revision:number};
-  const subject=counter?'New terms proposed':declined?'Offer declined':decision==='confirm'?'Terms confirmed':'Offer accepted';
-  const next=counter?'Reply to this email to agree or suggest changes.':declined?'Thank you for considering Joel Tracks.':'Reply to this email to arrange the final agreement and payment.';
+  const status=declined?'Declined':'Counter offered';
+  // Seller acceptance preserves every financial term the buyer specified.
+  const proposal=counter?body:{...offer,terms:body.terms,publishing:offer.publishing??body.publishing,master:offer.master??body.master};
+  const values=validateOffer({...(declined?offer:proposal),status,revision:offer.revision},true);
+  const token=randomToken();
+  const snapshot:Record<string,unknown>={...values};
+  if(!declined){
+    const beat=catalog.find(item=>item.id===offer.beatId);
+    const delivery=['mp3','wav','stems'].filter(file=>Array.isArray(body.delivery)&&body.delivery.includes(file));
+    if(!beat||beat.publicationVersion!==body.publicationVersion||!delivery.length||delivery.length!==body.delivery.length||
+       delivery.some(file=>!beat.fileAvailability[file]))throw new UploadError('Review the current beat and select available files.',409);
+    if(!values.terms||values.publishing===null||values.master===null)throw new UploadError('Enter both splits and the full custom license terms.');
+    Object.assign(snapshot,{delivery,publicationVersion:beat.publicationVersion,tokenHash:await digest(token)});
+  }
+  const result=await db.updateOffer(hash,id,snapshot,offer.revision) as {revision:number;agreement:string};
+  const subject=declined?'Offer declined':counter?'New terms proposed':'Offer accepted';
+  const text=declined?['Offer declined for '+offer.title+'.','Thank you for considering Joel Tracks.',offer.reference]:
+    [subject+' for '+offer.title+'.','Review the beat and accept your custom license here:',
+     origin+'/#offer='+token,'Keep this link private. Reply to this email to request changes.',
+     'Acceptance does not process payment or release files.','',result.agreement];
   const delivery=await notify(send,{
     to:offer.email,subject:subject+' · Joel Tracks custom license',
-    idempotencyKey:offer.reference+'-decision-'+result.revision,
-    text:[subject+' for '+offer.title+'.',next,'','This negotiation does not grant usage rights or process payment.','',
-      summary({...offer,...values},offer.title,offer.reference),'','Joel Tracks'].join('\n')
+    idempotencyKey:offer.reference+'-decision-'+result.revision,text:text.join('\n')
   });
   return {revision:result.revision,status,delivery};
 }

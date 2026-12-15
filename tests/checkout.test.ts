@@ -438,3 +438,20 @@ test('unavailable, stale, wrong-pair and invalid rates block quotes before payme
     assert.equal(f.outgoing.length, 0);
   }
 });
+
+test('custom quote uses only the accepted proposal for this token, beat and email',async()=>{
+ const f=fixture(),token='a'.repeat(64);
+ const digest=await import('../server/security.ts').then(m=>m.hash(token));
+ const line={...items.items[0],tierId:'custom' as const,agreement:'Frozen terms',offerHash:digest};
+ f.db.quoteSources=async rows=>{
+   assert.deepEqual(rows,[{tierId:'custom',beatId:uuid(2),email:'buyer@example.test',offerHash:digest}]);
+   return {...items,items:[line]};
+ };
+ const data={...cart,items:[{tierId:'custom',beatId:uuid(2),price:1,agreement:'Forged',token}]};
+ const quote=await f.quote(data);
+ assert.equal(quote.items[0].agreement,'Frozen terms');
+ assert.equal(quote.totalCents,line.priceCents);
+ assert.equal(quote.items[0].offerHash,undefined);
+ assert.equal(JSON.stringify(quote).includes(token),false);
+ assert.equal((await f.send('/api/quotes',{...data,items:[{...data.items[0],token:''}]})).status,400);
+});

@@ -8,6 +8,7 @@ export interface DashboardRepository{
   saveSetting(hash:string,key:string,value:unknown,version:number):Promise<unknown>;
   beatTitle?(id:string):Promise<string|undefined>;
   createOffer(data:unknown,emailHash:string):Promise<{reference:string}>;
+  reviewProposal?(tokenHash:string,accept:boolean):Promise<unknown>;
   updateOffer(hash:string,id:string,data:unknown,version:number):Promise<unknown>;
   seen(hash:string,kind:string):Promise<void>;event(id:string,beatId:string,kind:string):Promise<void>;
 }
@@ -18,6 +19,8 @@ export interface DashboardDependencies{
 export function createDashboardRepository(url:string,key:string):DashboardRepository{
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}});
   async function rpc<T>(name:string,args:Record<string,unknown>={}):Promise<T>{const {data,error}=await db.rpc(name,args);if(error){
+    if(error.message.includes('PROPOSAL_UNAVAILABLE'))throw new UploadError('This offer is unavailable. Check your latest email or contact Joel Tracks.',410);
+    if(error.message.includes('PROPOSAL_INCOMPLETE'))throw new UploadError('Confirm available files, both splits and full contract terms.');
     if(error.code==='42501')throw new UploadError('Seller session expired. Sign in again.',401);
     if(error.message.includes('VERSION_CHANGED'))throw new UploadError('This record changed in another tab. Refresh and review it before saving.',409);
     if(error.message.includes('NOT_PUBLISHED'))throw new UploadError('Choose a currently published beat.',400);
@@ -30,7 +33,8 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
       return beats.find(beat=>beat.id===id)?.title;
     },
     createOffer:(data,emailHash)=>rpc('jt_submit_custom_offer',{p_data:data,p_email_hash:emailHash}),
-    updateOffer:(hash,id,data,version)=>rpc('jt_update_custom_offer',{p_hash:hash,p_id:id,p_data:data,p_version:version}),
+    reviewProposal:(tokenHash,accept)=>rpc('jt_review_proposal',{p_token_hash:tokenHash,p_accept:accept}),
+    updateOffer:(hash,id,data,version)=>rpc('jt_issue_proposal',{p_hash:hash,p_id:id,p_data:data,p_version:version}),
     seen:(hash,kind)=>rpc('jt_dashboard_seen',{p_hash:hash,p_kind:kind}),
     event:(id,beatId,kind)=>rpc('jt_record_beat_activity',{p_id:id,p_beat:beatId,p_kind:kind})};
 }

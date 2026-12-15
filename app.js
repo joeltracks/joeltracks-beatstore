@@ -17,6 +17,7 @@ function read(key, fallback) {
   try {return JSON.parse(localStorage.getItem('jt:store:'+key)) ?? fallback;} catch {return fallback;}
 }
 function save(key, value) {
+  if(key==='cart')value=value.filter(item=>item.tierId!=='custom');
   try {localStorage.setItem('jt:store:'+key,JSON.stringify(value));}
   catch {announce('Browser storage is unavailable. Changes apply to this session.');}
 }
@@ -51,13 +52,17 @@ function cartLicense(item) {
   const license=tier(item.tierId);
   if(item.tierId!=='custom')return license;
   const offer=offers.find(offer=>offer.id===item.offerId&&offer.revision===item.revision&&offer.status==='Terms agreed');
-  return offer?{...license,price:offer.price,offer}:null;
+  return offer?{...license,price:offer.price,files:offer.delivery.join(' + ').toUpperCase(),offer}:null;
 }
 function available(track, tierId) {
   return licenseAvailability(track,tier(tierId)).enabled;
 }
 const cartRows = () => cart.filter(item=>{
   const track=beat(item.beatId);
+  if(item.tierId==='custom'){
+    const proposal=cartLicense(item)?.offer;
+    return proposal&&proposal.beatId===track?.id&&track.publicationVersion===proposal.publicationVersion&&proposal.acceptedAt&&!proposal.ordered;
+  }
   return track?.status==='Published' && available(track,item.tierId) && cartLicense(item)?.price;
 });
 const cartPricing = (rows=cartRows()) => calculateBulkDeal(rows.map(item=>cartLicense(item).price));
@@ -123,6 +128,7 @@ function metric(id, type, delta=1) {
 function nav(html) {main.innerHTML=html;}
 function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
+  if(location.hash.startsWith('#offer='))capturePrivateOffer();
   const beatTransition=prepareBeatTransition(route());
   pendingSellerRefresh=false;
   const current=route();
