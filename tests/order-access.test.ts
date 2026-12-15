@@ -104,8 +104,8 @@ test('only a paid order session can read its frozen agreement, with escaped text
 test('PDF downloads are private, use the accepted snapshot and stay off when no renderer is configured', async () => {
   const x = setup();
   const agreement = {
-    id: 'beat-one', title: "Artist's beat", license: 'Basic License', text: 'Frozen terms — version 1',
-    templateVersion: '1', acceptedAt: fixture.paidAt, contentHash: 'b'.repeat(64), totalCents: 5000, buyerName: 'Buyer'
+    id: 'beat-one', title: "Artist's beat", license: 'Basic License', text: 'Frozen terms. IPI 01181829538. Signatures for optional later execution.',
+    templateVersion: 'jt-kenya-standard-v1', acceptedAt: fixture.paidAt, contentHash: 'b'.repeat(64), totalCents: 5000, buyerName: 'Buyer'
   };
   x.db.orderSnapshot = { ...fixture, agreements: [agreement] };
   let renders = 0;
@@ -137,7 +137,13 @@ test('PDF downloads are private, use the accepted snapshot and stay off when no 
   const bytes = Buffer.from(await pdf.arrayBuffer());
   assert.match(bytes.subarray(0, 10).toString('ascii'), /^%PDF-1\./);
   assert.equal(pdf.headers.get('Content-Length'), String(bytes.length));
-  assert.match((await get(agreementPath, cookie)).headers.get('Content-Type')!, /^text\/html/);
+  const html = await get(agreementPath, cookie);
+  assert.match(html.headers.get('Content-Type')!, /^text\/html/);
+  const terms = await html.text();
+  assert.match(terms, /Payment verified/);
+  assert.match(terms, /License expires/);
+  assert.match(terms, /IPI 01181829538/);
+  assert.match(terms, /Signatures for optional later execution/);
 
   x.db.paid = false;
   assert.equal((await get(pdfPath, cookie)).status, 404);

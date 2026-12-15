@@ -6,6 +6,8 @@ Review copy for Basic, Premium and Unlimited
 
 The licensor is **ERICK GATUNA MBUGUA, trading as Joel Tracks**, reachable at joeltracks2000@gmail.com. The licensee is the individual or entity identified in the signed order. The order and the selected license schedule form part of this agreement.
 
+**Licensor mailing address:** 248, EGERTON, 20115, KENYA
+
 | Order detail | Agreed value |
 | --- | --- |
 | Licensee legal name and email | [Name and email] |
@@ -16,7 +18,7 @@ The licensor is **ERICK GATUNA MBUGUA, trading as Joel Tracks**, reachable at jo
 | Effective date and expiry | [Verified payment date and tenth anniversary] |
 | Disclosed third-party material and restrictions | [List each item and its clearance status or record that none was disclosed] |
 
-The license takes effect when both parties have signed and payment is verified. The license fee is separate from royalties. The ten-year term is measured from verified payment.
+The license takes effect when checkout acceptance is recorded and payment is verified. The license fee is separate from royalties. The ten-year term is measured from verified payment.
 
 ## 2. Rights granted
 
@@ -62,9 +64,9 @@ On expiry or termination, stop new exploitation under this license and promptly 
 
 Send written notices to the parties’ email addresses in this agreement or a replacement address given in writing. A delivery failure notice calls for another available means of delivery. The laws of Kenya govern this agreement. The parties will try to resolve disputes for 30 days after receipt of written notice. Either party may then bring the dispute before a competent Kenyan court, subject to mandatory rights and jurisdiction rules. Either party may seek urgent relief during that period. Changes require both parties’ written agreement.
 
-## 8. Signatures
+## 8. Optional signatures after checkout
 
-By signing, each party agrees to the identified order, selected schedule and this agreement. A person signing for an entity confirms their authority to bind it.
+Checkout records the licensee’s acceptance of the identified order, selected schedule and this agreement. The parties may sign a copy afterward. A person signing for an entity confirms their authority to bind it.
 
 | Party | Name and capacity | Signature | Date |
 | --- | --- | --- | --- |

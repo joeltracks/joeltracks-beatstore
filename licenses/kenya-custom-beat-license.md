@@ -4,7 +4,9 @@ Review copy for negotiated offers, including verified major-label releases
 
 ## 1. Parties and offer schedule
 
-This agreement is between **ERICK GATUNA MBUGUA, trading as Joel Tracks** (joeltracks2000@gmail.com), and the licensee identified below. Complete this schedule before signing. The signed schedule defines the grant and payment obligations.
+This agreement is between **ERICK GATUNA MBUGUA, trading as Joel Tracks** (joeltracks2000@gmail.com), and the licensee identified below. Complete this schedule before signing. The accepted schedule defines the grant and payment obligations.
+
+**Licensor mailing address:** 248, EGERTON, 20115, KENYA
 
 | Deal detail | Agreed value |
 | --- | --- |
@@ -24,13 +26,13 @@ This agreement is between **ERICK GATUNA MBUGUA, trading as Joel Tracks** (joelt
 | Third-party material, collaborator rights and known restrictions | [List each disclosure and clearance status or record that none was disclosed] |
 | Additional agreed terms | [Details] |
 
-No standard-tier publishing or master percentage is incorporated into this agreement. Record the negotiated percentages and identify each recipient. When using a verified major-label placement to offer the 95/5 exception, include the contracting entity and authority for the specific release in the schedule. Any agreed exception becomes part of this agreement through the signed schedule.
+No standard-tier publishing or master percentage is incorporated into this agreement. Record the negotiated percentages and identify each recipient. When using a verified major-label placement to offer the 95/5 exception, include the contracting entity and authority for the specific release in the schedule. Any agreed exception becomes part of this agreement through the accepted schedule.
 
 For performing rights organization (PRO) registration of the new composition, list the producer under the legal name **ERICK GATUNA MBUGUA** with **IPI 01181829538**. Record the publishing shares agreed in this contract and use any separate publisher information only if confirmed by that publisher.
 
 ## 2. Grant and delivery
 
-Joel Tracks grants the rights in the signed schedule when both parties have signed and the agreed payment is verified, unless the signed schedule specifies a later effective date. Joel Tracks retains rights in the beat except to the extent the parties expressly agree otherwise. The licensee may use the beat only within that grant. Delivery includes the agreed files and signed agreement. Any assignment or exclusive grant must expressly identify the rights, existing licenses and applicable restrictions.
+Joel Tracks grants the rights in the accepted schedule when checkout acceptance is recorded and the agreed payment is verified, unless the accepted schedule specifies a later effective date. Joel Tracks retains rights in the beat except to the extent the parties expressly agree otherwise. The licensee may use the beat only within that grant. Delivery includes the agreed files and accepted agreement. Any assignment or exclusive grant requires a separately signed agreement that identifies the rights, existing licenses and applicable restrictions.
 
 ## 3. Third-party clearance
 
@@ -48,7 +50,7 @@ Either party may give written notice identifying a material breach and the remed
 
 Send notices to the parties’ notice email addresses or a replacement address given in writing. If delivery fails, use another available means of delivery. Kenyan law governs. The parties will try to resolve disputes for 30 days after receipt of written notice, after which either may file in a competent Kenyan court, subject to mandatory rights and jurisdiction rules. Either party may seek urgent relief during that period. Record changes in a signed written amendment.
 
-## 7. Signatures
+## 7. Optional signatures after checkout
 
 Each party agrees to this specific offer revision and its completed schedule. Anyone signing on behalf of an entity confirms their authority to bind it.
 

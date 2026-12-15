@@ -18,10 +18,21 @@ export async function preparePurchaseConfirmations(queue: PurchaseConfirmationQu
 export function purchasedAgreementFields(order: AccessOrder, agreement: AccessAgreement) {
   const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: order.currency, currencyDisplay: 'code' })
     .format(agreement.totalCents / 100);
+  const dates: [string, string][] = [];
+  if (agreement.templateVersion.startsWith('jt-kenya-')) {
+    const paid = new Date(order.paidAt);
+    dates.push(['Payment verified', paid.toISOString()]);
+    if (agreement.templateVersion === 'jt-kenya-standard-v1') {
+      const expires = new Date(paid);
+      expires.setUTCFullYear(paid.getUTCFullYear() + 10);
+      if (expires.getUTCMonth() !== paid.getUTCMonth()) expires.setUTCDate(0);
+      dates.push(['License expires', expires.toISOString()]);
+    }
+  }
   return [
     ['Order', order.reference], ['Buyer', agreement.buyerName], ['License fee', amount],
     ['Accepted', new Date(agreement.acceptedAt).toISOString()], ['Template version', agreement.templateVersion],
-    ['Accepted quote hash', agreement.contentHash]
+    ['Accepted quote hash', agreement.contentHash], ...dates
   ] as const;
 }
 
