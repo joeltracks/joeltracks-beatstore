@@ -14,6 +14,12 @@ Implemented November 23, 2026, for the approved owner account. The seller dashbo
 
 Library load failures show a retry action instead of continuously requesting the API and hiding the upload form behind an indefinite loading message. Successful retries clear the failure state. Browser UI source regression checks cover this recovery path and the visible upload/edit entry points.
 
+## Duplicate files
+
+The dashboard compares SHA-256 fingerprints of equal-sized files before starting a transfer. A match on a current MP3, WAV or stems ZIP, or an active upload on another beat, shows the beat title. **Open existing beat** reveals its files and clears library filters while keeping the editor intact. Use **Resume** for an interrupted transfer or select different content for a replacement. Cover artwork can be shared between beats.
+
+The server repeats the check after reserving an upload and before opening the R2 transfer. If the match is found only then or after MP3 conversion, the private draft may already exist. Reselecting a verified WAV can regenerate a missing MP3 without transferring the WAV again. This check compares exact file bytes. A re-export or a change to embedded tags can produce a different fingerprint. Detached and superseded versions are excluded.
+
 ## WAV conversion and editor stability
 
 The November 23 request supersedes the original no-transcoding preference. `seller-audio-worker.js` reads bounded chunks of RIFF/WAVE audio and uses the separately loaded, unmodified `lamejs` 1.2.1 encoder. Supported inputs are mono/stereo PCM 8/16/24/32-bit and IEEE float 32/64-bit WAV, including supported WAVE_FORMAT_EXTENSIBLE subtypes, at 8–192 kHz. The encoder targets 320 kbps; MP3 format constraints can lower the bitrate for low sample rates. High input sample rates are resampled by the encoder. No tag, shortening or level normalization is added. Float samples outside the PCM range are clipped when converted to 16-bit samples for encoding.

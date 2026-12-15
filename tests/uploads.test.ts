@@ -73,6 +73,38 @@ test('only the authenticated seller gets a signed image for the current verified
   }
   assert.equal(signed.length,1);
 });
+test('the server rejects duplicate audio on the same or another beat before allocating R2 storage',async()=>{
+  const f=fixture(),original=await start(f);
+  const other=crypto.randomUUID();
+  f.drafts.beats.set(other,{...f.drafts.beats.get(original.beatId)!,title:'Another beat'});
+  const copy={kind:'mp3',filename:'different-name.mp3',size:original.bytes.length,sha256:sha(original.bytes)};
+  async function blocked(id:string,pending:boolean){
+    const response=await f.app.fetch(req('beats/'+id+'/uploads',copy),env);
+    assert.equal(response.status,409);
+    assert.deepEqual((await response.json()).duplicateBeat,{id:original.beatId,title:'Private test draft',pending});
+    assert.equal(f.objects.writes,1);
+    assert(![...f.drafts.assets.values()].some(a=>a.status==='initializing'));
+  }
+  await blocked(other,true);
+  assert.equal((await finish(f,original)).status,200);
+  await blocked(other,false);
+  await blocked(original.beatId,false);
+  assert.equal(original.asset.is_current,true);
+  const newContent={...copy,sha256:sha(Buffer.from('ID3another'))};
+  assert.equal((await f.app.fetch(req('beats/'+other+'/uploads',newContent),env)).status,200);
+});
+test('covers can be shared across beats and inactive uploads do not block a new transfer',async()=>{
+  const f=fixture(),original=await start(f);
+  const other=crypto.randomUUID();
+  f.drafts.beats.set(other,{...f.drafts.beats.get(original.beatId)!});
+  original.asset.expires_at=new Date(0).toISOString();
+  const copy={kind:'mp3',filename:'file.mp3',size:original.bytes.length,sha256:sha(original.bytes)};
+  assert.equal((await f.app.fetch(req('beats/'+other+'/uploads',copy),env)).status,200);
+  const cover={...copy,kind:'cover',filename:'art.jpg'};
+  for(const id of [original.beatId,other]){
+    assert.equal((await f.app.fetch(req('beats/'+id+'/uploads',cover),env)).status,200);
+  }
+});
 test('selected and incomplete files do not enable any license package',async()=>{const f=fixture(),a=await start(f);const before=await f.app.fetch(req('beats'),env);assert.deepEqual((await before.json()).beats[0].fileAvailability,{mp3:false,wav:false,stems:false});const result=await f.app.fetch(req('uploads/'+a.id+'/complete',{}),env);assert.equal(result.status,409);assert.equal(f.drafts.assets.get(a.id)!.status,'uploading');});
 test('verified multipart files alone become current; no object key leaks in list/status',async()=>{const f=fixture(),a=await start(f);assert.equal((await finish(f,a)).status,200);const r=await f.app.fetch(req('beats'),env),text=await r.text();assert(!text.includes('staging/')&&!text.includes('beats/'));assert.deepEqual(JSON.parse(text).beats[0].fileAvailability,{mp3:true,wav:false,stems:false});assert.equal(f.objects.objects.has(a.asset.staging_key),false);assert.equal((await f.app.fetch(req('uploads/'+a.id+'/complete',{}),env)).status,200);});
 test('corrupted bytes and format spoofing fail verification and never activate a tier',async()=>{for(const bytes of [Buffer.from('WRONGbytes'),Buffer.from('ID3fixture')]){const f=fixture(),a=await start(f,bytes);if(bytes.toString().startsWith('ID3'))a.bytes=Buffer.from('ID3altered');assert.equal((await finish(f,a)).status,400);assert.equal(f.drafts.assets.get(a.id)!.status,'failed');assert.equal(f.drafts.assets.get(a.id)!.is_current,false);}});

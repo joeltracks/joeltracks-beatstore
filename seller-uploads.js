@@ -7,7 +7,7 @@ const bytesLabel=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' 
 const sellerQueuedFiles=new Map(),sellerFileStates=new Map();
 const sellerFileHashes=new WeakMap();
 let sellerAutoStartTimer,coverLinksLoadedAt=0;
-function resetSellerFileSelection(){clearTimeout(sellerAutoStartTimer);sellerQueuedFiles.clear();sellerFileStates.clear();}
+function resetSellerFileSelection(){clearTimeout(sellerAutoStartTimer);sellerQueuedFiles.clear();sellerFileStates.clear();uploadRun.duplicateBeat=null;}
 function sellerMissingDetails(form){
   const fields=form.elements,missing=[];
   if(!fields.namedItem('title').value.trim())missing.push('beat title');
@@ -28,9 +28,63 @@ function setSellerFileState(kind,file,status,detail){
 }
 function queueSellerFile(form,input){
   const file=input.files?.[0],kind=input.name;if(!file||!Object.hasOwn(fileLabels,kind))return;
-  if(!uploadRun.active){uploadRun.message='';uploadRun.outcome='idle';uploadFeedback();}
+  if(!uploadRun.active){uploadRun.message='';uploadRun.outcome='idle';uploadRun.duplicateBeat=null;uploadFeedback();}
   sellerQueuedFiles.set(kind,file);sellerFileStates.set(kind,{file,status:'queued',detail:uploadRun.active?'Queued — uploads next':'Selected — preparing upload'});showSellerFileFeedback();
   if(!uploadRun.active)return startSellerFiles(form);
+}
+async function matchingSellerFile(beatId,kind,file){
+  // Most files need no preflight hashing. Only equal-sized files can be identical.
+  const candidates=[];
+  for(const beat of sellerBeatData.beats){
+    if(kind==='cover'&&beat.id!==beatId)continue;
+    for(const asset of beat.assets){
+      if(asset.kind!==kind||asset.size!==file.size)continue;
+      const verified=asset.current&&asset.status==='ready';
+      const pending=beat.id!==beatId&&['initializing','uploading','verifying'].includes(asset.status)&&Date.parse(asset.expiresAt)>Date.now();
+      if(verified||pending)candidates.push({id:beat.id,title:beat.title,pending,sha256:asset.sha256});
+    }
+  }
+  if(!candidates.length)return null;
+  const digest=await checksum(file);
+  return candidates.find(candidate=>candidate.sha256===digest);
+}
+function duplicateFileError(match,kind,file){
+  const error=new Error('Duplicate file');
+  error.duplicateBeat={id:match.id,title:match.title,pending:match.pending};
+  error.duplicateKind=kind;error.duplicateFile=file;
+  return error;
+}
+function showSellerDuplicate(error){
+  const {duplicateBeat:match,duplicateKind:kind,duplicateFile:file}=error;
+  uploadRun.duplicateBeat=match;
+  const reason=match.pending?'An upload of this file is already in progress for':'This file is already saved on';
+  uploadRun.message=reason+' “'+match.title+'”. '+(match.pending?'Resume that upload or choose a different file.':'Choose a different file or open the existing beat.');
+  if(sellerQueuedFiles.get(kind)===file)sellerQueuedFiles.delete(kind);
+  if(sellerFileStates.get(kind)?.file===file)sellerFileStates.delete(kind);
+  const input=document.getElementById('seller-beat-form')?.elements.namedItem(kind);
+  if(input?.files?.[0]===file)input.value='';
+}
+function openDuplicateBeat(){
+  const id=uploadRun.duplicateBeat?.id;
+  if(!id||!sellerBeatData?.beats.some(beat=>beat.id===id)){
+    sellerMessage('Reload the saved beats to find the matching file.');return;
+  }
+  libraryFilters={...defaultLibraryFilters};
+  sellerSelectedDraftId=id;
+  refreshSellerDraftCards();
+  const tile=document.getElementById('draft-files-'+id)?.previousElementSibling;
+  tile?.focus({preventScroll:true});
+  tile?.scrollIntoView({block:'start',behavior:prefersQuietMotion()?'instant':'smooth'});
+}
+async function checkSellerSelection(beatId,files){
+  for(const [kind,file] of files){
+    if(file.size>sellerBeatData.limits[kind])continue;
+    const match=await matchingSellerFile(beatId,kind,file);
+    if(!match)continue;
+    // Re-selecting a verified WAV can restore a missing MP3 without transferring the WAV again.
+    if(match.id===beatId&&kind==='wav'&&!sellerBeatData.beats.find(b=>b.id===beatId)?.fileAvailability?.mp3)continue;
+    throw duplicateFileError(match,kind,file);
+  }
 }
 async function startSellerFiles(form,{saveDetails=false,publish=false}={}){
   if(uploadRun.active||!form?.isConnected||route()!=='studio-catalog')return;
@@ -57,7 +111,10 @@ async function startSellerFiles(form,{saveDetails=false,publish=false}={}){
   // Reuse the same upsert ID if the connection drops after the server saves the draft.
   const draftId=form.dataset.id||(form.dataset.draftId??=crypto.randomUUID());
   return runUploads(async()=>{
-    // Persist the draft before any expensive conversion, hashing or multipart transfer.
+    // Block known duplicates before creating an empty draft or starting conversion.
+    await checkSellerSelection(draftId,sellerQueuedFiles);
+    if(uploadRun.stopped||sellerView.stage!=='ready')throw new Error('Selection cancelled.');
+    uploadRun.phase='save';uploadRun.message='Saving a private draft…';uploadFeedback();
     const {id}=await sellerAPI('beats',{id:draftId,title:data.get('title'),genre:data.get('genre'),bpm:Number(data.get('bpm')),key:data.get('key'),tags:String(data.get('tags')).split(',').map(t=>t.trim()).filter(Boolean)});
     if(sellerView.stage!=='ready')throw new Error('Sign in again to continue.');
     uploadRun.draftSaved=true;
@@ -66,19 +123,31 @@ async function startSellerFiles(form,{saveDetails=false,publish=false}={}){
     const heading=document.getElementById('beat-editor-title');if(heading)heading.textContent='Edit '+data.get('title');
     while(sellerQueuedFiles.size){
       uploadRun.phase='prepare';uploadRun.message='Draft saved. Preparing files…';uploadFeedback();
+      await checkSellerSelection(id,sellerQueuedFiles);
       let batch=[...sellerQueuedFiles].map(([kind,file])=>({kind,file}));sellerQueuedFiles.clear();
+      const sourceWav=!batch.some(item=>item.kind==='mp3')&&batch.find(item=>item.kind==='wav');
       try{
         if(uploadRun.stopped)throw new Error('Upload paused. Retry the queued files when ready.');
         batch=await prepareSellerFiles(batch);if(uploadRun.stopped)throw new Error('Upload paused. Retry the queued files when ready.');
+        if(sourceWav){
+          const generated=batch.find(item=>item.kind==='mp3');
+          const match=await matchingSellerFile(id,'mp3',generated.file);
+          if(match&&match.id!==id)throw duplicateFileError(match,'wav',sourceWav.file);
+        }
         for(const [index,{file,kind}] of batch.entries()){
           uploadRun.fileIndex=index+1;if(uploadRun.stopped)throw new Error('Upload paused. Retry the queued files when ready.');
           setSellerFileState(kind,file,'uploading','Uploading and verifying…');
-          await sendFile(file,id,kind);setSellerFileState(kind,file,'ready','Uploaded and verified');
+          const reused=await sendFile(file,id,kind);
+          setSellerFileState(kind,file,'ready',reused===true?'Already verified — reused':'Uploaded and verified');
         }
       }catch(error){
         if(sellerView.stage!=='ready'){resetSellerFileSelection();throw error;}
         for(const {kind,file} of batch){
           const current=sellerFileStates.get(kind);
+          if(sourceWav&&error.duplicateKind==='wav'&&kind==='mp3'){
+            if(current?.file===file)sellerFileStates.delete(kind);
+            continue;
+          }
           if((current?.file===file&&current.status==='ready')||sellerQueuedFiles.has(kind))continue;
           sellerQueuedFiles.set(kind,file);setSellerFileState(kind,file,'error','Not finished — '+error.message);
         }
@@ -119,10 +188,13 @@ function uploadFeedback(){
   const el=document.getElementById('upload-progress');if(!el)return;
   el.dataset.outcome=uploadRun.outcome||'idle';
   if(!uploadRun.active&&!uploadRun.message){el.replaceChildren();delete el.dataset.layout;return;}
-  const layout=String(uploadRun.active)+':'+uploadRun.phase;
+  const layout=String(uploadRun.active)+':'+uploadRun.phase+':'+Boolean(uploadRun.duplicateBeat);
   if(el.dataset.layout!==layout){
     el.dataset.layout=layout;
     el.innerHTML='<p data-upload-status role="status" aria-live="polite"></p>'+(uploadRun.active?'<div class="upload-progress-heading"><strong data-upload-phase></strong><span data-upload-percent></span></div><progress aria-label="File upload progress"></progress><p class="access-help" data-upload-detail></p>'+(['save','verify','publish','refresh'].includes(uploadRun.phase)?'':'<button type="button" class="btn secondary" data-upload-action="pause">'+(uploadRun.phase==='convert'?'Cancel conversion':'Pause upload')+'</button>'):sellerBeatError?'<button type="button" class="btn secondary" data-upload-action="refresh">Reload saved beats</button>':'');
+  }
+  if(!uploadRun.active&&uploadRun.duplicateBeat&&!el.querySelector('[data-upload-action="open-duplicate"]')){
+    el.insertAdjacentHTML('beforeend','<button type="button" class="text-link" data-upload-action="open-duplicate">Open existing beat '+icon('arrow',16)+'</button>');
   }
   const status=el.querySelector('[data-upload-status]'),message=uploadRun.message+(sellerBeatError?' The saved-beat list could not refresh. Reload it to see the latest file status.':'');if(status.textContent!==message)status.textContent=message;
   const progress=el.querySelector('progress');if(progress){
@@ -308,6 +380,7 @@ function sellerLibraryContent(){
   return '<div class="seller-page-heading"><div class="page-title"><p class="section-label">Your private catalog</p><h1>Beat library</h1><p>Add beats and edit their audio, artwork and details. Uploads and edits stay private until you publish them.</p></div><div class="seller-library-actions"><button class="btn" type="button" data-upload-action="new" '+(uploadRun.active?'disabled':'')+'>'+icon('upload',18)+' Add a beat</button><button class="btn secondary" type="button" data-upload-action="library-list">Saved beats ('+beats.length+')</button></div></div>'+ (sellerBeatError?'<p role="status">'+escapeHTML(sellerBeatError)+' <button class="text-link" type="button" data-upload-action="refresh">Retry</button></p>':'')+(!sellerBeatData.storageAvailable?'<div class="callout"><p>Upload storage is not configured yet.</p></div>':'')+'<section class="panel seller-upload-panel" aria-labelledby="beat-editor-title" tabindex="-1"><div class="panel-heading"><h2 id="beat-editor-title">'+(editing?'Edit '+escapeHTML(editing.title):'Add a beat')+'</h2>'+(editing?'<button class="text-link" type="button" data-upload-action="new" '+(uploadRun.active?'disabled':'')+'>Add another beat</button>':'')+'</div><form id="seller-beat-form" data-id="'+escapeHTML(editing?.id||'')+'"><div class="field-grid">'+input('title','Beat title *','text','required maxlength="100"')+'<label class="field">Category *<select name="genre" required><option value="">Choose category</option>'+categories.map(c=>'<option '+(editing?.genre===c?'selected':'')+'>'+escapeHTML(c)+'</option>').join('')+'</select></label>'+input('bpm','BPM *','number','required min="1" max="400" step="1"')+input('key','Musical key','text','maxlength="70"')+'<label class="field wide">Searchable tags<input name="tags" value="'+escapeHTML(editing?.tags.join(', ')||'')+'" maxlength="650" placeholder="soulful, late night, guitar"><small>Comma separated, up to 16 tags.</small></label></div><h3>Upload or replace files</h3><p class="access-help">Choose a file to start uploading automatically. Fields marked * are required first. You can select more files while an upload runs; they will queue next. Leaving a field empty keeps an existing file. Replacements take effect only after verification.</p><div class="field-grid">'+files+'</div><div id="seller-file-feedback" aria-live="polite">'+sellerFileFeedbackHTML()+'</div><div id="upload-progress"></div><p class="access-help">Basic needs MP3. Premium needs MP3 + WAV. Unlimited also needs stems. Files enable tiers only after verification. Removing a file changes availability for this draft; retained versions are not deleted.</p>'+sellerEditorActions()+'<p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p></form></section><section class="seller-draft-list" aria-label="Saved beat drafts" tabindex="-1">'+cards+'</section>';
 }
 async function checksum(file){
+  if(sellerFileHashes.has(file))return sellerFileHashes.get(file);
   const hasher=await hashwasm.createSHA256();hasher.init();uploadRun.phase='hash';uploadRun.total=file.size;uploadRun.loaded=0;uploadRun.message='Checking '+file.name+'…';uploadFeedback();
   for(let offset=0;offset<file.size;offset+=4194304){if(uploadRun.stopped)throw new Error('Upload paused. Reselect the same file to resume.');hasher.update(new Uint8Array(await file.slice(offset,offset+4194304).arrayBuffer()));uploadRun.loaded=Math.min(offset+4194304,file.size);uploadFeedback();}
   const sha256=hasher.digest('hex');sellerFileHashes.set(file,sha256);return sha256;
@@ -326,7 +399,12 @@ async function sendFile(file,beatId,kind,resume){
   if(!resume)resume=sellerBeatData.beats.find(beat=>beat.id===beatId)?.assets.find(asset=>asset.kind===kind&&['uploading','verifying'].includes(asset.status));
   let id=resume?.id;
   if(resume&&sha256!==resume.sha256)throw new Error('This is a different file. Select the original '+resume.filename+' to resume, or cancel that upload.');
-  if(!id)({id}=await sellerAPI('beats/'+beatId+'/uploads',{kind,filename:file.name,size:file.size,sha256}));
+  if(!id){
+    const beat=sellerBeatData.beats.find(beat=>beat.id===beatId);
+    if(beat?.assets.some(a=>a.kind===kind&&a.current&&a.status==='ready'&&a.sha256===sha256))return true;
+    try{({id}=await sellerAPI('beats/'+beatId+'/uploads',{kind,filename:file.name,size:file.size,sha256}));}
+    catch(error){if(error.duplicateBeat)throw duplicateFileError(error.duplicateBeat,kind,file);throw error;}
+  }
   const status=await sellerAPI('uploads/'+id);if(status.status==='ready')return;
   const completed=new Map(status.parts.map(p=>[p.part,p.size])),size=status.partSize,count=Math.ceil(file.size/size);
   uploadRun.phase='upload';uploadRun.total=file.size;uploadRun.loaded=0;uploadRun.message='Uploading '+file.name+'…';uploadFeedback();
@@ -356,7 +434,7 @@ function uploadControlsBusy(busy,publishing=false){
 async function runUploads(work,mode='resume'){
   if(uploadRun.active)return;
   const message={resume:'Resuming upload…',draft:'Saving draft…',publish:'Saving beat details before publishing…',upload:'Upload started. Saving a private draft…'}[mode];
-  Object.assign(uploadRun,{active:true,stopped:false,draftSaved:false,message,phase:mode==='resume'?'prepare':'save',loaded:0,total:1,fileIndex:0,fileCount:0,outcome:'working'});sellerError='';
+  Object.assign(uploadRun,{active:true,stopped:false,draftSaved:false,duplicateBeat:null,message,phase:mode==='resume'?'prepare':'save',loaded:0,total:1,fileIndex:0,fileCount:0,outcome:'working'});sellerError='';
   let failed=false;
   try{
     uploadFeedback();uploadControlsBusy(true,mode==='publish');
@@ -369,7 +447,9 @@ async function runUploads(work,mode='resume'){
   }
   catch(error){
     failed=true;uploadRun.outcome='error';
-    if(uploadRun.phase==='save'){
+    if(error.duplicateBeat&&sellerView.stage==='ready'){
+      showSellerDuplicate(error);
+    }else if(uploadRun.phase==='save'){
       uploadRun.message='Draft save could not be confirmed. '+error.message+' Try again.';
       for(const [kind,file] of sellerQueuedFiles)setSellerFileState(kind,file,'error','Waiting for the draft to save');
     }else if(uploadRun.phase==='publish'){
@@ -432,6 +512,7 @@ document.addEventListener('invalid',event=>{
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-upload-action]');if(!button)return;const action=button.dataset.uploadAction,id=button.dataset.id;
   if(action==='reset-filters'){updateDraftFilters(button);return;}
+  if(action==='open-duplicate'){openDuplicateBeat();return;}
   if(action==='select-draft'||action==='close-draft'){toggleSellerDraft(button);return;}
   if(action==='open-new'){resetSellerFileSelection();sellerEditingId='';return;}
   if(action==='library-list'){const list=document.querySelector('.seller-draft-list');list?.focus({preventScroll:true});list?.scrollIntoView({behavior:prefersQuietMotion()?'instant':'smooth',block:'start'});return;}

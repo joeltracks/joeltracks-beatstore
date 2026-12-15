@@ -13,7 +13,11 @@ async function sellerAPI(path,data,retry=0){
   const response=await fetch('/api/seller/'+path,{method:data===undefined?'GET':'POST',keepalive:path==='beats'&&data!==undefined,credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   if(response.status===409&&response.headers.get('Retry-After')==='1'&&retry<2){await new Promise(resolve=>setTimeout(resolve,1000));return sellerAPI(path,data,retry+1);}
   let result;try{result=await response.json();}catch{throw new Error('Seller sign-in is temporarily unavailable.');}
-  if(!response.ok){const error=new Error(result.error||'Please try again.');error.status=response.status;throw error;}
+  if(!response.ok){
+    const error=new Error(result.error||'Please try again.');error.status=response.status;
+    if(response.status===409&&result.duplicateBeat)error.duplicateBeat=result.duplicateBeat;
+    throw error;
+  }
   return result;
 }
 function recoveryPanel(stage){

@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createSHA256 } from 'hash-wasm';
+import { createHash } from 'node:crypto';
 
 const uploads = await readFile(new URL('../seller-uploads.js', import.meta.url), 'utf8');
 const auth = await readFile(new URL('../seller-auth.js', import.meta.url), 'utf8');
@@ -9,7 +11,7 @@ const management=await readFile(new URL('../seller-workspace.js',import.meta.url
 function workspace() {
   const timers = [], clicks = [], events = {}, windowEvents = {};
   const ctx = vm.createContext({
-    crypto,
+    crypto,hashwasm:{createSHA256},
     document: { hidden: false, addEventListener(name, handler) { (events[name] ||= []).push(handler); if (name === 'click') clicks.push(handler); }, getElementById() { return null; } },
     window: { addEventListener(name, handler) { (windowEvents[name] ||= []).push(handler); } }, setTimeout(fn) { timers.push(fn); }, clearTimeout() {},setInterval(){},
     escapeHTML: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -333,6 +335,49 @@ test('publishing rejection preserves a saved draft and explains the missing file
   assert.match(progressEvents.at(-1).message,/Draft saved.*verified MP3/);
   assert.equal(progressEvents.at(-1).outcome,'error');
   assert.equal(form.dataset.id,'saved-beat-id');
+});
+
+function existingFile(kind,bytes){
+  return {kind,size:bytes.length,status:'ready',current:true,filename:'old.'+kind,sha256:createHash('sha256').update(bytes).digest('hex')};
+}
+
+test('renamed copies stop before saving, converting or uploading and a different file of the same size works',async()=>{
+  const {ctx,choose,uploads,saves,progressEvents,run}=automaticUploadWorkspace();
+  ctx.libraryData.beats=[{id:'match',title:'Original',assets:[existingFile('wav','RIFFaudio')]}];
+  let conversions=0;
+  ctx.convertSellerWav=async()=>{conversions++;return new File(['ID3new'],'converted.mp3');};
+  await choose('wav',new File(['RIFFaudio'],'renamed.wav'));
+  assert.equal(saves.length+uploads.length+conversions,0);
+  assert.equal(run('sellerQueuedFiles.size'),0);
+  assert.equal(run('uploadRun.duplicateBeat.id'),'match');
+  assert.match(progressEvents.at(-1).message,/Original/);
+  await choose('wav',new File(['RIFFother'],'renamed.wav'));
+  assert.equal(conversions,1);
+  assert.equal(saves.length,1);
+  assert.deepEqual(uploads.map(u=>u.kind),['wav','mp3']);
+  assert.equal(run('uploadRun.duplicateBeat'),null);
+});
+
+test('an MP3 matching another beat after conversion stops the WAV batch before transfer',async()=>{
+  const {ctx,choose,uploads,run}=automaticUploadWorkspace();
+  ctx.libraryData.beats=[{id:'match',title:'Original',assets:[existingFile('mp3','ID3audio')]}];
+  ctx.convertSellerWav=async()=>new File(['ID3audio'],'converted.mp3');
+  await choose('wav',new File(['RIFFnew'],'source.wav'));
+  assert.equal(uploads.length,0);
+  assert.equal(run('sellerQueuedFiles.size'),0);
+  assert.equal(run('uploadRun.duplicateBeat.id'),'match');
+});
+
+test('an identical upload on this beat is blocked while its own interrupted upload can resume',async()=>{
+  const {ctx,form,choose,uploads,saves}=automaticUploadWorkspace();
+  form.dataset.id='saved-beat-id';
+  const asset=existingFile('mp3','ID3audio');
+  ctx.libraryData.beats=[{id:form.dataset.id,title:'Current',assets:[asset]}];
+  await choose('mp3',new File(['ID3audio'],'renamed.mp3'));
+  assert.equal(saves.length+uploads.length,0);
+  Object.assign(asset,{current:false,status:'uploading',expiresAt:new Date(Date.now()+60000).toISOString()});
+  await choose('mp3',new File(['ID3audio'],'renamed.mp3'));
+  assert.equal(uploads.length,1);
 });
 
 test('file selection starts automatically with visible started/completed states, without pressing Save',async()=>{

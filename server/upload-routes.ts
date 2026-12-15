@@ -1,11 +1,25 @@
 import type { Hono, Context } from 'hono';
 import type { Bindings } from './app.ts';
-import { createUploadRepository, createUploadStorage, UploadError, partSize, uploadLimits, validateBeat, validateFile, validId, type UploadRepository, type UploadStorage, type Asset, type UploadPart } from './uploads.ts';
+import { createUploadRepository, createUploadStorage, UploadError, partSize, uploadLimits, validateBeat, validateFile, validId, type UploadRepository, type UploadStorage, type Asset, type UploadPart, type AssetInput } from './uploads.ts';
 import { publicationRepository,publicationConfigured,publicationStorage,storageConfigured } from './publication-routes.ts';
 import type { PublicationDependencies, PublicationStorage } from './publications.ts';
 export interface UploadDependencies extends PublicationDependencies {uploadRepository?:UploadRepository;uploadStorage?:UploadStorage;}
 type C=Context<{Bindings:Bindings}>;
 export type SellerGuard=(c:C,action:(hash:string)=>Promise<Response>)=>Promise<Response>;
+
+type ListedAsset={id:string;kind:string;sha256:string;status:string;current:boolean;expiresAt:string};
+function duplicateBeat(beats:unknown[],input:AssetInput){
+  for(const beat of beats as {id:string;title:string;assets:ListedAsset[]}[]){
+    if(input.kind==='cover'&&beat.id!==input.beatId)continue;
+    for(const asset of beat.assets){
+      if(asset.id===input.id||asset.kind!==input.kind||asset.sha256!==input.sha256)continue;
+      const verified=asset.current&&asset.status==='ready';
+      const pending=['initializing','uploading','verifying'].includes(asset.status)&&Date.parse(asset.expiresAt)>Date.now();
+      if(verified||pending)return {id:beat.id,title:beat.title,pending};
+    }
+  }
+  return null;
+}
 
 // Sign covers in the authenticated list so parallel image loads never contend for the seller session.
 async function draftCoverUrl(beat:Record<string,unknown>,storage?:PublicationStorage){
@@ -58,9 +72,19 @@ export function registerUploadRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerG
   app.post('/api/seller/beats/:beatId/uploads',c=>execute(c,async(hash,db,s)=>{
     const beatId=c.req.param('beatId');if(!validId(beatId))throw new UploadError('Invalid beat ID.');
     const input=validateFile(await c.req.json()),id=crypto.randomUUID(),stagingKey=`staging/${beatId}/${id}`;
-    await db.begin(hash,{...input,id,beatId,stagingKey});
+    const reservation={...input,id,beatId,stagingKey};
+    await db.begin(hash,reservation);
     let uploadId:string|undefined;
-    try{uploadId=await s.create(stagingKey,input.contentType);if(!await db.transition(hash,id,'start',{uploadId}))throw new Error('UPLOAD_STATE_CHANGED');}
+    try{
+      // Reserve first so concurrent tabs see one another before either sends file bytes.
+      const duplicate=duplicateBeat(await db.list(hash),reservation);
+      if(duplicate){
+        if(!await db.transition(hash,id,'abort'))throw new Error('UPLOAD_STATE_CHANGED');
+        return c.json({error:'This file already belongs to “'+duplicate.title+'”.',duplicateBeat:duplicate},409);
+      }
+      uploadId=await s.create(stagingKey,input.contentType);
+      if(!await db.transition(hash,id,'start',{uploadId}))throw new Error('UPLOAD_STATE_CHANGED');
+    }
     catch(e){if(uploadId)await s.abort(stagingKey,uploadId).catch(()=>{});await db.transition(hash,id,'abort').catch(()=>{});throw e;}
     return c.json({id,partSize,partCount:Math.ceil(input.size/partSize)});
   }));
