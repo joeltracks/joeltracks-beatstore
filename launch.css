@@ -49,6 +49,9 @@
 .seller-upload-panel input[type=file] {max-width:100%;font-size:14px;min-height:48px}
 .seller-upload-panel .field small {font-size:12px;line-height:1.6;color:var(--muted)}
 .seller-upload-panel h3 {margin-block:24px 12px}
+.seller-editor-actions {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-top:20px}
+.seller-editor-actions .btn {min-width:144px}
+@media(max-width:600px){.seller-editor-actions .btn {flex:1 1 144px}}
 .seller-draft-list {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;margin-top:32px;container-type:inline-size}
 .seller-draft-list h2 {margin:0;font-size:var(--text-h4)}
 .seller-draft-list [hidden] {display:none}

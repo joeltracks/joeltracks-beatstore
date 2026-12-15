@@ -9,7 +9,8 @@ let sellerLoadEpoch=0;
 let sellerLastCheck=0;
 function sellerMessage(text){const status=document.getElementById('seller-status');if(status)status.textContent=text;}
 async function sellerAPI(path,data,retry=0){
-  const response=await fetch('/api/seller/'+path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
+  // Let an in-flight metadata save finish on tab close. Never persist publish requests or file bytes this way.
+  const response=await fetch('/api/seller/'+path,{method:data===undefined?'GET':'POST',keepalive:path==='beats'&&data!==undefined,credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   if(response.status===409&&response.headers.get('Retry-After')==='1'&&retry<2){await new Promise(resolve=>setTimeout(resolve,1000));return sellerAPI(path,data,retry+1);}
   let result;try{result=await response.json();}catch{throw new Error('Seller sign-in is temporarily unavailable.');}
   if(!response.ok){const error=new Error(result.error||'Please try again.');error.status=response.status;throw error;}

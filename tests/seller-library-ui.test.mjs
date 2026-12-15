@@ -9,6 +9,7 @@ const management=await readFile(new URL('../seller-workspace.js',import.meta.url
 function workspace() {
   const timers = [], clicks = [], events = {}, windowEvents = {};
   const ctx = vm.createContext({
+    crypto,
     document: { hidden: false, addEventListener(name, handler) { (events[name] ||= []).push(handler); if (name === 'click') clicks.push(handler); }, getElementById() { return null; } },
     window: { addEventListener(name, handler) { (windowEvents[name] ||= []).push(handler); } }, setTimeout(fn) { timers.push(fn); }, clearTimeout() {},setInterval(){},
     escapeHTML: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -249,6 +250,90 @@ function automaticUploadWorkspace({valid=true}={}){
   const choose=(kind,file)=>{form.files[kind]=file;return workspaceState.events.change[0]({target:{form,type:'file',name:kind,files:[file],dataset:{}}});};
   return {...workspaceState,form,feedback,status,progressEvents,saves,uploads,choose};
 }
+
+test('Publish saves the latest metadata and waits for all verification before updating the catalog',async()=>{
+  const {ctx,events,form,run,progressEvents}=automaticUploadWorkspace();
+  vm.runInContext(await readFile(new URL('../seller-publishing.js',import.meta.url),'utf8'),ctx);
+  const calls=[];
+  ctx.sellerAPI=async(path,body)=>{calls.push(path);if(path==='beats'){assert.equal(body.title,'Last edit');return {id:'latest'};}return {};};
+  ctx.sendFile=async(file,id,kind)=>calls.push('verified '+kind+' '+id);
+  ctx.refreshPublishedCatalog=async()=>calls.push('catalog');
+  form.values.title='Last edit';form.files.mp3=new File(['ID3fixture'],'new.mp3');
+  const submit=()=>events.submit[0]({target:form,submitter:{dataset:{beatAction:'publish'}},preventDefault(){}});
+  await Promise.all([submit(),submit()]);
+  assert.deepEqual(calls,['beats','verified mp3 latest','beats/latest/publish','catalog']);
+  assert.match(progressEvents.at(-1).message,/Published/);
+  assert.equal(run('sellerEditingId'),'latest');
+});
+
+test('Save to drafts and implicit keyboard submission keep changes private and reuse the same draft',async()=>{
+  const {form,events,saves,progressEvents,run}=automaticUploadWorkspace();
+  const buttons=run('sellerEditorActions()');
+  assert.match(buttons,/data-beat-action="draft".*Save to drafts.*data-beat-action="publish".*Publish/);
+  assert.doesNotMatch(buttons,/Save beat details/);
+  await events.submit[0]({target:form,submitter:{dataset:{beatAction:'draft'}},preventDefault(){}});
+  assert.match(progressEvents.at(-1).message,/Saved to drafts/);
+  form.values.bpm='110';
+  await events.submit[0]({target:form,preventDefault(){}});
+  assert.equal(saves.length,2);
+  assert.equal(saves[1].id,'saved-beat-id');
+  assert.equal(saves[1].bpm,110);
+  assert.equal(progressEvents.at(-1).outcome,'success');
+});
+
+test('only private metadata saves may finish in the background after the tab closes',async()=>{
+  const {ctx,run}=workspace();
+  const requests=[];
+  ctx.fetch=async(url,options)=>{requests.push(options.keepalive);return {ok:true,status:200,json:async()=>({})};};
+  await run("sellerAPI('beats',{title:'Private'})");
+  await run("sellerAPI('beats')");
+  await run("sellerAPI('beats/example/publish',{})");
+  await run("sellerAPI('uploads/example/complete',{})");
+  assert.deepEqual(requests,[true,false,false,false]);
+});
+
+test('a cancelled conversion has a saved private draft before it starts',async()=>{
+  const {ctx,choose,saves,form,progressEvents,uploads}=automaticUploadWorkspace();
+  let savedBeforeConversion=false;
+  ctx.convertSellerWav=async()=>{savedBeforeConversion=saves.length===1&&form.dataset.id==='saved-beat-id';throw new Error('Conversion cancelled');};
+  await choose('wav',new File(['RIFF'],'draft.wav'));
+  assert(savedBeforeConversion);
+  assert.equal(uploads.length,0);
+  assert.match(progressEvents.at(-1).message,/Draft saved.*Conversion cancelled/);
+});
+
+test('an unconfirmed metadata save is retried with the same ID and never publishes',async()=>{
+  const {ctx,form,events,progressEvents}=automaticUploadWorkspace();
+  const attempts=[];
+  ctx.sellerAPI=async(path,body)=>{attempts.push([path,body.id]);throw new Error('Disconnected');};
+  const submit=()=>events.submit[0]({target:form,submitter:{dataset:{beatAction:'publish'}},preventDefault(){}});
+  await submit();await submit();
+  assert.match(attempts[0][1],/^[a-f0-9-]{36}$/);
+  assert.deepEqual(attempts,[['beats',attempts[0][1]],['beats',attempts[0][1]]]);
+  assert.match(progressEvents.at(-1).message,/Draft save could not be confirmed/);
+});
+
+test('a failed file or abandoned editor prevents a requested publication',async()=>{
+  for(const interrupt of ['fail','leave']){
+    const {ctx,form,events,progressEvents}=automaticUploadWorkspace();
+    let published=false;
+    ctx.changeSellerPublication=async()=>{published=true;};
+    ctx.sendFile=async()=>{if(interrupt==='fail')throw new Error('File rejected');form.isConnected=false;};
+    form.files.mp3=new File(['ID3fixture'],'beat.mp3');
+    await events.submit[0]({target:form,submitter:{dataset:{beatAction:'publish'}},preventDefault(){}});
+    assert.equal(published,false);assert.equal(form.dataset.id,'saved-beat-id');
+    assert.match(progressEvents.at(-1).message,/Draft saved/);
+  }
+});
+
+test('publishing rejection preserves a saved draft and explains the missing file',async()=>{
+  const {ctx,events,form,progressEvents}=automaticUploadWorkspace();
+  ctx.changeSellerPublication=async()=>{throw new Error('A verified MP3 is required.');};
+  await events.submit[0]({target:form,submitter:{dataset:{beatAction:'publish'}},preventDefault(){}});
+  assert.match(progressEvents.at(-1).message,/Draft saved.*verified MP3/);
+  assert.equal(progressEvents.at(-1).outcome,'error');
+  assert.equal(form.dataset.id,'saved-beat-id');
+});
 
 test('file selection starts automatically with visible started/completed states, without pressing Save',async()=>{
   const {choose,feedback,saves,uploads,progressEvents,run}=automaticUploadWorkspace();
