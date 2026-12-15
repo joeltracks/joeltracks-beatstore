@@ -9,12 +9,15 @@ import type {SellerAuth,SellerRepository} from '../server/seller-auth.ts';
 const id='10000000-0000-4000-8000-000000000001';
 const env:Bindings={APP_ORIGIN:'https://store.example',SELLER_SESSION_SECRET:'dashboard-test-secret'.repeat(4)};
 const token='d'.repeat(64),cookie='__Host-jt-seller='+token,ownerHash=await hash(token),payload=await seal(env.SELLER_SESSION_SECRET!,{accessToken:'test',refreshToken:'test'});
-function fixture(){
+import type {TransactionalEmail} from '../server/resend.ts';
+const proposal={beatId:id,artist:'Artist',email:'private@example.test',price:200,publishing:null,master:80,terms:'Discuss release plans'};
+function fixture(offerMail?:(message:TransactionalEmail)=>Promise<string>){
+ const saved={...proposal,id,reference:'JT-OFFER-TEST',title:'Stylish',revision:1,status:'Offer received'};
  let mfa=true;const writes:unknown[][]=[];
  const auth:SellerAuth={async login(){throw Error('unused');},async inspect(tokens){return {tokens,identity:{id:'owner',email:'joeltracks2000@gmail.com',confirmed:true,aal:mfa?'aal2':'aal1',authSessionId:'session'},factors:[{id:'factor',verified:true}]};},async enroll(){throw Error('unused');},async verify(){throw Error('unused');},async logout(){}};
  const sessions:SellerRepository={async rate(){return true;},async create(){return true;},async acquire(h){return h===ownerHash?{payload,userId:'owner',authSessionId:'session',mfa}:null;},async save(){return true;},async revoke(){},async overview(){return {paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]};}};
- const db:DashboardRepository={async data(){return {offers:[{email:'private@example.test'}]};},async settings(){return {licenses:initialLicenseSettings,feature:{beatId:'',label:'Featured beat',version:1}};},async saveSetting(...args){writes.push(args);return {version:2};},async createOffer(...args){writes.push(args);return {reference:'JT-OFFER-TEST'};},async updateOffer(...args){writes.push(args);return {revision:2};},async seen(...args){writes.push(args);},async event(...args){writes.push(args);}};
- return {app:createApp({sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,setMfa:(v:boolean)=>mfa=v};
+ const db:DashboardRepository={async data(){return {offers:[saved]};},async settings(){return {licenses:initialLicenseSettings,feature:{beatId:'',label:'Featured beat',version:1}};},async saveSetting(...args){writes.push(args);return {version:2};},async createOffer(...args){writes.push(args);return {reference:'JT-OFFER-TEST'};},async beatTitle(){return 'Stylish';},async updateOffer(...args){writes.push(args);Object.assign(saved,args[2]);return {revision:++saved.revision};},async seen(...args){writes.push(args);},async event(...args){writes.push(args);}};
+ return {app:createApp({offerMail,sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,setMfa:(v:boolean)=>mfa=v};
 }
 const request=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
 test('restored management requires owner MFA and same-origin writes',async()=>{
@@ -62,4 +65,43 @@ test('license validation retains approved file packages and rejects invalid shar
  assert.throws(()=>validateLicense({...initialLicenseSettings.basic,version:1,publishing:101}));
  assert.throws(()=>validateLicense({...initialLicenseSettings.basic,version:1,delivery:[]}));
  assert.throws(()=>validateOffer({beatId:id,artist:'A',email:'bad',price:50,publishing:null,master:null,terms:''}));
+});
+
+test('custom licenses notify the owner and accept only stored terms once',async()=>{
+ const mail:TransactionalEmail[]=[];
+ const f=fixture(async message=>{mail.push(message);return 'queued';});
+ const post=(body:object)=>f.app.fetch(request('/api/seller/offers/'+id,body),env);
+ assert.equal((await f.app.fetch(request('/api/offers',{...proposal,email:'a@example.org,b@example.org'},''),env)).status,400);
+ assert.equal(mail.length,0);
+ const response=await f.app.fetch(request('/api/offers',proposal,''),env);
+ assert.deepEqual(await response.json(),{reference:'JT-OFFER-TEST'});
+ assert.equal(mail[0].to,'joeltracks2000@gmail.com');
+ for(const field of [proposal.artist,proposal.email,proposal.terms,'Stylish','200.00','80%','/#studio-offers'])assert.ok(mail[0].text.includes(field));
+ const body={decision:'accept',revision:1,email:'other@example.test',price:1};
+ assert.deepEqual(await (await post(body)).json(),{status:'Terms agreed',revision:2,delivery:'submitted'});
+ assert.equal(mail[1].to,proposal.email);
+ assert.match(mail[1].text,/200.00/);
+ assert.equal((await post(body)).status,409);
+ assert.equal((await post({...body,revision:2})).status,409);
+ assert.equal(mail.length,2);
+});
+test('counterproposals require changes and confirmation after buyer reply',async()=>{
+ const mail:TransactionalEmail[]=[];
+ const f=fixture(async message=>{mail.push(message);return 'queued';});
+ const post=(body:object)=>f.app.fetch(request('/api/seller/offers/'+id,body),env);
+ const body={...proposal,revision:1,decision:'counter'};
+ assert.equal((await post(body)).status,400);
+ assert.equal((await post({...body,price:350,publishing:50,terms:'New terms'})).status,200);
+ assert.match(mail[0].text,/350.00[\s\S]*50%[\s\S]*New terms/);
+ assert.equal((await post({decision:'accept',revision:2})).status,409);
+ assert.equal((await post({decision:'confirm',revision:2})).status,200);
+ assert.match(mail[1].text,/350.00/);
+ assert.notEqual(mail[0].idempotencyKey,mail[1].idempotencyKey);
+});
+test('Gmail errors preserve submitted offers and report uncertain decisions without retries',async()=>{
+ const f=fixture(async()=>{throw Error('timeout');});
+ assert.equal((await f.app.fetch(request('/api/offers',proposal,''),env)).status,200);
+ const res=await f.app.fetch(request('/api/seller/offers/'+id,{decision:'decline',revision:1}),env);
+ assert.deepEqual(await res.json(),{revision:2,status:'Declined',delivery:'unconfirmed'});
+ assert.equal(f.writes.length,2);
 });

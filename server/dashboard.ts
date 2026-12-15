@@ -6,11 +6,15 @@ export const featureLabels=['Featured beat','Beat of the month','Top played','To
 export interface DashboardRepository{
   data(hash:string):Promise<unknown>;settings():Promise<unknown>;
   saveSetting(hash:string,key:string,value:unknown,version:number):Promise<unknown>;
+  beatTitle?(id:string):Promise<string|undefined>;
   createOffer(data:unknown,emailHash:string):Promise<{reference:string}>;
   updateOffer(hash:string,id:string,data:unknown,version:number):Promise<unknown>;
   seen(hash:string,kind:string):Promise<void>;event(id:string,beatId:string,kind:string):Promise<void>;
 }
-export interface DashboardDependencies{dashboardRepository?:DashboardRepository;}
+export interface DashboardDependencies{
+  dashboardRepository?:DashboardRepository;
+  offerMail?:(email:import('./resend.ts').TransactionalEmail)=>Promise<string>;
+}
 export function createDashboardRepository(url:string,key:string):DashboardRepository{
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}});
   async function rpc<T>(name:string,args:Record<string,unknown>={}):Promise<T>{const {data,error}=await db.rpc(name,args);if(error){
@@ -21,6 +25,10 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     throw new Error('DASHBOARD_DATABASE_UNAVAILABLE');}return data as T;}
   return{data:hash=>rpc('jt_seller_dashboard',{p_hash:hash}),settings:()=>rpc('jt_store_settings'),
     saveSetting:(hash,key,value,version)=>rpc('jt_save_store_setting',{p_hash:hash,p_key:key,p_value:value,p_version:version}),
+    async beatTitle(id){
+      const beats=await rpc<{id:string;title:string}[]>('jt_public_catalog');
+      return beats.find(beat=>beat.id===id)?.title;
+    },
     createOffer:(data,emailHash)=>rpc('jt_submit_custom_offer',{p_data:data,p_email_hash:emailHash}),
     updateOffer:(hash,id,data,version)=>rpc('jt_update_custom_offer',{p_hash:hash,p_id:id,p_data:data,p_version:version}),
     seen:(hash,kind)=>rpc('jt_dashboard_seen',{p_hash:hash,p_kind:kind}),
@@ -41,6 +49,6 @@ export function validateOffer(data:any,update=false){
   if(!data||(!update&&!validId(data.beatId)))throw new UploadError('Choose a published beat.');
   const values={price:price(data.price),publishing:percent(data.publishing,true),master:percent(data.master,true),terms:text(data.terms,4000)};
   if(update){if(!['Offer received','Counter offered','Terms agreed','Declined'].includes(data.status)||!Number.isInteger(data.revision)||data.revision<1)throw new UploadError('Choose a valid offer status and revision.');return {...values,status:data.status};}
-  const email=text(data.email,254,true).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new UploadError('Enter a valid email address.');
+  const email=text(data.email,254,true).toLowerCase();if(!/^[^\s@<>()\[\],;:"\\\x00-\x1f\x7f]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))throw new UploadError('Enter a valid email address.');
   return {...values,beatId:data.beatId,artist:text(data.artist,100,true),email};
 }

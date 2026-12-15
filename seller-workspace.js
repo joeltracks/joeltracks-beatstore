@@ -21,8 +21,39 @@ function managementPayments(){
  const tally=(sellerManagement.salesByBeat||[]).filter(b=>Number(b.count)>0&&b.title.toLowerCase().includes(sellerPurchaseSearch.toLowerCase()));
  return '<section class="panel"><h2>Payment status</h2><p class="access-help">Recorded amounts by status. Processing is not connected yet; this is not an available-balance statement.</p><div class="admin-payment-chart"><svg viewBox="0 0 180 180" role="img" aria-label="'+escapeHTML(sellerCurrency)+' payments by status"><circle cx="90" cy="90" r="65" fill="none" stroke="var(--line)" stroke-width="15"/>'+arcs+'<text x="90" y="86" text-anchor="middle" fill="currentColor" font-size="16">'+escapeHTML(managementMoney(total,sellerCurrency))+'</text><text x="90" y="108" text-anchor="middle" fill="currentColor" font-size="11">Recorded amount</text></svg><ul class="admin-payment-legend">'+groups.map(g=>'<li><span><i style="background:'+g.color+'"></i>'+escapeHTML(g.status[0].toUpperCase()+g.status.slice(1))+'</span><strong>'+escapeHTML(managementMoney(g.cents,sellerCurrency))+'</strong></li>').join('')+'</ul></div></section><section class="panel"><h2>Recent transactions</h2>'+managementTable(['Order / beat','Amount','Status'],payments.map(p=>['<strong>'+escapeHTML(p.reference)+'</strong><small class="table-sub">'+(p.items||[]).map(i=>escapeHTML(i.title)+' · '+escapeHTML(i.license)).join('<br>')+'</small>',escapeHTML(managementMoney(p.cents,p.currency)),escapeHTML(p.status)]))+'</section><section class="panel"><div class="panel-heading"><div><h2>Purchases by beat</h2><p class="access-help">At least one paid sale is required. Pending and refunded orders are excluded.</p></div><label class="field">Find a beat<input id="seller-purchase-search" type="search" value="'+escapeHTML(sellerPurchaseSearch)+'"></label></div>'+ (tally.length?managementTable(['Beat','Paid purchases'],tally.map(b=>[escapeHTML(b.title)+(b.id?'':'<small class="table-sub">Older record · no beat ID</small>'),formatCount(b.count)])):empty('No recorded sales match','Only beats with a paid purchase appear here.'))+'</section>';
 }
-function managementOfferList(){return (sellerManagement.offers||[]).map(o=>'<article class="panel"><div class="panel-heading"><div><span class="subtle-label">'+escapeHTML(o.status)+(o.unread?' · New':'')+'</span><h2>'+escapeHTML(o.title)+'</h2><p>'+escapeHTML(o.artist)+' · '+cash(o.price)+'</p></div><button class="btn secondary small" type="button" data-admin-action="offer-edit" data-id="'+escapeHTML(o.id)+'">Edit negotiation</button></div><p><a href="mailto:'+escapeHTML(o.email)+'">'+escapeHTML(o.email)+'</a></p><p class="access-help">Artist publishing: '+(o.publishing===null?'To negotiate':Number(o.publishing)+'%')+' · Artist master: '+(o.master===null?'To negotiate':Number(o.master)+'%')+' · Revision '+Number(o.revision)+'</p><p class="admin-prewrap">'+escapeHTML(o.terms)+'</p><small class="admin-reference">'+escapeHTML(o.reference)+'</small></article>').join('')||empty('No custom offers yet','Submitted offers will appear here with an unread notification.');}
-function managementOfferEditor(){const o=(sellerManagement.offers||[]).find(o=>o.id===sellerOfferEditing);if(!o)return '';return '<section class="panel"><h2>Negotiate '+escapeHTML(o.title)+'</h2><p class="access-help">These are internal negotiation records. Saving does not notify the buyer, accept a contract or create a paid order.</p><form id="seller-offer-form" data-id="'+escapeHTML(o.id)+'" data-version="'+o.revision+'"><div class="field-grid"><label class="field">Price (USD)<input name="price" type="number" min="0.01" max="1000000" step=".01" required value="'+o.price+'"></label><label class="field">Status<select name="status">'+['Offer received','Counter offered','Terms agreed','Declined'].map(s=>'<option '+(s===o.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+['publishing','master'].map(k=>'<label class="field">Artist '+k+' share (%)<input name="'+k+'" type="number" min="0" max="100" step=".01" value="'+(o[k]??'')+'"></label>').join('')+'<label class="field wide">Negotiation terms<textarea name="terms" rows="6" maxlength="4000">'+escapeHTML(o.terms)+'</textarea></label></div><button class="btn" type="submit">Save negotiation</button> <button class="text-link" type="button" data-admin-action="offer-close">Close editor</button><p class="form-status" role="status" id="seller-offer-status"></p></form></section>';}
+function managementOfferList(){
+  return (sellerManagement.offers||[]).map(o=>{
+    const open=['Offer received','Counter offered'].includes(o.status);
+    const action=open?'<button class="btn secondary small" type="button" data-admin-action="offer-edit" data-id="'+escapeHTML(o.id)+'">Review &amp; reply</button>':'';
+    return '<article class="panel"><div class="panel-heading"><div><span class="subtle-label">'+escapeHTML(o.status)+(o.unread?' · New':'')+'</span><h2>'+escapeHTML(o.title)+'</h2><p>'+escapeHTML(o.artist)+' · '+cash(o.price)+'</p></div>'+action+'</div><p><a href="mailto:'+escapeHTML(o.email)+'">'+escapeHTML(o.email)+'</a></p><p class="access-help">Artist publishing: '+(o.publishing===null?'To negotiate':Number(o.publishing)+'%')+' · Artist master: '+(o.master===null?'To negotiate':Number(o.master)+'%')+' · Revision '+Number(o.revision)+'</p><p class="admin-prewrap">'+escapeHTML(o.terms)+'</p><small class="admin-reference">'+escapeHTML(o.reference)+'</small></article>';
+  }).join('')||empty('No custom offers yet','Submitted offers will appear here with an unread notification.');
+}
+function managementOfferEditor(){
+  const o=(sellerManagement.offers||[]).find(o=>o.id===sellerOfferEditing);
+  if(!o)return '';
+  const accept=o.status==='Offer received'?'<option value="accept">Accept offer</option>':'<option value="confirm">Confirm buyer agreed by email</option>';
+  return '<section class="panel"><h2>Reply about '+escapeHTML(o.title)+'</h2>'+
+    '<form id="seller-offer-form" data-id="'+escapeHTML(o.id)+'" data-version="'+o.revision+'">'+
+    '<p>To '+escapeHTML(o.artist)+' · '+escapeHTML(o.email)+'</p>'+
+    '<p class="access-help">Your decision and the terms below will be emailed to the buyer. They can reply by email. No payment or license will be issued.</p>'+
+    '<div class="field-grid"><label class="field">Decision<select required name="decision"><option value="">Choose a response</option>'+accept+'<option value="counter">Propose new terms</option><option value="decline">Decline offer</option></select></label>'+
+    '<label class="field">Price (USD)<input readonly name="price" type="number" min="0.01" max="1000000" step=".01" required value="'+o.price+'"></label>'+
+    ['publishing','master'].map(k=>'<label class="field">Artist '+k+' share (%)<input readonly name="'+k+'" type="number" min="0" max="100" step=".01" placeholder="Open to negotiation" value="'+(o[k]??'')+'"></label>').join('')+
+    '<label class="field wide">Release plans and terms<textarea readonly name="terms" rows="5" maxlength="4000">'+escapeHTML(o.terms)+'</textarea></label></div>'+
+    '<div class="offer-actions"><button class="btn" type="submit" disabled>Email decision</button><button class="text-link" type="button" data-admin-action="offer-close">Cancel</button></div><p class="form-status" role="status" id="seller-offer-status"></p></form></section>';
+}
+document.addEventListener('change',event=>{
+  const select=event.target;
+  if(select.form?.id!=='seller-offer-form'||select.name!=='decision')return;
+  const form=select.form;
+  form.querySelectorAll('input,textarea').forEach(field=>{
+    field.readOnly=select.value!=='counter';
+    if(field.readOnly)field.value=field.defaultValue;
+  });
+  const button=form.querySelector('[type="submit"]');
+  button.disabled=!select.value;
+  button.textContent=({accept:'Accept and email buyer',counter:'Email new terms',decline:'Decline and email buyer',confirm:'Confirm and email buyer'})[select.value]||'Email decision';
+});
 function managementFeature(){const s=sellerManagement.settings.feature,options=sellerManagement.catalog||[];return '<section class="panel"><h2>Storefront spotlight</h2><form id="seller-feature-form" data-version="'+s.version+'"><label class="field">Featured beat<select name="beatId"><option value="">Automatic · newest published beat</option>'+options.map(b=>'<option value="'+escapeHTML(b.id)+'" '+(b.id===s.beatId?'selected':'')+'>'+escapeHTML(b.title)+'</option>').join('')+'</select></label><label class="field">Feature label<select name="label">'+['Featured beat','Beat of the month','Top played','Top seller'].map(label=>'<option '+(label===s.label?'selected':'')+'>'+label+'</option>').join('')+'</select></label><p class="access-help">Labels are selected by you. “Top played” and “Top seller” do not verify a ranking.</p><button class="btn" type="submit">Save featured beat</button><p id="seller-feature-status" role="status" class="form-status"></p></form></section>';}
 function managementLicenses(){
  const settings=sellerManagement.settings.licenses,t=settings[sellerLicenseEditing]||settings.basic,custom=t.id==='custom';
@@ -60,7 +91,9 @@ document.addEventListener('click',async event=>{
  const action=button.dataset.adminAction;
  try{
   if(action==='refresh'){await loadSellerManagement({render:true});return;}
-  if(action==='offer-edit'){sellerOfferEditing=button.dataset.id;renderSellerWorkspace();return;}
+  if(action==='offer-edit'){sellerOfferEditing=button.dataset.id;renderSellerWorkspace();
+    const form=document.getElementById('seller-offer-form');
+    form?.scrollIntoView({block:'start'});form?.elements.decision.focus({preventScroll:true});return;}
   if(action==='offer-close'){sellerOfferEditing='';renderSellerWorkspace();return;}
   if(action==='seen'){await sellerAPI('seen',{kind:button.dataset.kind});await loadSellerManagement({render:true});}
  }catch(error){sellerMessage(error.message);}
@@ -72,10 +105,25 @@ document.addEventListener('submit',async event=>{
  try{const number=k=>Number(data.get(k)),optional=k=>data.get(k)===''?null:number(k);let path,body;
   if(form.id==='seller-feature-form'){path='settings/feature';body={beatId:data.get('beatId'),label:data.get('label'),version:Number(form.dataset.version)};}
   else if(form.id==='seller-license-form'){path='settings/license';body={id:form.dataset.id,version:Number(form.dataset.version),price:number('price'),publishing:number('publishing'),major:number('major'),indie:number('indie'),delivery:data.getAll('delivery'),grant:data.get('grant'),limits:data.get('limits'),terms:data.get('terms')};}
-  else{path='offers/'+form.dataset.id;body={revision:Number(form.dataset.version),price:number('price'),publishing:optional('publishing'),master:optional('master'),status:data.get('status'),terms:data.get('terms')};}
+  else{path='offers/'+form.dataset.id;body={revision:Number(form.dataset.version),price:number('price'),publishing:optional('publishing'),master:optional('master'),decision:data.get('decision'),terms:data.get('terms')};status.textContent='Saving and emailing the buyer…';form.querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=true);}
   const result=await sellerAPI(path,body);if(result.version)form.dataset.version=result.version;if(result.revision)form.dataset.version=result.revision;
+  if(form.id==='seller-offer-form'){
+    const offer=sellerManagement.offers.find(o=>o.id===form.dataset.id);
+    if(offer)Object.assign(offer,{price:body.price,publishing:body.publishing,master:body.master,terms:body.terms,status:result.status,revision:result.revision,unread:false});
+    if(sellerOfferEditing===form.dataset.id)sellerOfferEditing='';
+    if(route()==='studio-offers'){
+      renderSellerWorkspace();
+      const report=document.getElementById('seller-live-report');
+      const notice=document.createElement('p');
+      notice.className='form-status';notice.setAttribute('role','status');
+      report.before(notice);
+      notice.textContent=result.status+'. '+(result.delivery==='submitted'?'Gmail accepted the email to '+offer.email+'.':'Decision saved. Email delivery is unconfirmed. Check Gmail Sent before contacting '+offer.email+' directly.');
+      notice.scrollIntoView({block:'nearest'});
+    }
+    await loadSellerManagement();return;
+  }
   await loadSellerManagement();status.textContent='Saved.';if(typeof refreshPublishedCatalog==='function'&&form.id!=='seller-offer-form')await refreshPublishedCatalog();
- }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+ }catch(error){status.textContent=error.message;}finally{button.disabled=false;if(form.id==='seller-offer-form')form.querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=false);}
 });
 // Only changed reporting panels refresh. Upload, license and negotiation forms are never polled/redrawn.
 setInterval(()=>{if(!document.hidden&&!document.activeElement?.matches('input,select,textarea')&&sellerView.stage==='ready'&&['studio','studio-stats','studio-payments','studio-offers'].includes(route())&&!sellerOfferEditing)loadSellerManagement().catch(()=>{sellerChecked=false;loadSeller();});},30000);

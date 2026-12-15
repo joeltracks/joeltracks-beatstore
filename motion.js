@@ -68,7 +68,7 @@ function updateFrame(time) {
   header.style.setProperty('--page-progress',String(distance>0?clamp(scroll/distance):0));
   if(tools)tools.style.setProperty('--tools-docked',String(clamp(toolsSpring.value)));
   let dialogMoving=false;
-  if(dialog.open){
+  if(dialog.open&&!dialog.querySelector(".license-options")){
     dialogMoving=stepSpring(dialogSpring,delta,closingDialog ? .22 : .29);
     const progress=clamp(dialogSpring.value);
     dialog.style.transform='translate3d(0,'+((1-progress)*14).toFixed(3)+'px,0) scale('+(.98+progress*.02).toFixed(5)+')';
@@ -150,7 +150,7 @@ function connectView() {
   requestFrame();
 }
 function closeDialog() {
-  if(reducedMotion.matches){dialog.close();return;}
+  if(reducedMotion.matches||dialog.querySelector(".license-options")){dialog.close();return;}
   closingDialog=true;
   dialogSpring.target=0;
   requestFrame();
@@ -159,6 +159,10 @@ function closeDialog() {
 document.addEventListener('jt:render',connectView);
 document.addEventListener('jt:dialog',event=>{
   closingDialog=false;
+  if(dialog.querySelector(".license-options")){
+    dialog.style.transform=dialog.style.opacity="";
+    return;
+  }
   if(!event.detail?.wasOpen){
     dialogSpring.value=0;
     dialogSpring.velocity=0;

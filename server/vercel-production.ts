@@ -33,6 +33,7 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
     await orders.salesReady() === true);
   const submit = clientId && clientSecret && refreshToken ? createGmailSender({ clientId, clientSecret, refreshToken }) : undefined;
   const dependencies = {
+    offerMail: submit,
     sellerRecovery: submit && base.SUPABASE_PUBLISHABLE_KEY
       ? createSellerRecovery(database, base.SUPABASE_PUBLISHABLE_KEY, base.SUPABASE_SECRET_KEY, submit) : undefined,
     repository,

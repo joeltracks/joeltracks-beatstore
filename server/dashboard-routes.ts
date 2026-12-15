@@ -4,6 +4,7 @@ import type {Bindings} from './app.ts';
 import type {SellerGuard} from './upload-routes.ts';
 import {createDashboardRepository,validateFeature,validateLicense,validateOffer,type DashboardDependencies} from './dashboard.ts';
 import {validId,UploadError} from './uploads.ts';
+import {decideOffer,notifySeller} from './offer-mail.ts';
 import {keyedHash} from './security.ts';
 export function dashboardConfigured(env:Bindings,d:DashboardDependencies){return Boolean(d.dashboardRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
 export function dashboardRepository(env:Bindings,d:DashboardDependencies){return d.dashboardRepository||createDashboardRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
@@ -22,7 +23,7 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
  })));
  app.post('/api/seller/offers/:id',c=>guard(c,async hash=>handled(c,async()=>{
   const id=c.req.param('id'),data=await c.req.json();if(!validId(id))throw new UploadError('Offer not found.',404);
-  return dashboardRepository(c.env,d).updateOffer(hash,id,validateOffer(data,true),data.revision);
+  return decideOffer(dashboardRepository(c.env,d),d.offerMail,hash,id,data);
  })));
  app.post('/api/seller/seen',c=>guard(c,async hash=>handled(c,async()=>{
   const kind=(await c.req.json())?.kind;if(!['offers','payments'].includes(kind))throw new UploadError('Unknown notification section.');
@@ -33,7 +34,12 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
  app.post('/api/offers',c=>handled(c,async()=>{
   if(!dashboardConfigured(c.env,d)||!c.env.SELLER_SESSION_SECRET&&!d.dashboardRepository)throw new UploadError('Custom offers are temporarily unavailable. Email JT instead.',503);
   const data=validateOffer(await c.req.json());
-  return dashboardRepository(c.env,d).createOffer(data,await keyedHash(c.env.SELLER_SESSION_SECRET||'isolated-test-only','email' in data?data.email:''));
+  if(!('email' in data))throw new UploadError('Enter your email address.');
+  const db=dashboardRepository(c.env,d);
+  const saved=await db.createOffer(data,await keyedHash(c.env.SELLER_SESSION_SECRET||'isolated-test-only',data.email));
+  if(d.offerMail)await notifySeller(db,d.offerMail,data,saved.reference,c.env.APP_ORIGIN!);
+  else if(c.env.VERCEL_HOSTED)console.error(JSON.stringify({event:'offer_sender_unavailable',reference:saved.reference}));
+  return saved;
  }));
  app.post('/api/activity',async c=>{
   const choiceCookie=c.env.APP_ORIGIN?.startsWith('https:')?'__Host-jt-cookie-choice':'jt-cookie-choice-local';
