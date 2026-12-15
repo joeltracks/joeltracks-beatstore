@@ -69,6 +69,48 @@ export function registerUploadRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerG
     const data=await c.req.json(),id=data?.id||crypto.randomUUID();if(!validId(id))throw new UploadError('Invalid beat ID.');
     return c.json({id:await db.save(hash,id,validateBeat(data))});
   }));
+  app.get('/api/seller/assets/:id/analysis',c=>execute(c,async(hash,db,s)=>{
+    const a=await asset(c,hash,db);
+    if(a.kind!=='mp3'||!a.is_current||a.status!=='ready'||!validId(a.beat_id)||a.final_key!==`beats/${a.beat_id}/${a.id}`)
+      throw new UploadError('No current verified MP3.',404);
+    if(!s.excerpt)throw new UploadError('Audio analysis unavailable.',503);
+    const bytes=await s.excerpt(a.final_key);
+    return c.body(new Uint8Array(bytes),200,{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store'});
+  }));
+  app.post('/api/seller/beats/:beatId/analysis',c=>execute(c,async(hash,db)=>{
+    const id=c.req.param('beatId'),data=await c.req.json();
+    if(!validId(id)||!validId(data?.audioId)||!data.before||typeof data.live!=='boolean'||
+       (data.key===undefined&&data.bpm===undefined)||
+       (data.key!==undefined&&(typeof data.key!=='string'||!data.key.trim()))||
+       (data.bpm!==undefined&&!Number.isInteger(data.bpm)))throw new UploadError('Invalid selection.');
+    const beats=await db.list(hash) as (import('./uploads.ts').BeatInput&{id:string;assets:ListedAsset[]})[];
+    const beat=beats.find(b=>b.id===id);
+    if(!beat||beat.key!==data.before.key||beat.bpm!==data.before.bpm||
+       !beat.assets.some(a=>a.id===data.audioId&&a.kind==='mp3'&&a.current&&a.status==='ready'))
+      throw new UploadError('Audio or metadata changed. Analyze again.',409);
+    const next=validateBeat({...beat,key:data.key??beat.key,bpm:data.bpm??beat.bpm});
+    if(!data.live){await db.save(hash,id,next);return c.json({live:false});}
+    if(!publicationConfigured(c.env,d)||!storageConfigured(c.env,d))throw new UploadError('Publishing unavailable.',503);
+    const pub=publicationRepository(c.env,d);
+    const candidate=await pub.candidate(hash,id);
+    const duration=await publicationStorage(c.env,d).inspect(candidate);
+    const state=(await pub.states(hash))[id] as {isPublished:boolean;needsUpdate:boolean;version:string}|undefined;
+    if(!state?.isPublished||state.needsUpdate||state.version!==data.version)
+      throw new UploadError('Review the existing draft before updating the storefront.',409);
+    const snapshot=candidate.snapshot;
+    const current=Object.fromEntries(beat.assets.filter(a=>a.current).map(a=>[a.kind,a.id]));
+    const assets=snapshot.assets as Record<string,string>;
+    if(candidate.previousVersion!==state.version||snapshot.title!==beat.title||snapshot.genre!==beat.genre||
+       snapshot.bpm!==beat.bpm||snapshot.key!==beat.key||JSON.stringify(snapshot.tags)!==JSON.stringify(beat.tags)||
+       !assets||Object.keys(assets).length!==Object.keys(current).length||Object.keys(current).some(k=>assets[k]!==current[k]))
+      throw new UploadError('This beat changed. Analyze again.',409);
+    await db.save(hash,id,next);
+    // SQL compares the exact expected snapshot and version before releasing it.
+    try{
+      await pub.publish(hash,id,{...snapshot,bpm:next.bpm,key:next.key},duration,state.version);
+      return c.json({live:true});
+    }catch{return c.json({live:false,review:true});}
+  }));
   app.post('/api/seller/beats/:beatId/uploads',c=>execute(c,async(hash,db,s)=>{
     const beatId=c.req.param('beatId');if(!validId(beatId))throw new UploadError('Invalid beat ID.');
     const input=validateFile(await c.req.json()),id=crypto.randomUUID(),stagingKey=`staging/${beatId}/${id}`;

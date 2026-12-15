@@ -20,6 +20,12 @@ Select a WAV or MP3 in the seller editor. The dashboard reads explicit filename 
 
 Analysis runs locally using the analysis build of [libsonare](https://github.com/libraz/libsonare) from `@libraz/libsonare@2.0.0`. The unmodified analysis JS, loader, WASM, Apache 2.0 license and notices are in `assets/vendor/sonare-2.0.0`. Only the seller's selected audio triggers the worker. Failed or slow analysis leaves manual entry available.
 
+### Reviewing saved beats
+
+Choose **Analyze all beats** above the saved covers to include the entire library, even if a search is active. To inspect one beat, select its cover and choose **Detect key & BPM**. The authenticated dashboard requests up to 3 MiB of each current verified MP3 and processes them locally one at a time. A missing or unreadable MP3 does not stop the remaining checks.
+
+Compare the saved and detected values. Check individual fields or select all changes except uncertain keys. Close the dialog to discard the review. **Apply** saves only checked fields to drafts. To also update clean published beats, enable the storefront option before applying. Private beats and published beats with pending edits remain draft-only. If publication cannot be confirmed, check the saved card before trying again.
+
 ## Duplicate files
 
 The dashboard compares SHA-256 fingerprints of equal-sized files before starting a transfer. A match on a current MP3, WAV or stems ZIP, or an active upload on another beat, shows the beat title. **Open existing beat** reveals its files and clears library filters while keeping the editor intact. Use **Resume** for an interrupted transfer or select different content for a replacement. Cover artwork can be shared between beats.

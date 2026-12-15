@@ -102,5 +102,5 @@ const sellerDetection=(()=>{
     if(current&&event.target.closest('[data-reanalyze]'))start(current.form,current.file,true);
   });
   window.addEventListener('hashchange',cancel);
-  return {start,cancel,filename};
+  return {start,cancel,filename,excerpt};
 })();
