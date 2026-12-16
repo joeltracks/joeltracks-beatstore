@@ -8,10 +8,11 @@ function storePortalIntro(){
   const pause=covers.length>1?'<button type="button" class="hero-rotation" data-hero-pause aria-label="Pause artwork rotation">'+icon('pause',16)+'</button>':'';
   return '<div class="shell store-portal-host" data-fx="portal"><section class="store-intro store-portal" aria-labelledby="hero-title" data-fx-stage data-fx-portal-backdrop>'
     +'<div class="store-portal-backdrop" aria-hidden="true">'+artwork+'</div>'+pause
-    +'<img class="store-hero-mark" src="assets/branding/cut-angle/monogram.svg" alt="" width="64" height="64">'
+    +'<div class="store-hero-brand"><img class="store-hero-mark" src="assets/branding/cut-angle/monogram.svg" alt="" width="64" height="64">'
+    +'<p class="store-hero-offer"><strong>R&amp;B, Afro &amp; Trap beats</strong><span>Hassle-free licensing</span></p>'
+    +'<a class="btn store-browse-link" href="#beat-catalog" data-hero-browse>Browse beats '+icon('down',16)+'</a></div>'
     +'<div class="intro-copy" data-enter>'
-    +'<h1 id="hero-title" aria-label="Find your next hit">FIND YOUR NEXT <a class="store-portal-letter" href="#beat-catalog" data-fx-portal-letter aria-label="Open the beat library">H</a>IT</h1></div>'
-    +'<a class="text-link store-license-link" href="#licenses">Compare licenses '+icon('external',16)+'</a></section></div>';
+    +'<h1 id="hero-title" aria-label="Find your next hit">FIND YOUR NEXT <a class="store-portal-letter" href="#beat-catalog" data-fx-portal-letter aria-label="Open the beat library">H</a>IT</h1></div></section></div>';
 }
 function focusBeatCatalog(){
   const catalog=document.getElementById('beat-catalog');
@@ -22,7 +23,7 @@ function focusBeatCatalog(){
 // The link remains usable when the renderer is loading, disabled or unavailable.
 document.addEventListener('click',event=>{
   if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
-  if(!event.target.closest('[data-fx-portal-letter]'))return;
+  if(!event.target.closest('[data-fx-portal-letter],[data-hero-browse]'))return;
   event.preventDefault();
   focusBeatCatalog();
 });
