@@ -91,7 +91,9 @@ body[data-view=store] .store-section-heading {display:flex;justify-content:space
 .reference-license-card {background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-lg);overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .reference-license-card>header {padding:var(--space-5);min-height:calc(var(--space-7_5)*4);background:var(--color-surface-raised);border-bottom:var(--border-width) solid var(--color-border)}
 .reference-license-card h3 {font-family:var(--font-sans);font-size:var(--text-h3);line-height:var(--text-h3--line-height);font-weight:600}
+.license-card-meta {display:flex;align-items:baseline;flex-wrap:wrap;column-gap:var(--space-2)}
 .reference-license-card>header p {font-size:var(--text-caption);color:var(--color-text-muted);margin-top:var(--space-1_25)}
+.license-popular {display:inline-flex;align-items:center;gap:var(--space-1_25);margin-top:var(--space-1_25);color:var(--color-primary);font-size:var(--text-small);font-weight:600;line-height:var(--text-small--line-height)}
 .license-card-body {padding:var(--space-5);display:flex;flex-direction:column;flex:1;gap:var(--space-5)}
 .license-fee {display:flex;align-items:baseline;gap:var(--space-1_25);min-height:var(--space-15);color:var(--color-heading)}
 .license-fee>span {font-size:var(--text-small);color:var(--color-text-muted)}
