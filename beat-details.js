@@ -50,6 +50,24 @@ document.addEventListener('change',event=>{
   button.firstElementChild.innerHTML=icon(action.symbol,18)+action.label;
 });
 
+function relatedBeatCards(track){
+  const related=tracks.filter(item=>item.id!==track.id&&item.status==='Published'&&item.genre===track.genre).slice(0,3);
+  if(!related.length)return '';
+  const cards=related.map(item=>{
+    const prices=tiers.filter(tier=>tier.price&&available(item,tier.id)).map(tier=>tier.price);
+    const price=prices.length?'From '+cash(Math.min(...prices)):'By offer';
+    return '<li class="related-beat"><div class="related-beat-art">'+
+      '<img src="'+artURL(item)+'" alt="" width="320" height="320" loading="lazy" decoding="async">'+
+      buttonIcon('play','Play '+item.title,'play',item.id)+'</div>'+
+      '<div class="related-beat-info"><div><h3>'+beatPageLink(item)+'</h3><p>'+escapeHTML(item.bpm)+' BPM'+
+      (item.key?' · '+escapeHTML(item.key):'')+'</p></div>'+
+      '<div class="related-beat-buy"><span>'+escapeHTML(price)+'</span>'+
+      buttonIcon('cart','Choose a license for '+item.title,'choose',item.id)+'</div></div></li>';
+  });
+  return '<section class="related-beats" aria-labelledby="related-beats-title"><h2 id="related-beats-title">Related beats</h2>'+
+    '<ul class="related-beat-grid" role="list">'+cards.join('')+'</ul></section>';
+}
+
 function showBeatPage(encodedId){
   let id;
   try{id=decodeURIComponent(encodedId);}catch{id='';}
@@ -69,7 +87,7 @@ function showBeatPage(encodedId){
     '<div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div>'+
     '<div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+
     buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+'</div></div></div>'+
-    beatLicensePicker(track)+'</div></section>');
+    beatLicensePicker(track)+'</div>'+relatedBeatCards(track)+'</section>');
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');

@@ -247,10 +247,12 @@ function syncPlayButtons() {
     $('.cover-play-overlay',control).innerHTML=icon(current&&playing?'pause':'play',18);
     control.setAttribute('aria-label',(current&&playing?'Pause ':'Play ')+title);
   });
-  for(const feature of $$('.feature-play,.showcase-play')){
-    const isPlaying=feature.dataset.id===activeTrack&&playing;
-    feature.innerHTML=icon(isPlaying?'pause':'play',24);
-    feature.setAttribute('aria-label',(isPlaying?'Pause ':'Play ')+beat(feature.dataset.id).title);
+  for(const preview of $$('.feature-play,.showcase-play,.related-beat-art [data-action="play"]')){
+    const isPlaying=preview.dataset.id===activeTrack&&playing;
+    preview.innerHTML=icon(isPlaying?'pause':'play',24);
+    const label=(isPlaying?'Pause ':'Play ')+beat(preview.dataset.id).title;
+    preview.setAttribute('aria-label',label);
+    if(preview.hasAttribute('title'))preview.title=label;
   }
   const detailPlay=$('[data-beat-preview]');
   if(detailPlay){
