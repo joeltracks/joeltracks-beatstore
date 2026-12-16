@@ -36,15 +36,37 @@ const categoryThemes = {
   'Trap Beats': 'trap'
 };
 let categoryTabsObserver;
-let categoryResultsMotion;
+let categoryTransition;
+
+function transitionBeatCategory(nextGenre, update) {
+  const root = document.documentElement;
+  categoryTransition?.skipTransition();
+  if (nextGenre === genre || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    categoryTransition = undefined;
+    delete root.dataset.categoryFade;
+    update();
+    return;
+  }
+
+  root.dataset.categoryFade = '';
+  const transition = document.startViewTransition(() => {
+    if (categoryTransition === transition && route() === 'store') update();
+  });
+  categoryTransition = transition;
+  const finish = () => {
+    if (categoryTransition !== transition) return;
+    categoryTransition = undefined;
+    delete root.dataset.categoryFade;
+  };
+  transition.finished.then(finish, finish);
+}
 
 function applyCategoryTheme() {
   const root = document.documentElement;
   const theme = categoryThemes[genre];
-  if (root.dataset.beatTheme === theme) return false;
+  if (root.dataset.beatTheme === theme) return;
   if (theme) root.dataset.beatTheme = theme;
   else delete root.dataset.beatTheme;
-  return true;
 }
 
 function renderCategoryTabs() {
@@ -79,7 +101,7 @@ function renderCategoryTabs() {
 function renderCatalog() {
   const results = $('#results');
   if(!results)return;
-  const themeChanged = applyCategoryTheme();
+  applyCategoryTheme();
   const list = matchingTracks();
   const filterSummary=$('#filter-summary');
   if(filterSummary)filterSummary.textContent=tag?'#'+tag:sorting==='title'?'Title A–Z':sorting==='bpm'?'BPM ↑':'';
@@ -89,13 +111,6 @@ function renderCatalog() {
   $('#catalog-tags').innerHTML = [...new Set([...common,...(tag?[tag]:[])])].map(tagButton).join('')+(tag?'<button class="clear-tag text-link" data-action="clear">Clear filters '+icon('x',14)+'</button>':'');
   results.innerHTML = list.length?trackList(list.slice(0,shown))+(list.length>shown?'<div class="load-more"><button class="btn secondary" data-action="more">Show more beats '+icon('down',16)+'</button></div>':''):
     catalogEmptyState();
-  if (themeChanged && results.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    categoryResultsMotion?.cancel();
-    categoryResultsMotion = results.animate([
-      { opacity: 0.72, clipPath: 'inset(4px 0 0)' },
-      { opacity: 1, clipPath: 'inset(0)' }
-    ], { duration: 250, easing: 'cubic-bezier(.22,1,.36,1)' });
-  }
   document.dispatchEvent(new CustomEvent('jt:catalog'));
 }
 function trackList(list) {

@@ -1,4 +1,4 @@
-/* Interpolate shared colors once so every component follows the category change. */
+/* Use the same timing for the palette handoff and category indicator. */
 @property --color-background { syntax: '<color>'; inherits: true; initial-value: #000000; }
 @property --color-surface { syntax: '<color>'; inherits: true; initial-value: #131313; }
 @property --color-surface-raised { syntax: '<color>'; inherits: true; initial-value: #1e1e1e; }
@@ -6,74 +6,100 @@
 @property --color-border { syntax: '<color>'; inherits: true; initial-value: #343434; }
 @property --color-primary { syntax: '<color>'; inherits: true; initial-value: #6ce4d4; }
 @property --color-primary-foreground { syntax: '<color>'; inherits: true; initial-value: #092629; }
+@property --color-heading { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --color-text { syntax: '<color>'; inherits: true; initial-value: #dadada; }
+@property --color-text-muted { syntax: '<color>'; inherits: true; initial-value: #a5a5a5; }
+@property --color-canvas-text { syntax: '<color>'; inherits: true; initial-value: #15191c; }
+@property --color-canvas-muted { syntax: '<color>'; inherits: true; initial-value: #52606a; }
+@property --color-canvas-border { syntax: '<color>'; inherits: true; initial-value: #d8dfe2; }
+@property --color-canvas-hover { syntax: '<color>'; inherits: true; initial-value: #edf4f3; }
+@property --color-canvas-tag { syntax: '<color>'; inherits: true; initial-value: #e8eeef; }
+@property --color-canvas-accent { syntax: '<color>'; inherits: true; initial-value: #14685e; }
+@property --category-highlight { syntax: '<color>'; inherits: true; initial-value: #6ce4d4; }
+@property --cookie-surface { syntax: '<color>'; inherits: true; initial-value: #14272a; }
+@property --cookie-control { syntax: '<color>'; inherits: true; initial-value: #1d3538; }
+@property --cookie-hover { syntax: '<color>'; inherits: true; initial-value: #29484a; }
+@property --cookie-border { syntax: '<color>'; inherits: true; initial-value: #669892; }
 
 :root {
-  --category-ease: cubic-bezier(.22, 1, .36, 1);
-  transition:
-    --color-background 350ms var(--category-ease),
-    --color-surface 350ms var(--category-ease),
-    --color-surface-raised 350ms var(--category-ease),
-    --color-surface-inverse 350ms var(--category-ease),
-    --color-border 350ms var(--category-ease),
-    --color-primary 350ms var(--category-ease),
-    --color-primary-foreground 350ms var(--category-ease);
+  --category-duration: 400ms;
+  --category-ease: ease-in-out;
+  --category-highlight: #6ce4d4;
+  transition-duration: var(--category-duration);
+  transition-timing-function: var(--category-ease);
+  transition-property: --color-background, --color-surface, --color-surface-raised, --color-surface-inverse,
+    --color-border, --color-primary, --color-primary-foreground, --color-heading, --color-text, --color-text-muted,
+    --color-canvas-text, --color-canvas-muted, --color-canvas-border, --color-canvas-hover, --color-canvas-tag,
+    --color-canvas-accent, --category-highlight, --cookie-surface, --cookie-control, --cookie-hover, --cookie-border;
 }
 
 :root[data-beat-theme="rnb"] {
   --color-background: #140d17;
-  --color-surface: #271722;
-  --color-surface-raised: #382331;
-  --color-border: #8b657b;
-  --color-primary: #f2bcd2;
+  --category-surface: #271722;
+  --category-raised: #382331;
+  --category-border: #8b657b;
+  --category-accent: #f2bcd2;
   --color-primary-foreground: #2b1222;
   --color-heading: #fff0f5;
   --color-text: #ead5df;
   --color-text-muted: #c9aabc;
-  --color-surface-inverse: #fcf3f7;
+  --category-canvas: #fcf3f7;
   --color-canvas-text: #281823;
   --color-canvas-muted: #67505e;
-  --color-canvas-accent: #814062;
+  --category-canvas-accent: #814062;
 }
 
 :root[data-beat-theme="afro"] {
   --color-background: #17130d;
-  --color-surface: #2a2114;
-  --color-surface-raised: #39301c;
-  --color-border: #89734d;
-  --color-primary: #f2c37a;
+  --category-surface: #2a2114;
+  --category-raised: #39301c;
+  --category-border: #89734d;
+  --category-accent: #f2c37a;
   --color-primary-foreground: #301c08;
   --color-heading: #fff3da;
   --color-text: #e9dbbe;
   --color-text-muted: #c7b592;
-  --color-surface-inverse: #faf3e6;
+  --category-canvas: #faf3e6;
   --color-canvas-text: #2b2217;
   --color-canvas-muted: #65563c;
-  --color-canvas-accent: #6f501e;
+  --category-canvas-accent: #6f501e;
 }
 
 :root[data-beat-theme="trap"] {
   --color-background: #0d0f1c;
-  --color-surface: #1a1c30;
-  --color-surface-raised: #282b45;
-  --color-border: #7970a2;
-  --color-primary: #bfb0ff;
+  --category-surface: #1a1c30;
+  --category-raised: #282b45;
+  --category-border: #7970a2;
+  --category-accent: #bfb0ff;
   --color-primary-foreground: #1b1238;
   --color-heading: #f6f2ff;
   --color-text: #ded9ed;
   --color-text-muted: #b8b1d0;
-  --color-surface-inverse: #f4f1fb;
+  --category-canvas: #f4f1fb;
   --color-canvas-text: #211e34;
   --color-canvas-muted: #58526f;
-  --color-canvas-accent: #59418e;
-  --category-highlight: #f2cf87;
+  --category-canvas-accent: #59418e;
+  --category-label: #f2cf87;
 }
 
 :root[data-beat-theme] {
+  /* Derived colors use the palette targets so they interpolate only once. */
+  --color-surface: var(--category-surface);
+  --color-surface-raised: var(--category-raised);
+  --color-surface-inverse: var(--category-canvas);
+  --color-border: var(--category-border);
+  --color-primary: var(--category-accent);
+  --color-canvas-accent: var(--category-canvas-accent);
+  --category-highlight: var(--category-label, var(--category-accent));
   --color-link: var(--color-primary);
   --color-focus: var(--color-primary);
-  --color-canvas-border: color-mix(in srgb, var(--color-canvas-accent) 21%, var(--color-surface-inverse));
-  --color-canvas-hover: color-mix(in srgb, var(--color-canvas-accent) 8%, var(--color-surface-inverse));
-  --color-canvas-tag: color-mix(in srgb, var(--color-canvas-accent) 13%, var(--color-surface-inverse));
+  --color-canvas-border: color-mix(in srgb, var(--category-canvas-accent) 21%, var(--category-canvas));
+  --color-canvas-hover: color-mix(in srgb, var(--category-canvas-accent) 8%, var(--category-canvas));
+  --color-canvas-tag: color-mix(in srgb, var(--category-canvas-accent) 13%, var(--category-canvas));
+  --cookie-surface: var(--category-surface);
+  --cookie-control: var(--category-raised);
+  --cookie-hover: color-mix(in srgb, var(--category-accent) 16%, var(--category-raised));
+  --cookie-border: var(--category-border);
   --color-chart-1: var(--color-primary);
   --p-bg: var(--color-background);
   --p-surface: var(--color-surface);
@@ -97,9 +123,9 @@
 [data-beat-theme] ::selection {background: var(--color-primary); color: var(--color-primary-foreground);}
 [data-beat-theme] ::-webkit-scrollbar-thumb {background: var(--color-border);}
 [data-beat-theme] :is(input, textarea)::placeholder {color: var(--color-text-muted);}
-[data-beat-theme] :is(.section-label, .showcase-label) {color: var(--category-highlight, var(--color-primary));}
-[data-beat-theme] .store-portal-backdrop::after {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--color-background) 85%, transparent), #0007 80%),
+.section-label, .showcase-label {color: var(--category-highlight);}
+.store-portal-backdrop::after {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-background) 86.67%, transparent), #0007 80%),
     linear-gradient(0deg, #000a, transparent 80%);
 }
 
@@ -118,13 +144,6 @@
 [data-beat-theme] .radio-indicator {border-color: var(--color-text-muted);}
 [data-beat-theme] .chart-grid {stroke: var(--color-border);}
 [data-beat-theme] .chart-area {fill: color-mix(in srgb, var(--color-chart-1) 10%, transparent);}
-[data-beat-theme] #cookie-consent {
-  --cookie-surface: var(--color-surface);
-  --cookie-control: var(--color-surface-raised);
-  --cookie-hover: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-raised));
-  --cookie-border: var(--color-border);
-}
-
 #categories {position: relative; isolation: isolate;}
 #categories .category-pill {
   position: absolute;
@@ -134,9 +153,24 @@
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-primary) 17%, var(--color-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 68%, var(--color-surface));
-  transition: transform 250ms var(--category-ease), width 250ms var(--category-ease), height 250ms var(--category-ease);
+  transition-property: transform, width, height;
+  transition-duration: var(--category-duration);
+  transition-timing-function: var(--category-ease);
 }
 body[data-view="store"] #categories .tab[aria-pressed="true"] {background: transparent; color: var(--color-primary);}
+
+/* Fade the two rendered palettes together while keeping the selector live. */
+:root[data-category-fade] {transition-property: none;}
+[data-category-fade] #categories {view-transition-name: category-tabs;}
+:root[data-category-fade]::view-transition {pointer-events: none;}
+:root[data-category-fade]::view-transition-group(root),
+:root[data-category-fade]::view-transition-group(category-tabs) {
+  animation-duration: var(--category-duration);
+  animation-timing-function: var(--category-ease);
+}
+:root[data-category-fade]::view-transition-old(category-tabs),
+:root[data-category-fade]::view-transition-new(category-tabs) {animation: none;}
+:root[data-category-fade]::view-transition-old(category-tabs) {opacity: 0;}
 
 @media (hover: hover) {
   [data-beat-theme] :is(.studio-sidebar nav a, .icon-btn, .tag, .next-actions > a):hover {background-color: var(--color-surface-raised);}
@@ -145,4 +179,5 @@ body[data-view="store"] #categories .tab[aria-pressed="true"] {background: trans
 
 @media (prefers-reduced-motion: reduce) {
   :root, #categories .category-pill {transition: none;}
+  :root[data-category-fade]::view-transition-group(*) {animation-duration: 0s;}
 }

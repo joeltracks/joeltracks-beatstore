@@ -236,7 +236,7 @@ Footer graphics and columns remain visible without separate entrance animations.
 
 `category-theme.css` maps the active genre to the shared UI color roles, including the player, checkout, consent panel and seller workspace. Trap uses champagne `#f2cf87` for section and spotlight labels. All beats restores the default mint brand palette. Use the canvas roles for text, controls and focus on the light catalog. Status and error colors retain their meaning across genres.
 
-The category indicator slides to the selected button in 250 ms while the shared colors change over 350 ms. Reduced-motion mode applies the selected palette immediately.
+The category indicator slides in step with a 400 ms crossfade between palettes. View transitions blend the rendered colors in one pass. Browsers without view transitions ease the shared color roles directly. The filtered results update with the palette, and reduced-motion mode applies the selection without animation.
 
 ## Responsive Behavior
 

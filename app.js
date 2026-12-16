@@ -128,6 +128,7 @@ function metric(id, type, delta=1) {
 function nav(html) {main.innerHTML=html;}
 function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
+  if (change) categoryTransition?.skipTransition();
   if(location.hash.startsWith('#offer='))capturePrivateOffer();
   const beatTransition=prepareBeatTransition(route());
   pendingSellerRefresh=false;
@@ -402,10 +403,12 @@ modal.addEventListener('close',()=>{
   if(pendingSellerRefresh)renderRoute();
 });
 function clearFilters() {
-  query='';tag='';genre='All beats';shown=12;
-  if($('#search'))$('#search').value='';
-  renderCatalog();
-  $('#search')?.focus();
+  transitionBeatCategory('All beats', () => {
+    query='';tag='';genre='All beats';shown=12;
+    if($('#search'))$('#search').value='';
+    renderCatalog();
+    $('#search')?.focus();
+  });
 }
 function saveOffer(form,data,isCounter) {
   const values={price:Number(data.get('price')),publishing:Number(data.get('publishing')),master:Number(data.get('master'))};
@@ -568,8 +571,11 @@ document.addEventListener('click',event=>{
     case 'mute':audio.muted=!audio.muted;updateMute();break;
     case 'favorite':toggleFavorite(id,button);break;
     case 'genre':
-      genre=id;shown=12;renderCatalog();
-      $('#categories [aria-pressed="true"]').focus({preventScroll:true});break;
+      transitionBeatCategory(id, () => {
+        genre=id;shown=12;renderCatalog();
+        $('#categories [aria-pressed="true"]').focus({preventScroll:true});
+      });
+      break;
     case 'tag':
       tag=tag===id?'':id;shown=12;
       if(route()!=='store')location.hash='store';

@@ -1,13 +1,16 @@
+:root {
+  --cookie-surface: #14272a;
+  --cookie-control: #1d3538;
+  --cookie-hover: #29484a;
+  --cookie-border: #669892;
+}
+
 #cookie-consent {
   --acc-expand: 250ms;
   --acc-collapse: 250ms;
   --acc-chevron: 250ms;
   --acc-ease: var(--motion-ease, cubic-bezier(.22, 1, .36, 1));
   --cookie-edge: max(var(--space-4), env(safe-area-inset-right));
-  --cookie-surface: #14272a;
-  --cookie-control: #1d3538;
-  --cookie-hover: #29484a;
-  --cookie-border: #669892;
   position: fixed;
   z-index: 10;
   inset: auto var(--cookie-edge) calc(var(--listening-dock-height, 0px) + var(--space-3)) auto;
