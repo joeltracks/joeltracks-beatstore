@@ -1,7 +1,7 @@
 // Public settings and anonymous action counts. No visitor identity or tracking cookie is stored.
 function applyStoreSettings(settings){
   if(settings?.licenses){hydrateLicenses(settings.licenses);agreementsReviewed=false;}
-  if(settings?.feature)featureSettings={beatId:settings.feature.beatId||'',label:settings.feature.label||'Featured beat'};
+  if(settings?.feature)featureSettings={beatId:settings.feature.beatId||'',label:settings.feature.label||'Featured beat',topPlayedId:settings.feature.topPlayedId||'',bestSellerId:settings.feature.bestSellerId||''};
 }
 const recordedActions=new Map();
 function recordStoreAction(beatId,kind){

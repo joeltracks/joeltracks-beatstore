@@ -112,3 +112,17 @@ test('Gmail errors preserve submitted offers and report uncertain decisions with
  assert.deepEqual(await res.json(),{revision:2,status:'Declined',delivery:'unconfirmed'});
  assert.equal(f.writes.length,2);
 });
+
+test('seller can save spotlight choices for published beats and clear a slot',async()=>{
+ const f=fixture();
+ const path='/api/seller/settings/feature';
+ const data={beatId:id,topPlayedId:id,bestSellerId:'',label:'Featured beat',version:1};
+ const response=await f.app.fetch(request(path,data),env);
+ assert.equal(response.status,200);
+ assert.deepEqual(f.writes[0],[ownerHash,'feature',{beatId:id,topPlayedId:id,bestSellerId:'',label:'Featured beat'},1]);
+ const bad=await f.app.fetch(request(path,{...data,bestSellerId:'10000000-0000-4000-8000-000000000002'}),env);
+ assert.equal(bad.status,400);
+ const invalid=await f.app.fetch(request(path,{...data,topPlayedId:'draft'}),env);
+ assert.equal(invalid.status,400);
+ assert.equal(f.writes.length,1);
+});

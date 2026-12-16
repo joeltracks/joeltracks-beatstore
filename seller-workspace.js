@@ -66,7 +66,21 @@ document.addEventListener('change',event=>{
   button.disabled=!select.value;
   button.textContent=({accept:'Accept and email buyer',counter:'Email new terms',decline:'Decline and email buyer',confirm:'Confirm and email buyer'})[select.value]||'Email decision';
 });
-function managementFeature(){const s=sellerManagement.settings.feature,options=sellerManagement.catalog||[];return '<section class="panel"><h2>Storefront spotlight</h2><form id="seller-feature-form" data-version="'+s.version+'"><label class="field">Featured beat<select name="beatId"><option value="">Automatic · newest published beat</option>'+options.map(b=>'<option value="'+escapeHTML(b.id)+'" '+(b.id===s.beatId?'selected':'')+'>'+escapeHTML(b.title)+'</option>').join('')+'</select></label><label class="field">Feature label<select name="label">'+['Featured beat','Beat of the month','Top played','Top seller'].map(label=>'<option '+(label===s.label?'selected':'')+'>'+label+'</option>').join('')+'</select></label><p class="access-help">Labels are selected by you. “Top played” and “Top seller” do not verify a ranking.</p><button class="btn" type="submit">Save featured beat</button><p id="seller-feature-status" role="status" class="form-status"></p></form></section>';}
+function managementFeature(){
+  const settings=sellerManagement.settings.feature;
+  const catalog=sellerManagement.catalog||[];
+  const selectBeat=(field,label,placeholder)=>'<label class="field">'+label+'<select name="'+field+'">'+
+    '<option value="">'+placeholder+'</option>'+catalog.map(beat=>'<option value="'+escapeHTML(beat.id)+'"'+
+    (beat.id===settings[field]?' selected':'')+'>'+escapeHTML(beat.title)+'</option>').join('')+'</select></label>';
+  return '<section class="panel"><h2>Storefront spotlights</h2><form id="seller-feature-form" data-version="'+settings.version+'">'+
+    selectBeat('beatId','Featured beat','Newest published beat')+
+    '<label class="field">Featured slide label<select name="label">'+['Featured beat','Beat of the month','Top played','Top seller']
+      .map(label=>'<option '+(label===settings.label?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
+    selectBeat('topPlayedId','Top played','Choose a published beat')+
+    selectBeat('bestSellerId','Best seller','Choose a published beat')+
+    '<p class="access-help">You choose the beats for all three slides. The hero cycles their cover artwork when at least two distinct covers are available, and uses other published covers when needed.</p>'+
+    '<button class="btn" type="submit">Save spotlights</button><p id="seller-feature-status" role="status" class="form-status"></p></form></section>';
+}
 function managementLicenses(){
  const settings=sellerManagement.settings.licenses,t=settings[sellerLicenseEditing]||settings.basic,custom=t.id==='custom';
  const number=(name,label,max,min=0)=>'<label class="field">'+label+'<input name="'+name+'" type="number" min="'+min+'" max="'+max+'" step=".01" required value="'+t[name]+'"></label>';
@@ -115,7 +129,7 @@ document.addEventListener('input',event=>{if(event.target.id==='seller-purchase-
 document.addEventListener('submit',async event=>{
  const form=event.target;if(!['seller-feature-form','seller-license-form','seller-offer-form'].includes(form.id))return;event.preventDefault();const data=new FormData(form),button=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');button.disabled=true;status.textContent='Saving…';
  try{const number=k=>Number(data.get(k)),optional=k=>data.get(k)===''?null:number(k);let path,body;
-  if(form.id==='seller-feature-form'){path='settings/feature';body={beatId:data.get('beatId'),label:data.get('label'),version:Number(form.dataset.version)};}
+  if(form.id==='seller-feature-form'){path='settings/feature';body={beatId:data.get('beatId'),topPlayedId:data.get('topPlayedId'),bestSellerId:data.get('bestSellerId'),label:data.get('label'),version:Number(form.dataset.version)};}
   else if(form.id==='seller-license-form'){path='settings/license';body={id:form.dataset.id,version:Number(form.dataset.version),price:number('price'),publishing:number('publishing'),major:number('major'),indie:number('indie'),delivery:data.getAll('delivery'),grant:data.get('grant'),limits:data.get('limits'),terms:data.get('terms')};}
   else{path='offers/'+form.dataset.id;body={revision:Number(form.dataset.version),price:number('price'),publishing:optional('publishing'),master:optional('master'),decision:data.get('decision'),terms:data.get('terms'),delivery:data.getAll('delivery'),publicationVersion:form.dataset.publication};
     if(body.decision!=='decline'&&!body.delivery.length){status.textContent='Select at least one available file.';return;}

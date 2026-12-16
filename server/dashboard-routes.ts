@@ -17,9 +17,27 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
  app.post('/api/seller/settings/:kind',c=>guard(c,async hash=>handled(c,async()=>{
   if(!dashboardConfigured(c.env,d))throw new UploadError('Settings are unavailable.',503);
   const data=await c.req.json(),kind=c.req.param('kind');
-  const value=kind==='feature'?validateFeature(data):kind==='license'?validateLicense(data):null;
-  if(!value)throw new UploadError('Settings not found.',404);
-  return dashboardRepository(c.env,d).saveSetting(hash,kind==='feature'?'feature':'license.'+data.id,value,data.version);
+  const db=dashboardRepository(c.env,d);
+  if(kind==='feature'){
+    const value=validateFeature(data);
+    const ids=[value.topPlayedId,value.bestSellerId].filter((id):id is string=>Boolean(id));
+    if(ids.length){
+      const {catalog}=await db.data(hash) as {catalog?:{id:string}[]};
+      if(ids.some(id=>!catalog?.some(beat=>beat.id===id)))throw new UploadError('Choose a currently published beat.');
+    }
+    // Older dashboards may still save only the featured beat and label.
+    if(value.topPlayedId===undefined||value.bestSellerId===undefined){
+      const {feature}=await db.settings() as {feature?:{topPlayedId?:string;bestSellerId?:string}};
+      value.topPlayedId??=feature?.topPlayedId??'';
+      value.bestSellerId??=feature?.bestSellerId??'';
+    }
+    return db.saveSetting(hash,'feature',value,data.version);
+  }
+  if(kind==='license'){
+    const value=validateLicense(data);
+    return db.saveSetting(hash,'license.'+data.id,value,data.version);
+  }
+  throw new UploadError('Settings not found.',404);
  })));
  app.post('/api/seller/offers/:id',c=>guard(c,async hash=>handled(c,async()=>{
   const id=c.req.param('id'),data=await c.req.json();if(!validId(id))throw new UploadError('Offer not found.',404);

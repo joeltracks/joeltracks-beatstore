@@ -48,7 +48,18 @@ export function validateLicense(data:any){
   if(!Array.isArray(delivery)||!custom&&(!delivery.length||delivery.length>3)||delivery.some((v:unknown)=>!['mp3','wav','stems'].includes(String(v))))throw new UploadError('Choose the license delivery files.');
   return {id,name:initialLicenseSettings[id].name,price:custom?null:price(data.price),delivery:[...new Set(delivery)],publishing:custom?50:percent(data.publishing),major:custom?90:percent(data.major),indie:custom?70:percent(data.indie),grant:text(data.grant,4000),limits:text(data.limits,4000),terms:text(data.terms,4000),usageDefaultsVersion:1};
 }
-export function validateFeature(data:any){if(!data||!(data.beatId===''||validId(data.beatId))||!featureLabels.includes(data.label)||!Number.isInteger(data.version)||data.version<1)throw new UploadError('Choose a published beat, label and current settings version.');return {beatId:data.beatId,label:data.label};}
+export function validateFeature(data:any){
+  const isSelection=(id:unknown)=>id===''||validId(id);
+  if(!data||!isSelection(data.beatId)||!featureLabels.includes(data.label)||!Number.isInteger(data.version)||data.version<1)
+    throw new UploadError('Choose a published beat, label and current settings version.');
+  const result:{beatId:string;label:string;topPlayedId?:string;bestSellerId?:string}={beatId:data.beatId,label:data.label};
+  for(const field of ['topPlayedId','bestSellerId'] as const){
+    if(data[field]===undefined)continue;
+    if(!isSelection(data[field]))throw new UploadError('Select a published beat for each spotlight.');
+    result[field]=data[field];
+  }
+  return result;
+}
 export function validateOffer(data:any,update=false){
   if(!data||(!update&&!validId(data.beatId)))throw new UploadError('Choose a published beat.');
   const values={price:price(data.price),publishing:percent(data.publishing,true),master:percent(data.master,true),terms:text(data.terms,4000)};

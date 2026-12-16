@@ -246,11 +246,10 @@ function syncPlayButtons() {
     $('.cover-play-overlay',control).innerHTML=icon(current&&playing?'pause':'play',18);
     control.setAttribute('aria-label',(current&&playing?'Pause ':'Play ')+title);
   });
-  const feature=$('.feature-play');
-  if(feature){
+  for(const feature of $$('.feature-play,.showcase-play')){
     const isPlaying=feature.dataset.id===activeTrack&&playing;
-    feature.innerHTML=icon(isPlaying?'pause':'play',27);
-    feature.setAttribute('aria-label',(isPlaying?'Pause featured beat ':'Play featured beat ')+beat(feature.dataset.id).title);
+    feature.innerHTML=icon(isPlaying?'pause':'play',24);
+    feature.setAttribute('aria-label',(isPlaying?'Pause ':'Play ')+beat(feature.dataset.id).title);
   }
   const detailPlay=$('[data-beat-preview]');
   if(detailPlay){
