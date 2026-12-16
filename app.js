@@ -142,6 +142,7 @@ function renderRoute(change=false) {
   else if (current==='offers') showBuyerOffers();
   else if (current==='contacts') showContacts();
   else if (current==='cookies') showCookiePolicy();
+  else if (current==='privacy') showPrivacyPolicy();
   else if (current==='blog') showBlog();
   else if (current.startsWith('article-')) showArticle(current.slice(8));
   else if (current.startsWith('beat-')) showBeatPage(current.slice(5));
