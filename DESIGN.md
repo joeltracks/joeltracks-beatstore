@@ -226,6 +226,18 @@ The customer footer has brand/about, browse, help and newsletter-preview columns
 
 Footer graphics and columns remain visible without separate entrance animations. Hover feedback is restrained and reduced motion suppresses movement. Earlier footer-only proof captures hid floating header/player and the offscreen skip link for image clarity; live UI and the focused refinement's final screenshots retain the floating controls.
 
+## Beat category palettes
+
+| Category | Background | Surface | Raised surface | Primary accent | Catalog canvas |
+| --- | --- | --- | --- | --- | --- |
+| R&B Beats | `#140d17` | `#271722` | `#382331` | Dusty rose `#f2bcd2` | `#fcf3f7` |
+| Afro Beats | `#17130d` | `#2a2114` | `#39301c` | Ochre `#f2c37a` | `#faf3e6` |
+| Trap Beats | `#0d0f1c` | `#1a1c30` | `#282b45` | Violet `#bfb0ff` | `#f4f1fb` |
+
+`category-theme.css` maps the active genre to the shared UI color roles, including the player, checkout, consent panel and seller workspace. Trap uses champagne `#f2cf87` for section and spotlight labels. All beats restores the default mint brand palette. Use the canvas roles for text, controls and focus on the light catalog. Status and error colors retain their meaning across genres.
+
+The category indicator slides to the selected button in 250 ms while the shared colors change over 350 ms. Reduced-motion mode applies the selected palette immediately.
+
 ## Responsive Behavior
 
 The source was measured at 1440px and 390px, with CSS breakpoints at 601/768/960/992/1025px. JT retains existing 640/900/1150px behavior. At 900px and below, the featured beat becomes compact and tags/sort use an explicit disclosure, initially closed. Its open state survives catalog rerenders and resizing; desktop always exposes these controls. Search and categories share a row from 641–900px, then stack at 640px. License cards become two columns at 900px; cards and shopping steps stack at 640px. The phone title is 28px. At 360px and below, price and add/remove stack to preserve the beat title. Mobile seller navigation remains its existing horizontal scroller.

@@ -30,18 +30,72 @@ function renderHeader() {
   $('#footer').innerHTML = studio?'<div class="shell footer-inner">'+brandLink()+'<span>Joel Tracks</span><nav aria-label="Footer"><a href="#store">Storefront</a></nav></div>':customerFooter();
 }
 function showStore() { renderReferenceStore(); }
+const categoryThemes = {
+  'R&B Beats': 'rnb',
+  'Afro Beats': 'afro',
+  'Trap Beats': 'trap'
+};
+let categoryTabsObserver;
+let categoryResultsMotion;
+
+function applyCategoryTheme() {
+  const root = document.documentElement;
+  const theme = categoryThemes[genre];
+  if (root.dataset.beatTheme === theme) return false;
+  if (theme) root.dataset.beatTheme = theme;
+  else delete root.dataset.beatTheme;
+  return true;
+}
+
+function renderCategoryTabs() {
+  const tabs = $('#categories');
+  const firstRender = !tabs.firstElementChild;
+  if (firstRender) {
+    tabs.innerHTML = '<span class="category-pill" aria-hidden="true"></span>' + ['All beats', ...categories].map(name =>
+      '<button class="tab" type="button" data-action="genre" data-id="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>'
+    ).join('');
+  }
+
+  const pill = tabs.firstElementChild;
+  const buttons = [...tabs.querySelectorAll('button')];
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.id === genre));
+
+  function positionPill() {
+    const selected = tabs.querySelector('[aria-pressed="true"]');
+    if (!selected?.offsetWidth) return;
+    pill.style.width = selected.offsetWidth + 'px';
+    pill.style.height = selected.offsetHeight + 'px';
+    pill.style.transform = 'translate(' + selected.offsetLeft + 'px, ' + selected.offsetTop + 'px)';
+  }
+
+  positionPill();
+  if (firstRender && typeof ResizeObserver === 'function') {
+    categoryTabsObserver?.disconnect();
+    categoryTabsObserver = new ResizeObserver(positionPill);
+    for (const button of buttons) categoryTabsObserver.observe(button);
+  }
+}
+
 function renderCatalog() {
   const results = $('#results');
   if(!results)return;
+  const themeChanged = applyCategoryTheme();
   const list = matchingTracks();
   const filterSummary=$('#filter-summary');
   if(filterSummary)filterSummary.textContent=tag?'#'+tag:sorting==='title'?'Title A–Z':sorting==='bpm'?'BPM ↑':'';
   $('#catalog-count').textContent = list.length+' '+(list.length===1?'beat':'beats')+(query||tag||genre!=='All beats'?' matching your filters':' to make your own');
-  $('#categories').innerHTML = ['All beats',...categories].map(name=>'<button class="tab" type="button" data-action="genre" data-id="'+escapeHTML(name)+'" aria-pressed="'+(genre===name)+'">'+escapeHTML(name)+'</button>').join('');
+  renderCategoryTabs();
   const common = tracks.filter(track=>track.status==='Published').flatMap(track=>track.tags).slice(0,12);
   $('#catalog-tags').innerHTML = [...new Set([...common,...(tag?[tag]:[])])].map(tagButton).join('')+(tag?'<button class="clear-tag text-link" data-action="clear">Clear filters '+icon('x',14)+'</button>':'');
   results.innerHTML = list.length?trackList(list.slice(0,shown))+(list.length>shown?'<div class="load-more"><button class="btn secondary" data-action="more">Show more beats '+icon('down',16)+'</button></div>':''):
     catalogEmptyState();
+  if (themeChanged && results.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    categoryResultsMotion?.cancel();
+    categoryResultsMotion = results.animate([
+      { opacity: 0.72, clipPath: 'inset(4px 0 0)' },
+      { opacity: 1, clipPath: 'inset(0)' }
+    ], { duration: 250, easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
   document.dispatchEvent(new CustomEvent('jt:catalog'));
 }
 function trackList(list) {
