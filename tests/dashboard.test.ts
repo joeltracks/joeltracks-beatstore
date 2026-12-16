@@ -21,6 +21,8 @@ function fixture(offerMail?:(message:TransactionalEmail)=>Promise<string>){
  const demand:unknown[][]=[];
  db.recordSearchDemand=async event=>{demand.push([event]);};
  db.searchDemand=async (...args)=>{demand.push(args);return sampleDemand;};
+ db.previewListening=async event=>{demand.push([event]);};
+ db.beatTrends=async (...args)=>{demand.push(args);return {rows:[]};};
  return {app:createApp({offerMail,sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,demand,setMfa:(v:boolean)=>mfa=v};
 }
 const request=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
@@ -88,6 +90,26 @@ test('search demand reports require a verified seller and validate report filter
  assert.equal(response.headers.get('Cache-Control'),'private, no-store');
  assert.deepEqual(await response.json(),sampleDemand);
  assert.deepEqual(f.demand,[[ownerHash,7,'afro']]);
+});
+test('listening milestones require consent and beat trend reports require seller MFA',async()=>{
+ const f=fixture(),event={id,beatId:id,reached30:true,completed:false};
+ const post=(data:unknown,choice:string)=>f.app.fetch(request('/api/preview-listening',data,choice),env);
+ assert.equal((await post(event,'')).status,204);
+ assert.equal((await post(event,'__Host-jt-cookie-choice=v1.denied')).status,204);
+ const granted='__Host-jt-cookie-choice=v1.granted';
+ assert.equal((await post({...event,completed:'false'},granted)).status,400);
+ assert.equal((await post({...event,beatId:'unknown'},granted)).status,400);
+ assert.equal(f.demand.length,0);
+ assert.equal((await post(event,granted)).status,204);
+ const path='/api/seller/beat-trends';
+ assert.equal((await f.app.fetch(request(path,undefined,''),env)).status,401);
+ f.setMfa(false);assert.equal((await f.app.fetch(request(path),env)).status,403);f.setMfa(true);
+ assert.equal((await f.app.fetch(request(path+'?days=45'),env)).status,400);
+ assert.equal((await f.app.fetch(request(path+'?beat=unknown'),env)).status,400);
+ const response=await f.app.fetch(request(path+'?days=7&beat='+id),env);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('Cache-Control'),'private, no-store');
+ assert.deepEqual(f.demand,[[event],[ownerHash,7,id]]);
 });
 test('license validation retains approved file packages and rejects invalid shares or delivery',()=>{
  for(const tier of Object.values(initialLicenseSettings)){

@@ -4,34 +4,58 @@ const sellerActivityDate = new Intl.DateTimeFormat('en-US', { month: 'short', da
 const sellerActivityLimit = 12;
 let sellerTrendDay = '', beatActivityMetric = 'plays', beatActivitySearch = '', beatActivitySelected = '';
 let beatActivityShown = sellerActivityLimit;
-
-function sellerTrendLabel() { return sellerMetric === 'cents' ? 'Paid USD revenue' : 'Preview starts'; }
+const trendMetrics = {plays:'Preview starts',favorites:'Favorite saves',cart:'Cart adds',usd:'Paid USD revenue',kes:'Paid KES revenue'};
+let trendBeat='', trendPeriod=30, trendMetric='plays', trendReport, trendRequest=0;
 
 function sellerTrendMarkup() {
-  const rows = (sellerManagement.activity || []).slice(-sellerRange);
+  const fallback=!trendBeat&&['plays','usd'].includes(trendMetric)
+    ? (sellerManagement.activity || []).map(row=>({...row,usd:row.cents})) : [];
+  const rows = (trendReport?.rows??fallback).slice(-trendPeriod);
   if (!rows.length) return '<p class="seller-analytics-empty">No daily activity has been recorded.</p>';
-  const metric = sellerTrendLabel();
-  const values = rows.map(row => Number(row[sellerMetric] || 0));
+  const metric = trendMetrics[trendMetric];
+  const values = rows.map(row => Number(row[trendMetric] || 0));
   const peak = Math.max(1, ...values);
-  const display = value => sellerMetric === 'cents' ? managementMoney(value) : formatCount(value);
+  const currency=['usd','kes'].includes(trendMetric)?trendMetric.toUpperCase():'';
+  const display = value => currency ? managementMoney(value,currency) : formatCount(value);
+  const total=values.reduce((sum,value)=>sum+value,0);
+  const previous=trendReport?.rows.slice(0,-trendPeriod).reduce((sum,row)=>sum+Number(row[trendMetric]||0),0);
+  const change=previous===undefined?'':total===previous?'Same as previous '+trendPeriod+' days':
+    (total>previous?'+':'−')+display(Math.abs(total-previous))+' vs previous '+trendPeriod+' days';
   const dates = rows.map(row => sellerActivityDate.format(new Date(row.day + 'T00:00:00Z')));
   const chosen = rows.findIndex(row => row.day === sellerTrendDay);
   const index = chosen < 0 ? rows.length - 1 : chosen;
   const selected = dates[index] + ' · ' + display(values[index]);
-  return '<div class="seller-trend-readout"><div><span>'+escapeHTML(metric)+' · Last '+sellerRange+' days</span><strong>'+display(values.reduce((sum, value) => sum + value, 0))+'</strong></div>'+
+  return '<div class="seller-trend-readout"><div><span>'+escapeHTML(metric)+' · Last '+trendPeriod+' days</span><strong>'+display(total)+'</strong>'+(change?'<span>'+escapeHTML(change)+'</span>':'')+'</div>'+
     '<p id="seller-trend-day">'+escapeHTML(selected)+'</p></div>'+
     '<div class="seller-trend-plot"><div class="seller-trend-bars" aria-hidden="true" style="--trend-days:'+rows.length+'">'+rows.map((row,i)=>
       '<span data-day="'+escapeHTML(row.day)+'" data-value="'+escapeHTML(dates[i]+' · '+display(values[i]))+'" class="seller-trend-bar'+(i===index?' is-selected':'')+'"><span style="--trend-height:'+Math.max(.012,values[i]/peak)+'"></span></span>').join('')+
     '</div><input type="range" id="seller-trend-scrub" aria-label="Daily '+escapeHTML(metric.toLowerCase())+' in UTC" aria-valuetext="'+escapeHTML(selected)+'" min="0" max="'+(rows.length-1)+'" value="'+index+'"></div>'+
-    '<div class="seller-trend-axis" aria-hidden="true"><span>'+dates[0]+'</span><span>'+dates.at(-1)+'</span></div>';
+    '<div class="seller-trend-axis" aria-hidden="true"><span>'+dates[0]+'</span><span>'+dates.at(-1)+'</span></div>'+
+    (trendBeat&&currency?'<p class="seller-trend-note">Beat revenue uses the finalized checkout amounts recorded for that beat.</p>':'');
 }
 
 function sellerTrendPanel() {
-  return '<section class="panel seller-analytics-panel"><div class="panel-heading"><div><h2>Daily activity</h2><p class="access-help">Daily totals in UTC</p></div>'+
-    '<div class="admin-chart-controls"><div class="seller-analytics-segments" role="group" aria-label="Daily activity metric">'+
-    [['plays','Previews'],['cents','USD revenue']].map(([key,label])=>'<button type="button" data-admin-metric="'+key+'" aria-pressed="'+(sellerMetric===key)+'">'+label+'</button>').join('')+
-    '</div><label class="sr-only" for="seller-chart-range">Daily activity period</label><select id="seller-chart-range">'+[7,30].map(days=>'<option value="'+days+'"'+(sellerRange===days?' selected':'')+'>'+days+' days</option>').join('')+
-    '</select></div></div><div id="seller-trend-data">'+sellerTrendMarkup()+'</div></section>';
+  const beats=[...(sellerManagement.perBeat||[])].sort((a,b)=>a.title.localeCompare(b.title));
+  if(trendBeat&&!beats.some(beat=>beat.id===trendBeat)){trendBeat='';trendReport=undefined;}
+  const options=beats.map(beat=>'<option value="'+escapeHTML(beat.id)+'"'+(trendBeat===beat.id?' selected':'')+'>'+escapeHTML(beat.title)+'</option>').join('');
+  return '<section class="panel seller-analytics-panel" id="seller-beat-trends"><div class="panel-heading"><div><h2>Beat trends</h2><p class="access-help">Daily totals in UTC. Today’s totals are in progress.</p></div>'+
+    '<div class="admin-chart-controls seller-demand-filters"><label class="sr-only" for="seller-trend-beat">Beat for trends</label><select id="seller-trend-beat"><option value="">All beats</option>'+options+'</select>'+
+    '<label class="sr-only" for="seller-trend-period">Beat trend period</label><select id="seller-trend-period">'+[7,30].map(days=>'<option value="'+days+'"'+(trendPeriod===days?' selected':'')+'>'+days+' days</option>').join('')+
+    '</select></div></div><div class="seller-analytics-segments" role="group" aria-label="Beat trend metric">'+
+    [['plays','Previews'],['favorites','Saves'],['cart','Cart adds'],['usd','USD revenue'],['kes','KES revenue']].map(([key,label])=>
+      '<button type="button" data-beat-trend-metric="'+key+'" aria-pressed="'+(trendMetric===key)+'">'+label+'</button>').join('')+
+    '</div><div id="seller-trend-data">'+sellerTrendMarkup()+'</div><p id="seller-trend-status" role="status">Loading beat trends…</p>'+
+    '<div id="seller-listening-depth">'+sellerListeningMarkup()+'</div></section>';
+}
+
+function sellerListeningMarkup(){
+  if(!trendReport)return '';
+  const rows=trendReport.rows.slice(-trendPeriod);
+  const totals=rows.reduce((sum,row)=>({starts:sum.starts+row.listeningStarts,reached30:sum.reached30+row.reached30,completed:sum.completed+row.completed}),{starts:0,reached30:0,completed:0});
+  const count= (label,value,rate)=>'<div><dt>'+label+'</dt><dd>'+formatCount(value)+(rate&&totals.starts?' <small>'+Math.round(100*value/totals.starts)+'%</small>':'')+'</dd></div>';
+  return '<section class="seller-listening-summary" aria-labelledby="seller-listening-title"><h3 id="seller-listening-title">Listening depth</h3>'+
+    '<p class="access-help">Milestones are measured against previews tracked since listening analytics began.</p><dl class="seller-beat-metrics">'+
+    count('Tracked previews',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished previews',totals.completed,true)+'</dl></section>';
 }
 
 function selectSellerTrendDay(input) {
@@ -117,7 +141,7 @@ function updateSellerBeatActivity(animate=false) {
 function updateSellerTrend() {
   const trend=document.getElementById('seller-trend-data');
   if (!trend) return false;
-  trend.closest('.panel').querySelectorAll('[data-admin-metric]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.adminMetric===sellerMetric)));
+  trend.closest('.panel').querySelectorAll('[data-beat-trend-metric]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.beatTrendMetric===trendMetric)));
   const markup=sellerTrendMarkup();
   if (markup===trend.innerHTML) return true;
   const moves=!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -142,6 +166,52 @@ function refreshSellerAnalytics() {
   updateSellerBeatActivity(true);
   return true;
 }
+
+async function loadSellerBeatTrends({quiet=false}={}){
+  const panel=document.getElementById('seller-beat-trends');
+  if(!panel||route()!=='studio-stats'||(quiet&&panel.dataset.loading==='true'))return;
+  const request=++trendRequest;
+  const status=panel.querySelector('#seller-trend-status');
+  panel.dataset.loading='true';
+  if(!quiet){
+    trendReport=undefined;status.textContent='Loading beat trends…';
+    updateSellerTrend();panel.querySelector('#seller-listening-depth').textContent='';
+  }
+  try{
+    const params=new URLSearchParams({days:String(trendPeriod),beat:trendBeat});
+    const report=await sellerAPI('beat-trends?'+params);
+    if(request!==trendRequest||!panel.isConnected)return;
+    trendReport=report;status.textContent='';
+    updateSellerTrend();panel.querySelector('#seller-listening-depth').innerHTML=sellerListeningMarkup();
+  }catch(error){
+    if(request!==trendRequest||!panel.isConnected)return;
+    if(error.status===401||error.status===403){
+      trendReport=undefined;panel.querySelector('#seller-trend-data').textContent='';
+      panel.querySelector('#seller-listening-depth').textContent='';
+    }
+    if(!quiet||!trendReport)status.textContent=error.message;
+  }finally{
+    if(request===trendRequest&&panel.isConnected)panel.dataset.loading='false';
+  }
+}
+
+document.addEventListener('jt:render',()=>{
+  const panel=document.getElementById('seller-beat-trends');
+  if(panel&&panel.dataset.loading===undefined)void loadSellerBeatTrends();
+  if(!panel){trendReport=undefined;trendRequest++;}
+});
+document.addEventListener('change',event=>{
+  if(event.target.id==='seller-trend-beat')trendBeat=event.target.value;
+  else if(event.target.id==='seller-trend-period')trendPeriod=Number(event.target.value);
+  else return;
+  void loadSellerBeatTrends();
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-beat-trend-metric]');
+  if(!button||button.dataset.beatTrendMetric===trendMetric)return;
+  trendMetric=button.dataset.beatTrendMetric;
+  updateSellerTrend();
+});
 
 let demandRequest=0, demandDays='30', demandGenre='all', demandView='queries';
 const demandViews={queries:'Top searches',missing:'No results',tags:'Popular tags'};

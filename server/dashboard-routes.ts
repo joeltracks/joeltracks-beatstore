@@ -27,6 +27,14 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
   if(!db.searchDemand)throw new UploadError('Search demand tracking has not been activated.',503);
   return db.searchDemand(hash,days==='7'?7:30,genre);
  })));
+ app.get('/api/seller/beat-trends',c=>guard(c,async hash=>handled(c,async()=>{
+  const days=c.req.query('days')??'30';
+  const beatId=c.req.query('beat')||null;
+  if((days!=='7'&&days!=='30')||(beatId!==null&&!validId(beatId)))throw new UploadError('Choose a valid beat and trend period.');
+  const db=dashboardConfigured(c.env,d)?dashboardRepository(c.env,d):null;
+  if(!db?.beatTrends)throw new UploadError('Beat trends and listening depth have not been activated.',503);
+  return db.beatTrends(hash,days==='7'?7:30,beatId);
+ })));
  app.post('/api/seller/settings/:kind',c=>guard(c,async hash=>handled(c,async()=>{
   if(!dashboardConfigured(c.env,d))throw new UploadError('Settings are unavailable.',503);
   const data=await c.req.json(),kind=c.req.param('kind');
@@ -96,6 +104,16 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
   if(!term||!dashboardConfigured(c.env,d))return c.body(null,204);
   const db=dashboardRepository(c.env,d);
   try{await db.recordSearchDemand?.({id:data.id,kind:data.kind,term,genre:data.genre,noResults:data.kind==='search'&&data.noResults});}
+  catch(error){if(!(error instanceof UploadError&&error.status===503))throw error;}
+  return c.body(null,204);
+ });
+ app.post('/api/preview-listening',async c=>{
+  if(!hasAnalyticsConsent(c))return c.body(null,204);
+  const data=await c.req.json();
+  if(!data||!validId(data.id)||!validId(data.beatId)||typeof data.reached30!=='boolean'||typeof data.completed!=='boolean')
+    return c.json({error:'Invalid listening event.'},400);
+  if(!dashboardConfigured(c.env,d))return c.body(null,204);
+  try{await dashboardRepository(c.env,d).previewListening?.({id:data.id,beatId:data.beatId,reached30:data.reached30,completed:data.completed});}
   catch(error){if(!(error instanceof UploadError&&error.status===503))throw error;}
   return c.body(null,204);
  });

@@ -12,6 +12,76 @@ function recordStoreAction(beatId,kind){
 }
 document.addEventListener('click',event=>{const button=event.target.closest('[data-action="favorite"]');if(button&&favorites.has(button.dataset.id))recordStoreAction(button.dataset.id,'favorite');});
 
+let previewListening;
+function sendPreviewListening(run){
+  fetch('/api/preview-listening',{
+    method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:run.id,beatId:run.beatId,reached30:run.reached30,completed:run.completed})
+  }).catch(()=>{});
+}
+
+function addListeningRange(ranges,start,end){
+  let i=0;
+  while(i<ranges.length&&ranges[i][1]<start)i++;
+  let next=i;
+  while(next<ranges.length&&ranges[next][0]<=end){
+    start=Math.min(start,ranges[next][0]);
+    end=Math.max(end,ranges[next][1]);
+    next++;
+  }
+  ranges.splice(i,next-i,[start,end]);
+}
+
+function canRecordListening(){
+  return hasOptionalCookieConsent()&&activeTrack&&sourceURL&&!route().startsWith('studio')&&crypto.randomUUID;
+}
+
+function startPreviewListening(){
+  if(!canRecordListening()){previewListening=undefined;return;}
+  if(!previewListening||previewListening.beatId!==activeTrack||previewListening.url!==sourceURL||previewListening.ended){
+    previewListening={id:crypto.randomUUID(),beatId:activeTrack,url:sourceURL,ranges:[],reached30:false,completed:false,ended:false};
+    sendPreviewListening(previewListening);
+  }
+  previewListening.sample={position:audio.currentTime,time:performance.now()};
+}
+
+function samplePreviewListening(ended=false){
+  const run=previewListening;
+  if(!run||run.ended)return;
+  if(!canRecordListening()||run.beatId!==activeTrack||run.url!==sourceURL){previewListening=undefined;return;}
+  const position=audio.currentTime,time=performance.now(),last=run.sample;
+  run.sample=audio.seeking?undefined:{position,time};
+  if(last&&!audio.seeking&&position>last.position){
+    const elapsed=(time-last.time)/1000*Math.abs(audio.playbackRate);
+    if(position-last.position<=elapsed+.25)addListeningRange(run.ranges,last.position,position);
+  }
+  const listened=run.ranges.reduce((sum,[start,end])=>sum+end-start,0);
+  const reached30=listened>=30;
+  const completed=ended&&Number.isFinite(audio.duration)&&audio.duration>0&&listened>=audio.duration*.95;
+  if(reached30!==run.reached30||completed){
+    run.reached30=reached30;run.completed=completed;
+    sendPreviewListening(run);
+  }
+  run.ended=ended;
+}
+
+audio.addEventListener('playing',startPreviewListening);
+audio.addEventListener('timeupdate',()=>{if(!audio.paused)samplePreviewListening();});
+audio.addEventListener('seeking',()=>{if(previewListening)previewListening.sample=undefined;});
+audio.addEventListener('seeked',()=>{
+  if(previewListening&&!audio.paused&&!previewListening.ended)previewListening.sample={position:audio.currentTime,time:performance.now()};
+});
+audio.addEventListener('pause',()=>{
+  samplePreviewListening();
+  if(previewListening)previewListening.sample=undefined;
+});
+audio.addEventListener('ended',()=>samplePreviewListening(true));
+audio.addEventListener('emptied',()=>{previewListening=undefined;});
+document.addEventListener('jt:cookie-consent',()=>{
+  if(!hasOptionalCookieConsent())previewListening=undefined;
+  else if(!audio.paused&&!audio.seeking)startPreviewListening();
+});
+
 const searchDemandCategory={'All beats':'all','R&B Beats':'rnb','Afro Beats':'afro','Trap Beats':'trap'};
 const recentSearchDemand=new Map();
 let pendingSearchDemand;
