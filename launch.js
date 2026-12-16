@@ -116,7 +116,27 @@ function showContacts(){
   nav(page('Let’s talk records','Questions about a beat, your session or a custom agreement?',
     '<nav class="contact-channels" aria-label="Contact Joel Tracks"><a class="contact-channel" href="'+instagramURL+'" target="_blank" rel="noopener noreferrer"><span class="contact-channel-icon">'+icon('instagram',24)+'</span><span><strong>Instagram</strong><span>@prodbyjo_el</span></span>'+icon('external',18)+'<span class="sr-only">Opens in a new tab</span></a><a class="contact-channel" href="'+emailLink()+'"><span class="contact-channel-icon">'+icon('mail',24)+'</span><span><strong>Email</strong><span>'+contactEmail+'</span></span>'+icon('arrow',18)+'</a></nav><div class="contact-layout"><section class="contact-topics"><h2>Looking for your files?</h2><p>Use your purchase email and order reference to request secure access.</p><a class="text-link" href="#purchases">Access your purchase '+icon('arrow',18)+'</a></section><section class="contact-topics"><h2>Make it fit your release</h2><p>For custom licensing, include the beat, the files you need and your proposed price and splits.</p><a class="text-link" href="'+emailLink('Custom license enquiry')+'">Discuss a license '+icon('mail',18)+'</a></section></div>'));
 }
-function showBlog(){nav(page('The writing room','Notes from Joel Tracks.',empty('No articles published yet','Follow JT on Instagram for the latest updates.','<a class="btn secondary" href="'+instagramURL+'" target="_blank" rel="noopener noreferrer">Instagram '+icon('external',18)+'</a>')));}
+const blogReadings = [
+  {
+    publisher: 'Trashbbx',
+    title: 'Leasing Beats: Everything You Need To Know in 2026',
+    description: 'A guide for artists comparing beat leases, with practical questions to ask about usage limits and included files before choosing a license.',
+    url: 'https://trashbbx.net/leasing-a-beat/'
+  },
+  {
+    publisher: 'Trakjungle',
+    title: 'Beat Licensing Explained: Leases, Exclusives, Trackouts, Splits, Copyright, and Royalties',
+    description: 'An overview of what a beat agreement can cover, from individual track files to ownership of the finished recording and how revenue is shared.',
+    url: 'https://trakjungle.com/blog/beat-licensing-explained-leases-exclusives-trackouts-splits-copyright-royalties'
+  }
+];
+function showBlog(){
+  const cards=blogReadings.map(({publisher,title,description,url})=>
+    '<article class="blog-reading"><p class="blog-publisher">'+escapeHTML(publisher)+'</p><h2>'+escapeHTML(title)+'</h2>'+
+    '<p class="blog-description">'+escapeHTML(description)+'</p><a class="text-link" href="'+escapeHTML(url)+'" target="_blank" rel="noopener noreferrer">Read on '+escapeHTML(publisher)+' '+icon('external',16)+'<span class="sr-only"> (opens in a new tab)</span></a></article>'
+  );
+  nav(page('The writing room','Reading on beat licensing and releasing music.','<div class="blog-readings">'+cards.join('')+'</div>'));
+}
 function showArticle(){nav(page('Article unavailable','',empty('This article is not published','Visit the blog for published articles.','<a class="btn secondary" href="#blog">Back to the blog</a>')));}
 function referenceLicenseCards(id=''){
   const track=id?beat(id):null;
