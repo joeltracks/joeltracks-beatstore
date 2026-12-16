@@ -10,6 +10,46 @@ const prefersQuietMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matc
 function beatPageLink(track){
   return '<a href="#beat-'+encodeURIComponent(track.id)+'" data-beat-link="'+escapeHTML(track.id)+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a>';
 }
+function beatLicenseAction(tierId, cartTier){
+  if(tierId==='custom')return {action:'offer',symbol:'arrow',label:'Make an offer'};
+  if(tierId===cartTier)return {action:'remove',symbol:'x',label:'Remove from cart'};
+  return {action:'add',symbol:'plus',label:cartTier?'Update cart':'Add to cart'};
+}
+function beatLicensePicker(track){
+  const cartTier=cartRows().find(row=>row.beatId===track.id)?.tierId||'';
+  const selected=cartTier||tiers.find(item=>item.price&&available(track,item.id))?.id||'custom';
+  const action=beatLicenseAction(selected,cartTier);
+  const choices=tiers.map(item=>{
+    const custom=item.id==='custom';
+    const enabled=custom||available(track,item.id);
+    return '<label class="beat-tier'+(enabled?'':' is-unavailable')+'">'+
+      '<input type="radio" name="beat-license" value="'+escapeHTML(item.id)+'"'+
+        (item.id===selected?' checked':'')+(enabled?'':' disabled')+'>'+
+      '<span class="beat-tier-name">'+escapeHTML(item.name)+'</span>'+
+      '<strong>'+escapeHTML(custom?'By offer':cash(item.price))+'</strong>'+
+      '<span class="beat-tier-files">'+escapeHTML(custom?'Negotiated files':item.files)+'</span>'+
+      (enabled?'':'<span class="beat-tier-files">Unavailable · missing '+escapeHTML(missingLicenseFiles(track,item))+'</span>')+
+      '</label>';
+  }).join('');
+  return '<section class="beat-purchase-panel" aria-labelledby="beat-license-title" data-cart-tier="'+escapeHTML(cartTier)+'">'+
+    '<div class="beat-license-heading"><h2 id="beat-license-title">Choose your license</h2>'+
+    '<a href="#cart" class="text-link">View cart '+icon('cart',16)+'</a></div>'+
+    '<fieldset class="beat-tier-grid" aria-labelledby="beat-license-title">'+choices+'</fieldset>'+
+    '<button type="button" class="btn secondary beat-license-action" data-beat-cart data-action="'+action.action+
+      '" data-id="'+escapeHTML(track.id)+'" data-tier="'+escapeHTML(selected)+'">'+
+      '<span>'+icon(action.symbol,18)+action.label+'</span></button></section>';
+}
+document.addEventListener('change',event=>{
+  const input=event.target;
+  if(!input.matches('.beat-tier input[name="beat-license"]:checked'))return;
+  const picker=input.closest('.beat-purchase-panel');
+  const button=picker.querySelector('[data-beat-cart]');
+  const action=beatLicenseAction(input.value,picker.dataset.cartTier);
+  button.dataset.action=action.action;
+  button.dataset.tier=input.value;
+  button.firstElementChild.innerHTML=icon(action.symbol,18)+action.label;
+});
+
 function showBeatPage(encodedId){
   let id;
   try{id=decodeURIComponent(encodedId);}catch{id='';}
@@ -18,11 +58,7 @@ function showBeatPage(encodedId){
     nav(page('Beat unavailable','',empty('This beat is not available','Return to the store to find another beat.','<a class="btn" href="#store">Browse beats</a>')));
     return;
   }
-  const selected=cartRows().find(item=>item.beatId===id);
-  const files=[...new Set(tiers.filter(item=>item.price&&available(track,item.id)).flatMap(item=>item.delivery))];
-  const packageText=files.length?files.map(file=>file==='stems'?'Stems':file.toUpperCase()).join(' · '):'Custom package by agreement';
-  const prices=tiers.filter(item=>item.price&&available(track,item.id)).map(item=>item.price);
-  nav('<section class="shell page beat-page" aria-labelledby="beat-title"><div class="beat-page-top"><a href="'+escapeHTML(beatReturn.hash)+'" class="text-link" data-action="close-beat">'+icon('back',17)+' Back to beats</a><button type="button" class="icon-btn beat-page-close" data-action="close-beat" aria-label="Close beat details" title="Close beat details">'+icon('x',23)+'</button></div><div class="beat-overview"><div class="beat-artwork"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="480" height="480"></div><div class="beat-information"><p class="section-label">'+escapeHTML(track.genre)+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1><p class="beat-producer">Produced by Joel Tracks</p><dl class="beat-facts"><div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl><div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div><div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+'</div><div class="beat-purchase-panel"><div><span>'+(selected?escapeHTML(cartLicense(selected).name):'Licenses from')+'</span><strong>'+(selected?cash(cartLicense(selected).price):prices.length?cash(Math.min(...prices)):'Let’s talk')+'</strong></div><button class="btn" data-beat-cart data-action="'+(selected?'remove':prices.length?'choose':'offer')+'" data-id="'+escapeHTML(id)+'">'+icon(selected?'x':'plus',18)+(selected?'Remove from cart':prices.length?'Add to cart':'Make an offer')+'</button></div><p class="beat-files">Available packages: '+escapeHTML(packageText)+'. Select a license below for its files and terms.</p></div></div><section class="beat-license-options" aria-labelledby="beat-license-title"><div class="store-section-heading"><div><p class="section-label">Make it yours</p><h2 id="beat-license-title">Choose your license</h2></div><a href="#cart" class="text-link">View cart '+icon('cart',17)+'</a></div>'+referenceLicenseCards(id)+'<p class="license-review-note">Review the agreement in checkout before proceeding. These contract drafts require review by a qualified lawyer in the applicable jurisdiction.</p></section></section>');
+  nav('<section class="shell page beat-page" aria-labelledby="beat-title"><div class="beat-page-top"><a href="'+escapeHTML(beatReturn.hash)+'" class="text-link" data-action="close-beat">'+icon('back',17)+' Back to beats</a><button type="button" class="icon-btn beat-page-close" data-action="close-beat" aria-label="Close beat details" title="Close beat details">'+icon('x',23)+'</button></div><div class="beat-overview"><div class="beat-artwork"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="480" height="480"></div><div class="beat-information"><p class="section-label">'+escapeHTML(track.genre)+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1><p class="beat-producer">Produced by Joel Tracks</p><dl class="beat-facts"><div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl><div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div><div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+'</div>'+beatLicensePicker(track)+'</div></div></section>');
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');

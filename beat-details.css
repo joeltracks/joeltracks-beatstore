@@ -49,7 +49,7 @@
 .beat-artwork img {display:block;width:100%;height:100%;object-fit:cover}
 .beat-information {min-width:0}
 .beat-information h1 {font-size:var(--text-h1);font-weight:600;line-height:var(--text-h1--line-height);overflow-wrap:anywhere;margin-block:var(--space-2_5)}
-.beat-producer,.beat-files {font-size:var(--text-caption);color:var(--color-text-muted)}
+.beat-producer {font-size:var(--text-caption);color:var(--color-text-muted)}
 .beat-facts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-5);padding-block:var(--space-5);margin-block:var(--space-5);border-block:var(--border-width) solid var(--color-border)}
 .beat-facts dt {font-size:var(--text-small);color:var(--color-text-muted);margin-bottom:var(--space-1_25)}
 .beat-facts dd {font-size:var(--text-body);font-weight:500;margin:0}
@@ -57,13 +57,28 @@
 .beat-page-tags .tag {background:var(--color-surface-raised);color:var(--color-text);font-size:var(--text-caption);border-radius:var(--radius-sm);padding-inline:var(--space-2_5);min-height:36px}
 .beat-listening-actions {display:flex;gap:var(--space-2_5);margin-top:var(--space-5);align-items:center}
 .beat-listening-actions>.icon-btn {height:48px;width:48px;border:var(--border-width) solid var(--color-border);border-radius:var(--radius-md)}
-.beat-purchase-panel {display:flex;justify-content:space-between;align-items:center;gap:var(--space-5);margin-top:var(--space-7_5);padding-top:var(--space-5);border-top:var(--border-width) solid var(--color-border)}
-.beat-purchase-panel>div {display:flex;flex-direction:column;gap:var(--space-1_25)}
-.beat-purchase-panel span {font-size:var(--text-small);color:var(--color-text-muted)}
-.beat-purchase-panel strong {font-size:var(--text-h2);font-weight:600;line-height:var(--text-h2--line-height)}
-.beat-files {margin-top:var(--space-5);line-height:var(--text-body--line-height)}
-.beat-license-options {margin-top:var(--space-20)}
-.beat-license-options h2 {font-size:var(--text-h2);font-weight:600}
+.beat-purchase-panel {margin-top:var(--space-5);padding-top:var(--space-5);border-top:var(--border-width) solid var(--color-border)}
+.beat-license-heading {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--space-2_5);margin-bottom:var(--space-2_5)}
+.beat-license-heading h2 {font-size:var(--text-body);margin:0}
+.beat-license-heading a {font-size:var(--text-caption)}
+.beat-tier-grid {min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2_5);padding:0;border:0;margin:0}
+.beat-tier {position:relative;display:grid;gap:4px;align-content:start;cursor:pointer;padding:var(--space-2_5);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);transition:transform 160ms ease,border-color 160ms ease,background-color 160ms ease}
+.beat-tier input {appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.beat-tier-name {color:var(--color-heading);font-weight:600;font-size:var(--text-caption);overflow-wrap:anywhere}
+.beat-tier strong {font-size:var(--text-body);line-height:1.25}
+.beat-tier-files {font-size:var(--text-small);color:var(--color-text-muted);overflow-wrap:anywhere}
+.beat-tier:has(:checked) {border-color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface))}
+.beat-tier:has(:focus-visible) {outline:2px solid var(--color-primary);outline-offset:2px}
+.beat-tier.is-unavailable {cursor:default}
+.beat-tier.is-unavailable strong {color:var(--color-text-muted)}
+@media (hover:hover) {
+  .beat-tier:not(.is-unavailable):hover {border-color:var(--color-primary);transform:translateY(-3px)}
+}
+.beat-purchase-panel .beat-license-action {width:100%;position:relative;isolation:isolate;overflow:hidden;margin-top:var(--space-2_5);border-color:var(--color-primary);transition:color 180ms ease}
+.beat-license-action::before {content:'';position:absolute;inset:0;background:var(--color-primary);transform:scaleX(0);transform-origin:left center;transition:transform 220ms ease;pointer-events:none;z-index:-1}
+.beat-purchase-panel .beat-license-action:is(:hover,:focus-visible) {color:var(--color-primary-foreground);background:var(--color-surface)}
+.beat-license-action:is(:hover,:focus-visible)::before {transform:scaleX(1)}
+.beat-license-action>span {display:flex;align-items:center;gap:var(--space-2_5)}
 .track-name a {display:inline-block;max-width:100%;color:inherit;text-decoration:none}
 .track-name a:hover,.track-name a:focus-visible {text-decoration:underline;text-underline-offset:.2em}
 .featured-info h2 a,.cart-beat h2 a {color:inherit;text-decoration:none}
@@ -74,8 +89,6 @@
   .beat-overview {gap:var(--space-7_5);grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
   .beat-page {padding-top:var(--space-5)}
   .beat-page-top {margin-bottom:var(--space-5)}
-  .beat-purchase-panel {align-items:center;flex-direction:row}
-  .beat-purchase-panel>.btn {width:auto;flex:none}
 }
 @media(min-width:641px) and (max-width:900px){
   .beat-facts {margin-block:var(--space-2_5);padding-block:var(--space-2_5)}
@@ -88,13 +101,12 @@
   .beat-information {display:contents}
   .beat-information>.section-label,.beat-information>h1,.beat-producer {grid-column:2;margin:0}
   .beat-information h1 {font-size:var(--text-mobile-title);align-self:center}
-  .beat-facts,.beat-page-tags,.beat-listening-actions,.beat-purchase-panel,.beat-files {grid-column:1/-1;margin-block:var(--space-2_5) 0}
+  .beat-facts,.beat-page-tags,.beat-listening-actions,.beat-purchase-panel {grid-column:1/-1;margin-block:var(--space-2_5) 0}
   .beat-page-top {margin-bottom:var(--space-5)}
-  .beat-purchase-panel {flex-direction:row;align-items:center}
-  .beat-purchase-panel>.btn {width:auto}
-  .beat-license-options {margin-top:var(--space-15)}
 }
 @media (prefers-reduced-motion: reduce) {
   .t-page-slide .t-page { transition: none !important; }
   .cart-flight {display:none}
+  .beat-tier,.beat-license-action::before,.beat-purchase-panel .beat-license-action {transition:none}
+  .beat-tier:not(.is-unavailable):hover {transform:none}
 }
