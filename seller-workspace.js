@@ -89,8 +89,8 @@ function managementLicenses(){
 function managementLiveContent(){
  if(route()==='studio-payments')return managementPayments();
  if(route()==='studio-offers')return managementOfferList();
- const overview=route()==='studio';
- return managementStats()+managementChart()+(overview?'<section class="panel"><h2>Recent orders</h2>'+managementTable(['Order','Amount','Status'],(sellerManagement.payments||[]).slice(0,5).map(p=>[escapeHTML(p.reference),escapeHTML(managementMoney(p.cents,p.currency)),escapeHTML(p.status)]))+'</section>':'<section class="panel"><h2>Beat activity</h2><p class="access-help">Action counts recorded since tracking was connected; they are not unique listeners or verified sales.</p>'+managementTable(['Beat','Previews','Favorite saves','Cart adds'],(sellerManagement.perBeat||[]).map(b=>[escapeHTML(b.title),formatCount(b.plays),formatCount(b.favorites),formatCount(b.cart)]))+'</section>');
+ if(route()==='studio-stats')return managementStats()+sellerTrendPanel()+sellerBeatActivityPanel();
+ return managementStats()+managementChart()+'<section class="panel"><h2>Recent orders</h2>'+managementTable(['Order','Amount','Status'],(sellerManagement.payments||[]).slice(0,5).map(p=>[escapeHTML(p.reference),escapeHTML(managementMoney(p.cents,p.currency)),escapeHTML(p.status)]))+'</section>';
 }
 function sellerWorkspaceContent(){
  const routeId=route(),title=managementNav.find(([id])=>id===routeId)?.[1]||'Overview';
@@ -104,7 +104,10 @@ function sellerWorkspaceContent(){
 async function loadSellerManagement({render=false}={}){
  if(sellerManagementLoading||sellerView.stage!=='ready')return;sellerManagementLoading=true;
  try{const data=await sellerAPI('dashboard'),changed=JSON.stringify(data)!==JSON.stringify(sellerManagement);sellerManagement=data;sellerManagementError='';if(data.settings&&typeof applyStoreSettings==='function')applyStoreSettings(data.settings);
-  if(render&&route().startsWith('studio')&&route()!=='studio-catalog'){renderSellerWorkspace();afterRender();}
+  if(route()==='studio-stats'&&(render||changed)&&refreshSellerAnalytics()){
+    const status=document.getElementById('seller-management-status');if(status)status.textContent='';
+  }
+  else if(render&&route().startsWith('studio')&&route()!=='studio-catalog'){renderSellerWorkspace();afterRender();}
   else if(changed&&!sellerOfferEditing){const report=document.getElementById('seller-live-report');if(report){report.innerHTML=managementLiveContent();afterRender();}}
   document.querySelectorAll('[data-admin-badge]').forEach(el=>el.innerHTML=managementBadge(el.dataset.adminBadge));
  }catch(error){sellerManagementError=error.message;if(error.status===401||error.status===403)throw error;const status=document.getElementById('seller-management-status');if(status)status.textContent=error.message;}
@@ -113,7 +116,12 @@ async function loadSellerManagement({render=false}={}){
 document.addEventListener('click',async event=>{
  const button=event.target.closest('[data-admin-action],[data-admin-license],[data-admin-metric]');if(!button)return;
  if(button.dataset.adminLicense){sellerLicenseEditing=button.dataset.adminLicense;renderSellerWorkspace();return;}
- if(button.dataset.adminMetric){sellerMetric=button.dataset.adminMetric;renderSellerWorkspace();afterRender();return;}
+ if(button.dataset.adminMetric){
+  if(sellerMetric===button.dataset.adminMetric)return;
+  sellerMetric=button.dataset.adminMetric;
+  if(route()!=='studio-stats'||!updateSellerTrend()){renderSellerWorkspace();afterRender();}
+  return;
+ }
  const action=button.dataset.adminAction;
  try{
   if(action==='refresh'){await loadSellerManagement({render:true});return;}
@@ -124,7 +132,7 @@ document.addEventListener('click',async event=>{
   if(action==='seen'){await sellerAPI('seen',{kind:button.dataset.kind});await loadSellerManagement({render:true});}
  }catch(error){sellerMessage(error.message);}
 });
-document.addEventListener('change',event=>{const el=event.target;if(el.id==='seller-currency'){sellerCurrency=el.value;renderSellerWorkspace();afterRender();}if(el.id==='seller-chart-range'){sellerRange=Number(el.value);renderSellerWorkspace();afterRender();}});
+document.addEventListener('change',event=>{const el=event.target;if(el.id==='seller-currency'){sellerCurrency=el.value;renderSellerWorkspace();afterRender();}if(el.id==='seller-chart-range'){sellerRange=Number(el.value);if(route()!=='studio-stats'||!updateSellerTrend()){renderSellerWorkspace();afterRender();}}});
 document.addEventListener('input',event=>{if(event.target.id==='seller-purchase-search'){sellerPurchaseSearch=event.target.value;const report=document.getElementById('seller-live-report');if(report){const start=event.target.selectionStart;report.innerHTML=managementPayments();const input=document.getElementById('seller-purchase-search');input?.focus({preventScroll:true});input?.setSelectionRange(start,start);}}});
 document.addEventListener('submit',async event=>{
  const form=event.target;if(!['seller-feature-form','seller-license-form','seller-offer-form'].includes(form.id))return;event.preventDefault();const data=new FormData(form),button=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');button.disabled=true;status.textContent='Saving…';
