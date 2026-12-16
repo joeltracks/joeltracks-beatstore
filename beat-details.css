@@ -45,6 +45,7 @@
 .beat-page-top {display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-7_5);gap:var(--space-5)}
 .beat-page-close {width:48px;height:48px;border:var(--border-width) solid var(--color-border);border-radius:var(--radius-md);flex:none}
 .beat-overview {display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:var(--space-15);align-items:start}
+.beat-summary {display:grid;gap:var(--space-5);min-width:0}
 .beat-artwork {overflow:hidden;border-radius:var(--radius-lg);background:var(--color-surface-raised);aspect-ratio:1}
 .beat-artwork img {display:block;width:100%;height:100%;object-fit:cover}
 .beat-information {min-width:0}
@@ -52,12 +53,12 @@
 .beat-producer {font-size:var(--text-caption);color:var(--color-text-muted)}
 .beat-facts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-5);padding-block:var(--space-5);margin-block:var(--space-5);border-block:var(--border-width) solid var(--color-border)}
 .beat-facts dt {font-size:var(--text-small);color:var(--color-text-muted);margin-bottom:var(--space-1_25)}
-.beat-facts dd {font-size:var(--text-body);font-weight:500;margin:0}
+.beat-facts dd {font-size:var(--text-body);font-weight:500;margin:0;overflow-wrap:anywhere}
 .beat-page-tags {flex-wrap:wrap}
 .beat-page-tags .tag {background:var(--color-surface-raised);color:var(--color-text);font-size:var(--text-caption);border-radius:var(--radius-sm);padding-inline:var(--space-2_5);min-height:36px}
 .beat-listening-actions {display:flex;gap:var(--space-2_5);margin-top:var(--space-5);align-items:center}
 .beat-listening-actions>.icon-btn {height:48px;width:48px;border:var(--border-width) solid var(--color-border);border-radius:var(--radius-md)}
-.beat-purchase-panel {margin-top:var(--space-5);padding-top:var(--space-5);border-top:var(--border-width) solid var(--color-border)}
+.beat-purchase-panel {min-width:0}
 .beat-license-heading {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--space-2_5);margin-bottom:var(--space-2_5)}
 .beat-license-heading h2 {font-size:var(--text-body);margin:0}
 .beat-license-heading a {font-size:var(--text-caption)}
@@ -95,15 +96,12 @@ body[data-view="store"] .beat-license-action:is(:hover, :focus-visible) {
 @media(min-width:641px) and (max-width:900px){
   .beat-facts {margin-block:var(--space-2_5);padding-block:var(--space-2_5)}
   .beat-listening-actions {margin-top:var(--space-2_5)}
-  .beat-purchase-panel {margin-top:var(--space-5);padding-top:var(--space-2_5)}
 }
 @media(max-width:640px){
-  .beat-overview {grid-template-columns:calc(var(--space-5)*5) minmax(0,1fr);gap:var(--space-2_5) var(--space-5)}
-  .beat-artwork {width:100%;grid-column:1;grid-row:1/4}
-  .beat-information {display:contents}
-  .beat-information>.section-label,.beat-information>h1,.beat-producer {grid-column:2;margin:0}
-  .beat-information h1 {font-size:var(--text-mobile-title);align-self:center}
-  .beat-facts,.beat-page-tags,.beat-listening-actions,.beat-purchase-panel {grid-column:1/-1;margin-block:var(--space-2_5) 0}
+  .beat-overview {grid-template-columns:minmax(0,1fr)}
+  .beat-artwork {width:min(100%,280px)}
+  .beat-information h1 {font-size:var(--text-mobile-title)}
+  .beat-purchase-panel {padding-top:var(--space-5);border-top:var(--border-width) solid var(--color-border)}
   .beat-page-top {margin-bottom:var(--space-5)}
 }
 @media (prefers-reduced-motion: reduce) {

@@ -58,7 +58,18 @@ function showBeatPage(encodedId){
     nav(page('Beat unavailable','',empty('This beat is not available','Return to the store to find another beat.','<a class="btn" href="#store">Browse beats</a>')));
     return;
   }
-  nav('<section class="shell page beat-page" aria-labelledby="beat-title"><div class="beat-page-top"><a href="'+escapeHTML(beatReturn.hash)+'" class="text-link" data-action="close-beat">'+icon('back',17)+' Back to beats</a><button type="button" class="icon-btn beat-page-close" data-action="close-beat" aria-label="Close beat details" title="Close beat details">'+icon('x',23)+'</button></div><div class="beat-overview"><div class="beat-artwork"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="480" height="480"></div><div class="beat-information"><p class="section-label">'+escapeHTML(track.genre)+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1><p class="beat-producer">Produced by Joel Tracks</p><dl class="beat-facts"><div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl><div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div><div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+'</div>'+beatLicensePicker(track)+'</div></div></section>');
+  nav('<section class="shell page beat-page" aria-labelledby="beat-title">'+
+    '<div class="beat-page-top"><a href="'+escapeHTML(beatReturn.hash)+'" class="text-link" data-action="close-beat">'+icon('back',17)+' Back to beats</a>'+
+    '<button type="button" class="icon-btn beat-page-close" data-action="close-beat" aria-label="Close beat details" title="Close beat details">'+icon('x',23)+'</button></div>'+
+    '<div class="beat-overview"><div class="beat-summary">'+
+    '<div class="beat-artwork"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="480" height="480"></div>'+
+    '<div class="beat-information"><p class="section-label">'+escapeHTML(track.genre)+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1>'+
+    '<p class="beat-producer">Produced by Joel Tracks</p><dl class="beat-facts">'+
+    '<div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl>'+
+    '<div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div>'+
+    '<div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+
+    buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+'</div></div></div>'+
+    beatLicensePicker(track)+'</div></section>');
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');
