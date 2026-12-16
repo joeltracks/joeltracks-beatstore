@@ -75,7 +75,11 @@
   .beat-tier:not(.is-unavailable):hover {border-color:var(--color-primary);transform:translateY(-3px)}
 }
 .beat-purchase-panel .beat-license-action {width:100%;margin-top:var(--space-2_5);border-color:var(--color-primary);transition:none}
-.beat-purchase-panel .beat-license-action:is(:hover,:focus-visible) {color:var(--color-primary-foreground);background:var(--color-primary)}
+body[data-view="store"] .beat-license-action:is(:hover, :focus-visible) {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
 .beat-license-action>span {display:flex;align-items:center;gap:var(--space-2_5)}
 .track-name a {display:inline-block;max-width:100%;color:inherit;text-decoration:none}
 .track-name a:hover,.track-name a:focus-visible {text-decoration:underline;text-underline-offset:.2em}
