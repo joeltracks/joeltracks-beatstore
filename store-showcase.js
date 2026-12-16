@@ -168,48 +168,93 @@ function connectHeroRotation(){
   const backdrop=main.querySelector('.store-portal-backdrop');
   const control=main.querySelector('[data-hero-pause]');
   if(!backdrop||!control)return;
-  if(typeof IntersectionObserver!=='function'||typeof Image.prototype.decode!=='function'){
+  if(typeof IntersectionObserver!=='function'||typeof Image.prototype.decode!=='function'||typeof Element.prototype.animate!=='function'){
     control.hidden=true;
     return;
   }
   const covers=heroCoverBeats();
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const hero=backdrop.parentElement;
-  let index=0,timer,visible=false,disposed=false,busy=false;
+  const holdDuration=6500;
+  const fadeDuration=1200;
+  let index=0,timer,visible=false,disposed=false,busy=false,retryNotBefore=0;
   let current=backdrop.querySelector('img');
+  let zoom,incomingZoom,fade;
   const canRotate=()=>!disposed&&visible&&!document.hidden&&!heroRotationPaused&&!motion.matches;
+  const grow=image=>image.animate([{scale:'1'},{scale:'1.09'}],{
+    duration:holdDuration+fadeDuration,fill:'forwards'
+  });
+
   function schedule(){
     clearTimeout(timer);
     control.hidden=motion.matches;
-    control.setAttribute('aria-label',heroRotationPaused?'Resume artwork rotation':'Pause artwork rotation');
-    control.innerHTML=icon(heroRotationPaused?'play':'pause',16);
-    if(canRotate()&&!busy)timer=setTimeout(rotate,6500);
+    const label=heroRotationPaused?'Resume artwork rotation':'Pause artwork rotation';
+    if(control.getAttribute('aria-label')!==label){
+      control.setAttribute('aria-label',label);
+      control.innerHTML=icon(heroRotationPaused?'play':'pause',16);
+    }
+    if(motion.matches){
+      zoom?.cancel();
+      zoom=undefined;
+      incomingZoom?.cancel();
+      incomingZoom=undefined;
+      if(fade&&fade.playState!=='finished')fade.finish();
+      return;
+    }
+    if(!canRotate()){
+      for(const animation of [zoom,incomingZoom,fade]){
+        if(animation?.playState==='running')animation.pause();
+      }
+      return;
+    }
+    zoom??=grow(current);
+    for(const animation of [zoom,incomingZoom,fade]){
+      if(animation?.playState==='paused')animation.play();
+    }
+    if(!busy){
+      const remaining=holdDuration-(Number(zoom.currentTime)||0);
+      timer=setTimeout(rotate,Math.max(0,remaining,retryNotBefore-Date.now()));
+    }
   }
+
   async function rotate(){
     if(!canRotate())return;
     busy=true;
     const next=new Image();
     next.alt='';
     next.decoding='async';
-    index=(index+1)%covers.length;
-    // Decode offscreen so a slow request never reveals an empty frame.
-    next.src=covers[index].artworkUrl;
+    const nextIndex=(index+1)%covers.length;
+    let completed=false;
+    // Keep the current cover visible while fetching and decoding its replacement.
+    next.src=covers[nextIndex].artworkUrl;
     try{
       await next.decode();
       if(!canRotate()||parseFloat(hero.style.getPropertyValue('--jt-portal-progress'))>0)return;
       backdrop.append(next);
-      const fade=current.animate([{opacity:1},{opacity:.3}],{duration:700,fill:'forwards'});
-      const cascade=next.animate([
-        {clipPath:'inset(100% 0 0)',opacity:.55},
-        {clipPath:'inset(38% 0 0)',opacity:.9,offset:.58},
-        {clipPath:'inset(0)',opacity:1}
-      ],{duration:700,easing:'cubic-bezier(.22,.72,.32,1)'});
-      await cascade.finished;
-      fade.cancel();
+      incomingZoom=grow(next);
+      // Fading the new cover over the opaque old one avoids a dip to black.
+      fade=next.animate([{opacity:0},{opacity:1}],{duration:fadeDuration,easing:'ease-in-out',fill:'both'});
+      await fade.finished;
+      zoom?.cancel();
       current.remove();
       current=next;
-    }catch{next.remove();}
-    finally{busy=false;if(!disposed)schedule();}
+      zoom=incomingZoom;
+      incomingZoom=undefined;
+      index=nextIndex;
+      completed=true;
+    }catch{
+      incomingZoom?.cancel();
+      incomingZoom=undefined;
+      next.remove();
+      if(canRotate())index=nextIndex;
+    }finally{
+      fade?.cancel();
+      fade=undefined;
+      busy=false;
+      // Give missing images and an active portal time before trying another cover.
+      retryNotBefore=completed?0:Date.now()+holdDuration;
+      if(!disposed)schedule();
+    }
   }
   const observer=new IntersectionObserver(entries=>{
     visible=entries[0].isIntersecting;
@@ -222,6 +267,9 @@ function connectHeroRotation(){
   disposeHeroRotation=()=>{
     disposed=true;
     clearTimeout(timer);
+    zoom?.cancel();
+    incomingZoom?.cancel();
+    fade?.cancel();
     observer.disconnect();
     motion.removeEventListener('change',schedule);
     document.removeEventListener('visibilitychange',schedule);

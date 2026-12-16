@@ -8,8 +8,9 @@ function storePortalIntro(){
   const pause=covers.length>1?'<button type="button" class="hero-rotation" data-hero-pause aria-label="Pause artwork rotation">'+icon('pause',16)+'</button>':'';
   return '<div class="shell store-portal-host" data-fx="portal"><section class="store-intro store-portal" aria-labelledby="hero-title" data-fx-stage data-fx-portal-backdrop>'
     +'<div class="store-portal-backdrop" aria-hidden="true">'+artwork+'</div>'+pause
-    +'<div class="intro-copy" data-enter><p class="section-label">JT / Beat store</p>'
-    +'<h1 id="hero-title" aria-label="Find your next beat">Find your next be<a class="store-portal-letter" href="#beat-catalog" data-fx-portal-letter aria-label="Open the beat library">a</a>t</h1>'
+    +'<img class="store-hero-mark" src="assets/branding/cut-angle/monogram.svg" alt="" width="54" height="54">'
+    +'<div class="intro-copy" data-enter>'
+    +'<h1 id="hero-title" aria-label="Find your next hit">Find your next <a class="store-portal-letter" href="#beat-catalog" data-fx-portal-letter aria-label="Open the beat library">h</a>it</h1>'
     +'<p class="intro-description">R&B, Afro and Trap beats from Joel Tracks. Licenses from '+startingPrice()+'.</p></div>'
     +'<a class="text-link store-license-link" href="#licenses">Compare licenses '+icon('external',16)+'</a></section></div>';
 }

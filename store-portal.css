@@ -5,6 +5,7 @@ body[data-view="store"] .store-portal {
   overflow: hidden;
   min-height: clamp(12rem, 30vw, 22rem);
   padding-inline: clamp(1rem, 4vw, 3rem);
+  padding-block-start: clamp(4.5rem, 9vw, 6rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: radial-gradient(ellipse at 95% 12%, var(--color-canvas-accent), var(--color-surface) 68%);
@@ -31,7 +32,14 @@ body[data-view="store"] .store-portal {
   background: linear-gradient(90deg, #000d, #0007 80%), linear-gradient(0deg, #000a, transparent 80%);
   opacity: calc(1 - var(--jt-portal-progress, 0));
 }
-.store-portal .intro-copy, .store-portal .store-license-link {
+.store-hero-mark {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-start: clamp(1rem, 4vw, 3rem);
+  width: clamp(2.5rem, 6vw, 3.375rem);
+  height: auto;
+}
+.store-portal .intro-copy, .store-portal .store-license-link, .store-hero-mark {
   opacity: clamp(0, 1 - var(--jt-portal-progress, 0) * 3, 1);
 }
 .store-portal-letter {
@@ -78,6 +86,7 @@ body[data-view="store"] .store-portal {
   cursor:pointer;
 }
 .hero-rotation {position:absolute;top:var(--space-4);right:var(--space-4);z-index:2}
+.hero-rotation svg {pointer-events:none}
 .hero-rotation[hidden],.showcase-rotation[hidden],.showcase-slide[hidden] {display:none}
 .beat-showcase {margin-block:var(--space-5)}
 .showcase-stage {
