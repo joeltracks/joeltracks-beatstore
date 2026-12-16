@@ -13,10 +13,10 @@ body[data-view="store"] .store-portal {
   min-height: clamp(12rem, 30vw, 22rem);
   padding-inline: clamp(1rem, 4vw, 3rem);
   padding-block: var(--space-4) clamp(var(--space-3), 2.5vw, var(--space-6));
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-rows: 1fr auto;
+  align-items: end;
   gap: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -58,6 +58,7 @@ body[data-view="store"] .store-portal {
   padding-inline: var(--space-4);
 }
 .store-hero-brand {
+  grid-column: 1 / -1;
   display: grid;
   align-self: flex-start;
   gap: var(--space-1_25);
@@ -67,9 +68,7 @@ body[data-view="store"] .store-portal {
   width: clamp(3rem, 7.2vw, 4rem);
   height: auto;
 }
-.store-hero-offer {
-  display: grid;
-  gap: var(--space-1_25);
+.store-hero-offer, .store-hero-clearance {
   margin: 0;
   font-size: var(--text-caption);
   line-height: 1.25;
@@ -86,7 +85,7 @@ body[data-view="store"] .store-portal .intro-copy h1 {
   line-height: 1;
   letter-spacing: .02em;
 }
-.store-portal .intro-copy, .store-hero-brand {
+.store-portal .intro-copy, .store-hero-brand, .store-hero-clearance {
   opacity: clamp(0, 1 - var(--jt-portal-progress, 0) * 3, 1);
 }
 .store-portal-letter {
@@ -207,12 +206,34 @@ body[data-view="store"] .store-portal .intro-copy h1 {
 .showcase-meta {color:var(--color-text);font-size:var(--text-caption)}
 .showcase-actions {display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-3)}
 .showcase-actions .spotlight-buy {width:auto;min-height:44px;padding-inline:var(--space-3);font-size:var(--text-caption)}
-.showcase-arrow {position:absolute;z-index:2;top:50%;translate:0 -50%}
+.showcase-arrow {
+  position:absolute;
+  z-index:2;
+  top:50%;
+  translate:0 -50%;
+  background:transparent;
+  border-color:transparent;
+  color:var(--color-heading);
+  transition:border-color var(--motion-feedback) var(--motion-ease),
+    box-shadow var(--motion-feedback) var(--motion-ease);
+}
+.showcase-arrow svg {filter:drop-shadow(0 1px 2px #000b)}
+@media (hover:hover) {
+  .showcase-arrow:hover {
+    border-color:color-mix(in srgb,var(--color-heading) 45%,transparent);
+    box-shadow:0 0 10px color-mix(in srgb,var(--color-heading) 28%,transparent),
+      inset 0 0 6px color-mix(in srgb,var(--color-heading) 16%,transparent);
+  }
+}
+.showcase-arrow:focus-visible {outline:2px solid var(--color-focus);outline-offset:3px}
+@media (prefers-reduced-motion:reduce) {
+  .showcase-arrow {transition:none}
+}
 .showcase-prev {left:var(--space-2_5)}
 .showcase-prev svg {rotate:180deg}
 .showcase-arrow svg,.showcase-rotation svg {pointer-events:none}
 .showcase-next {right:var(--space-2_5)}
-.hero-rotation:is(:hover,:focus-visible),.showcase-arrow:is(:hover,:focus-visible),.showcase-play:is(:hover,:focus-visible),.showcase-rotation:is(:hover,:focus-visible) {
+.hero-rotation:is(:hover,:focus-visible),.showcase-play:is(:hover,:focus-visible),.showcase-rotation:is(:hover,:focus-visible) {
   background:var(--color-primary);
   color:var(--color-primary-foreground);
 }
@@ -222,6 +243,10 @@ body[data-view="store"] .store-portal .intro-copy h1 {
 .showcase-dot::after {content:"";width:8px;height:8px;border-radius:50%;background:var(--color-text-muted)}
 .showcase-dot[aria-current="true"]::after {background:var(--color-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-primary) 25%,transparent)}
 @media (max-width:480px) {
+  body[data-view="store"] .store-portal {grid-template-columns:minmax(0,1fr) minmax(0,1.8fr)}
+  body[data-view="store"] .store-portal .intro-copy h1 {font-size:clamp(1.45rem,6vw,1.8rem)}
+  .store-portal .store-browse-link {padding-inline:var(--space-3)}
+  .store-hero-clearance {font-size:var(--text-small);text-wrap:balance}
   .showcase-copy h2 {font-size:var(--text-h3)}
   .showcase-copy {padding-inline:calc(44px + var(--space-4))}
 }

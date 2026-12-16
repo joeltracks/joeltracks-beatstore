@@ -9,7 +9,8 @@ function storePortalIntro(){
   return '<div class="shell store-portal-host" data-fx="portal"><section class="store-intro store-portal" aria-labelledby="hero-title" data-fx-stage data-fx-portal-backdrop>'
     +'<div class="store-portal-backdrop" aria-hidden="true">'+artwork+'</div>'+pause
     +'<div class="store-hero-brand"><img class="store-hero-mark" src="assets/branding/cut-angle/monogram.svg" alt="" width="64" height="64">'
-    +'<p class="store-hero-offer"><strong>R&amp;B, Afro &amp; Trap beats</strong><span>Hassle-free licensing</span></p></div>'
+    +'<p class="store-hero-offer"><strong>R&amp;B, Afro &amp; Trap beats</strong></p></div>'
+    +'<p class="store-hero-clearance">Hassle-free licensing and clearance</p>'
     +'<div class="intro-copy" data-enter>'
     +'<h1 id="hero-title" aria-label="Find your next hit">FIND YOUR NEXT <a class="store-portal-letter" href="#beat-catalog" data-fx-portal-letter aria-label="Open the beat library">H</a>IT</h1>'
     +'<a class="btn store-browse-link" href="#beat-catalog" data-hero-browse>Browse beats '+icon('down',16)+'</a></div></section></div>';
