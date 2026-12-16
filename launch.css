@@ -4,6 +4,9 @@
 .access-panel p,.access-support p {margin:0 0 24px;color:var(--color-text-muted);line-height:1.65}
 .access-panel .field {margin:0 0 20px}
 .access-panel input {width:100%;box-sizing:border-box}
+.checkout-agreement-list {list-style:none;margin:0 0 var(--space-4);padding:0;border-top:1px solid var(--color-border)}
+.checkout-agreement-list > li {border-bottom:1px solid var(--color-border)}
+.checkout-agreement-list .text-link {width:100%;padding-block:var(--space-2);text-align:start;color:var(--color-primary);overflow-wrap:anywhere}
 .staging-agreement-text {white-space:pre-wrap;overflow-wrap:anywhere}
 .staging-assent {display:flex;align-items:baseline;gap:.65rem;margin:1rem 0}
 .staging-assent input {width:auto}

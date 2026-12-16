@@ -171,7 +171,8 @@ function showStagingReview(quote){
   const amount=money(quote.totalCents,quote.currency);
   const fx=quote.fx;
   const name=stagingProvider==='paypal'?'PayPal':'Paystack';
-  const agreements=quote.items.map(item=>'<details class="agreement"><summary>Read agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</summary><p class="agreement-body staging-agreement-text">'+escapeHTML(item.agreement)+'</p></details>').join('');
+  const agreements=quote.items.map((item,index)=>'<li><button type="button" class="text-link" aria-haspopup="dialog" data-agreement-index="'+index+'">'+icon('file',18)+
+    '<span>Read full agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</span></button></li>').join('');
   const fees=quote.items.map(item=>'<div class="summary-item"><span>'+escapeHTML(item.title)+'<small>'+escapeHTML(item.licenseName)+' · '+escapeHTML(item.delivery.join(' + ').toUpperCase())+'</small></span><strong>'+money(item.totalCents,quote.currency)+'</strong></div>').join('');
   const displayRate=fx?new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(fx.rateMicros/1000000):'';
   const conversion=fx?'<div class="sum-row"><span>Subtotal</span><span>'+money(fx.subtotalCents,'USD')+'</span></div>'+
@@ -181,15 +182,23 @@ function showStagingReview(quote){
   const expires=new Date(quote.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
   nav(page('Review your agreements',checkoutTest?'Sandbox checkout':'Review each license before paying.',
     '<div class="checkout-grid"><section class="access-panel"><h2>Licenses for '+escapeHTML(quote.buyer.name)+'</h2>'+
-    '<p>Delivery email · '+escapeHTML(quote.buyer.email)+'</p>'+agreements+
+    '<p>Delivery email · '+escapeHTML(quote.buyer.email)+'</p><ul class="checkout-agreement-list" id="checkout-agreements">'+agreements+'</ul>'+
     '<button type="button" class="text-link" id="checkout-edit">Edit buyer details</button></section>'+
     '<aside class="order-summary"><h2>Order summary</h2>'+fees+conversion+
     '<div class="sum-row total"><span>Pay now</span><strong>'+amount+'</strong></div>'+
     (fx?'<p class="access-help">Paystack will charge you in Kenyan shillings. Your bank may apply its own conversion rate or fees.</p>':'')+
     '<p class="access-help">Quote expires at '+escapeHTML(expires)+'.</p>'+
-    '<form id="staging-assent"><label class="staging-assent"><input name="accepted" type="checkbox" required> I have reviewed and accept the agreements above.</label>'+
+    '<form id="staging-assent"><label class="staging-assent"><input name="accepted" type="checkbox" required> I have reviewed and accept the full license agreements.</label>'+
     '<button class="btn" type="submit">'+(checkoutTest?'Continue to '+name+' test payment':'Pay '+amount+' with Paystack')+'</button>'+
     '<p id="staging-review-status" class="form-status" role="status"></p></form><a class="text-link" href="#cart">Return to cart</a></aside></div>'));
+  document.getElementById('checkout-agreements').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-agreement-index]');
+    if(!button)return;
+    const item=quote.items[Number(button.dataset.agreementIndex)];
+    button.focus({preventScroll:true});
+    showDialog('License agreement',escapeHTML(item.title)+' · '+escapeHTML(item.licenseName),
+      '<p class="staging-agreement-text">'+escapeHTML(item.agreement)+'</p>');
+  });
   document.getElementById('checkout-edit').addEventListener('click',()=>{
     stagingQuote=undefined;showCheckout();
     const buyer=document.getElementById('staging-quote-form');
