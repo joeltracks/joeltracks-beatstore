@@ -1,5 +1,8 @@
-// Public artwork rotation and the manual beat spotlight carousel.
+// Public artwork rotation and the beat spotlight carousel.
 let spotlightIndex=0;
+let spotlightRotationPaused=false;
+let disposeSpotlightRotation;
+const spotlightInterval=6500;
 let heroRotationPaused=false;
 let disposeHeroRotation;
 
@@ -26,7 +29,7 @@ function storeSpotlightCarousel(){
   const slides=cards.map(({label,track,empty},index)=>{
     const visible=index===spotlightIndex;
     const state=visible?'':' hidden inert';
-    const start='<article class="showcase-slide" role="group" aria-roledescription="slide" aria-label="'+escapeHTML(label)+' · '+(index+1)+' of '+cards.length+'"'+state+'>';
+    const start='<article class="showcase-slide" role="group" aria-roledescription="slide" aria-label="'+escapeHTML(label)+' · '+(index+1)+' of '+cards.length+'"'+(track?.status==='Published'?' data-spotlight-beat':'')+state+'>';
     if(!track||track.status!=='Published'){
       return start+'<div class="showcase-copy"><p class="showcase-label">'+escapeHTML(label)+'</p>'+
         '<h2>'+escapeHTML(empty)+'</h2></div></article>';
@@ -35,7 +38,7 @@ function storeSpotlightCarousel(){
     const inCart=cartRows().some(row=>row.beatId===track.id);
     return start+(track.artworkUrl?'<img class="showcase-cover" src="'+artURL(track)+'" alt="" decoding="async" loading="lazy">':'')+
       '<div class="showcase-copy"><p class="showcase-label">'+escapeHTML(label)+'</p><h2>'+beatPageLink(track)+'</h2>'+
-      '<p class="showcase-meta">'+escapeHTML(track.genre)+' · '+escapeHTML(track.bpm)+' BPM · '+escapeHTML(track.key)+'</p>'+
+      '<p class="showcase-meta">'+[track.genre,track.bpm?track.bpm+' BPM':'',track.key].filter(Boolean).map(escapeHTML).join(' · ')+'</p>'+
       '<div class="showcase-actions">'+
       '<button class="showcase-play" type="button" data-action="play" data-id="'+id+'" aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',24)+'</button>'+
       '<button class="btn spotlight-buy" type="button" data-action="'+(inCart?'remove':'choose')+'" data-id="'+id+
@@ -45,12 +48,13 @@ function storeSpotlightCarousel(){
   const dots=cards.map(({label},index)=>'<button type="button" class="showcase-dot" data-showcase-index="'+index+
     '" aria-label="Show '+escapeHTML(label)+'"'+(index===spotlightIndex?' aria-current="true"':'')+'></button>').join('');
   return '<section class="shell beat-showcase" aria-label="Beat spotlights" aria-roledescription="carousel">'+
-    '<div class="showcase-stage">'+slides+'<button type="button" class="showcase-next" data-showcase-next aria-label="Next beat spotlight">'+
-    icon('right',24)+'</button></div><div class="showcase-pagination" aria-label="Choose a spotlight">'+dots+'</div>'+
-    '<p class="sr-only" data-showcase-status role="status"></p></section>';
+    '<div class="showcase-stage"><button type="button" class="showcase-arrow showcase-prev" data-showcase-step="-1" aria-label="Previous beat spotlight">'+
+    icon('right',24)+'</button>'+slides+'<button type="button" class="showcase-arrow showcase-next" data-showcase-step="1" aria-label="Next beat spotlight">'+
+    icon('right',24)+'</button></div><div class="showcase-pagination" aria-label="Choose a spotlight">'+dots+
+    '<button type="button" class="showcase-rotation" data-showcase-rotation hidden aria-label="Pause spotlight rotation"></button></div>'+    '<p class="sr-only" data-showcase-status role="status"></p></section>';
 }
 
-function selectStoreSpotlight(carousel,nextIndex){
+function selectStoreSpotlight(carousel,nextIndex,{direction=1,announce=true}={}){
   const slides=[...carousel.querySelectorAll('.showcase-slide')];
   if(nextIndex===spotlightIndex||!slides[nextIndex])return;
   const previous=slides[spotlightIndex];
@@ -67,27 +71,96 @@ function selectStoreSpotlight(carousel,nextIndex){
     if(index===nextIndex)dot.setAttribute('aria-current','true');
     else dot.removeAttribute('aria-current');
   });
-  carousel.querySelector('[data-showcase-status]').textContent=next.getAttribute('aria-label');
+  if(announce)carousel.querySelector('[data-showcase-status]').textContent=next.getAttribute('aria-label');
   syncPlayButtons();
   if(quiet)return;
   previous.hidden=false;
   const timing={duration:360,easing:'cubic-bezier(.2,.75,.25,1)'};
   const outgoing=previous.animate([
     {transform:'translateX(0) scale(1)',opacity:1},
-    {transform:'translateX(-100%) scale(.94)',opacity:.18}
+    {transform:'translateX('+(-100*direction)+'%) scale(.94)',opacity:.18}
   ],timing);
-  next.animate([{transform:'translateX(100%)',opacity:.65},{transform:'translateX(0)',opacity:1}],timing);
+  next.animate([{transform:'translateX('+(100*direction)+'%)',opacity:.65},{transform:'translateX(0)',opacity:1}],timing);
   outgoing.finished.then(()=>{if(previous.inert)previous.hidden=true;},()=>{});
 }
 
-document.addEventListener('click',event=>{
-  const control=event.target.closest('[data-showcase-next],[data-showcase-index]');
-  if(!control)return;
-  const carousel=control.closest('.beat-showcase');
-  const length=carousel.querySelectorAll('.showcase-slide').length;
-  const next=control.hasAttribute('data-showcase-next')?(spotlightIndex+1)%length:Number(control.dataset.showcaseIndex);
-  selectStoreSpotlight(carousel,next);
-});
+function connectSpotlightRotation(){
+  disposeSpotlightRotation?.();
+  disposeSpotlightRotation=undefined;
+  const carousel=main.querySelector('.beat-showcase');
+  if(!carousel)return;
+
+  const slides=[...carousel.querySelectorAll('.showcase-slide')];
+  const available=slides.map((slide,index)=>slide.hasAttribute('data-spotlight-beat')?index:-1).filter(index=>index!==-1);
+  const button=carousel.querySelector('[data-showcase-rotation]');
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  const mouse=matchMedia('(hover: hover)');
+  const events=new AbortController();
+  const options={signal:events.signal};
+  let timer;
+  let inView=false;
+
+  function canAdvance(){
+    const focusInside=carousel.contains(document.activeElement)&&document.activeElement!==button;
+    return carousel.isConnected&&!button.hidden&&!motion.matches&&!spotlightRotationPaused&&inView&&!document.hidden&&
+      !focusInside&&!(mouse.matches&&carousel.matches(':hover'));
+  }
+
+  function schedule(){
+    clearTimeout(timer);
+    button.hidden=available.length<2||motion.matches||typeof IntersectionObserver!=='function';
+    const label=spotlightRotationPaused?'Resume spotlight rotation':'Pause spotlight rotation';
+    if(button.getAttribute('aria-label')!==label||!button.firstElementChild){
+      button.setAttribute('aria-label',label);
+      button.innerHTML=icon(spotlightRotationPaused?'play':'pause',15);
+    }
+    if(!canAdvance())return;
+    timer=setTimeout(()=>{
+      if(!canAdvance())return;
+      const next=available[(available.indexOf(spotlightIndex)+1)%available.length];
+      selectStoreSpotlight(carousel,next,{announce:false});
+      schedule();
+    },spotlightInterval);
+  }
+
+  carousel.addEventListener('click',event=>{
+    const control=event.target.closest('[data-showcase-step],[data-showcase-index],[data-showcase-rotation],.showcase-slide a,.showcase-slide button');
+    if(!control)return;
+    if(control===button){
+      spotlightRotationPaused=!spotlightRotationPaused;
+      schedule();
+      return;
+    }
+
+    // A manual choice holds the selected beat across subsequent storefront renders.
+    spotlightRotationPaused=true;
+    schedule();
+    if(control.hasAttribute('data-showcase-step')){
+      const direction=Number(control.dataset.showcaseStep);
+      selectStoreSpotlight(carousel,(spotlightIndex+direction+slides.length)%slides.length,{direction});
+    }else if(control.hasAttribute('data-showcase-index')){
+      const next=Number(control.dataset.showcaseIndex);
+      selectStoreSpotlight(carousel,next,{direction:next<spotlightIndex?-1:1});
+    }
+  },options);
+  for(const event of ['mouseenter','mouseleave','focusin','focusout']){
+    carousel.addEventListener(event,()=>queueMicrotask(schedule),options);
+  }
+  document.addEventListener('visibilitychange',schedule,options);
+  motion.addEventListener('change',schedule,options);
+  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(([entry])=>{
+    inView=entry.isIntersecting;
+    schedule();
+  },{threshold:.25}):null;
+  observer?.observe(carousel);
+  disposeSpotlightRotation=()=>{
+    observer?.disconnect();
+    events.abort();
+    clearTimeout(timer);
+  };
+  schedule();
+}
+document.addEventListener('jt:render',connectSpotlightRotation);
 
 function connectHeroRotation(){
   disposeHeroRotation?.();
