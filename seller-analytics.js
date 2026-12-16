@@ -1,10 +1,10 @@
 // Seller-only charts use the existing dashboard aggregates.
-const beatActivityMetrics = { plays: 'Preview starts', favorites: 'Favorite saves', cart: 'Cart adds', paid: 'Paid orders' };
+const beatActivityMetrics = { plays: 'Plays', favorites: 'Favorite saves', cart: 'Cart adds', paid: 'Paid orders' };
 const sellerActivityDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const sellerActivityLimit = 12;
 let sellerTrendDay = '', beatActivityMetric = 'plays', beatActivitySearch = '', beatActivitySelected = '';
 let beatActivityShown = sellerActivityLimit;
-const trendMetrics = {plays:'Preview starts',favorites:'Favorite saves',cart:'Cart adds',usd:'Paid USD revenue',kes:'Paid KES revenue'};
+const trendMetrics = {plays:'Plays',favorites:'Favorite saves',cart:'Cart adds',usd:'Paid USD revenue',kes:'Paid KES revenue'};
 let trendBeat='', trendPeriod=30, trendMetric='plays', trendReport, trendRequest=0;
 
 function sellerTrendMarkup() {
@@ -42,7 +42,7 @@ function sellerTrendPanel() {
     '<div class="admin-chart-controls seller-demand-filters"><label class="sr-only" for="seller-trend-beat">Beat for trends</label><select id="seller-trend-beat"><option value="">All beats</option>'+options+'</select>'+
     '<label class="sr-only" for="seller-trend-period">Beat trend period</label><select id="seller-trend-period">'+[7,30].map(days=>'<option value="'+days+'"'+(trendPeriod===days?' selected':'')+'>'+days+' days</option>').join('')+
     '</select></div></div><div class="seller-analytics-segments" role="group" aria-label="Beat trend metric">'+
-    [['plays','Previews'],['favorites','Saves'],['cart','Cart adds'],['usd','USD revenue'],['kes','KES revenue']].map(([key,label])=>
+    [['plays','Plays'],['favorites','Saves'],['cart','Cart adds'],['usd','USD revenue'],['kes','KES revenue']].map(([key,label])=>
       '<button type="button" data-beat-trend-metric="'+key+'" aria-pressed="'+(trendMetric===key)+'">'+label+'</button>').join('')+
     '</div><div id="seller-trend-data">'+sellerTrendMarkup()+'</div><p id="seller-trend-status" role="status">Loading beat trends…</p>'+
     '<div id="seller-listening-depth">'+sellerListeningMarkup()+'</div></section>';
@@ -54,8 +54,8 @@ function sellerListeningMarkup(){
   const totals=rows.reduce((sum,row)=>({starts:sum.starts+row.listeningStarts,reached30:sum.reached30+row.reached30,completed:sum.completed+row.completed}),{starts:0,reached30:0,completed:0});
   const count= (label,value,rate)=>'<div><dt>'+label+'</dt><dd>'+formatCount(value)+(rate&&totals.starts?' <small>'+Math.round(100*value/totals.starts)+'%</small>':'')+'</dd></div>';
   return '<section class="seller-listening-summary" aria-labelledby="seller-listening-title"><h3 id="seller-listening-title">Listening depth</h3>'+
-    '<p class="access-help">Milestones are measured against previews tracked since listening analytics began.</p><dl class="seller-beat-metrics">'+
-    count('Tracked previews',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished previews',totals.completed,true)+'</dl></section>';
+    '<p class="access-help">Milestones are measured against plays tracked since listening analytics began.</p><dl class="seller-beat-metrics">'+
+    count('Tracked plays',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished plays',totals.completed,true)+'</dl></section>';
 }
 
 function selectSellerTrendDay(input) {
