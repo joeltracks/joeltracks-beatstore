@@ -130,6 +130,8 @@ function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
   if (change) categoryTransition?.skipTransition();
   if(location.hash.startsWith('#offer='))capturePrivateOffer();
+  const legacyCookieLink=location.hash==='#cookies';
+  if(legacyCookieLink)history.replaceState(history.state,'','#store');
   const beatTransition=prepareBeatTransition(route());
   pendingSellerRefresh=false;
   const current=route();
@@ -141,8 +143,8 @@ function renderRoute(change=false) {
   else if (current==='purchases'||current==='purchases-confirm') showPurchases();
   else if (current==='offers') showBuyerOffers();
   else if (current==='contacts') showContacts();
-  else if (current==='cookies') showCookiePolicy();
   else if (current==='privacy') showPrivacyPolicy();
+  else if (current==='terms') showStoreTerms();
   else if (current==='blog') showBlog();
   else if (current.startsWith('article-')) showArticle(current.slice(8));
   else if (current.startsWith('beat-')) showBeatPage(current.slice(5));
@@ -158,6 +160,7 @@ function renderRoute(change=false) {
     main.focus({preventScroll:true});
   }
   finishBeatTransition(beatTransition);
+  if(legacyCookieLink)openCookieSettings(main,true);
 }
 function page(title, subtitle, body) {
   return '<section class="shell page"><div class="page-title"><h1>'+title+'</h1>'+(subtitle?'<p>'+subtitle+'</p>':'')+'</div>'+body+'</section>';

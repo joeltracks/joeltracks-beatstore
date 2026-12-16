@@ -4,6 +4,7 @@ const cookieChoiceMaxAge = 180 * 24 * 60 * 60;
 const cookieNotice = document.getElementById('cookie-consent');
 const cookieToggle = cookieNotice.querySelector('.cookie-toggle');
 const cookiePanel = document.getElementById('cookie-settings-panel');
+const cookiePolicyDetails = document.getElementById('cookie-policy-details');
 let dismissedForPage = false;
 let settingsTrigger = null;
 let lastCookieChoice;
@@ -38,6 +39,10 @@ function setCookiePanelOpen(open) {
   cookieToggle.setAttribute('aria-expanded', String(open));
   cookiePanel.inert = !open;
   cookiePanel.setAttribute('aria-hidden', String(!open));
+  if (!open) {
+    cookiePolicyDetails.open = false;
+    cookieNotice.scrollTop = 0;
+  }
 }
 
 function syncCookieNotice() {
@@ -106,14 +111,18 @@ cookieToggle.addEventListener('click', () => {
   if (cookieNotice.dataset.open === 'true') restoreCookieFocus();
   else setCookiePanelOpen(true);
 });
+function openCookieSettings(trigger, showPolicy = false) {
+  settingsTrigger = trigger;
+  cookieNotice.querySelector('[role="status"]').textContent = '';
+  syncCookieNotice();
+  setCookiePanelOpen(true);
+  cookiePolicyDetails.open = showPolicy;
+  cookieToggle.focus({ preventScroll: true });
+}
 document.addEventListener('click', event => {
   const settings = event.target.closest('[data-cookie-settings]');
   if (settings) {
-    settingsTrigger = settings;
-    cookieNotice.querySelector('[role="status"]').textContent = '';
-    syncCookieNotice();
-    setCookiePanelOpen(true);
-    cookieToggle.focus({ preventScroll: true });
+    openCookieSettings(settings);
     return;
   }
   const choice = event.target.closest('#cookie-consent [data-cookie-choice]')?.dataset.cookieChoice;
@@ -125,41 +134,16 @@ cookieNotice.addEventListener('keydown', event => {
     restoreCookieFocus();
   }
 });
+cookiePolicyDetails.addEventListener('click', event => {
+  if (event.target.closest('a[href="#privacy"]') && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    restoreCookieFocus();
+  }
+});
 
 // The prototype stored activity counts locally. Current analytics only use consented aggregate events.
 try { localStorage.removeItem('jt:store:metrics'); } catch {}
 setCookiePanelOpen(false);
 syncCookieNotice();
-
-function showCookiePolicy() {
-  nav(page('Cookie policy', 'How Joel Tracks uses cookies and browser storage.', `
-    <div class="cookie-policy">
-      <section aria-labelledby="essential-cookies">
-        <h2 id="essential-cookies">Cookies that keep the site working</h2>
-        <p>Cookies are small files saved by your browser. These first-party cookies remember your choice or keep a secure session active. You can decline optional cookies and still use these features.</p>
-        <dl class="cookie-inventory">
-          <div><dt><code>__Host-jt-cookie-choice</code></dt><dd>Remembers whether you accepted or declined optional cookies for 180 days. It stores the choice and policy version.</dd></div>
-          <div><dt><code>__Host-jt-checkout</code></dt><dd>When checkout is available, keeps your quote and payment status tied to the same browser for up to 30 minutes.</dd></div>
-          <div><dt><code>__Host-jt-order</code></dt><dd>Only set when an eligible buyer confirms a secure purchase-access link. It gives that browser access to the order for up to 30 minutes.</dd></div>
-          <div><dt><code>__Host-jt-seller-recovery</code></dt><dd>Only set when the seller requests a password reset. It keeps recovery in the same browser for up to 10 minutes per step and cannot open the dashboard.</dd></div>
-          <div><dt><code>__Host-jt-seller</code></dt><dd>Only set during seller sign-in. It lasts up to 10 minutes before authenticator verification or up to eight hours after verification, with a 30-minute inactivity limit for the verified session.</dd></div>
-        </dl>
-        <p>Your browser also keeps your cart, favorites, and playback volume on this device until you clear the site’s data. These preferences use local storage instead of cookies.</p>
-      </section>
-      <section aria-labelledby="optional-cookies">
-        <h2 id="optional-cookies">Optional features</h2>
-        <p>If you accept, Joel Tracks counts preview starts, listening milestones, favorite saves, cart additions, tag selections, and short search phrases, including searches that return no beats. Listening milestones count previews that play 30 seconds of audio or finish after most of the beat has played. We use these counts to understand beat activity and improve the catalog. Search reporting filters out email addresses, links, and long number strings. The reports count actions and use no analytics cookie or persistent browser identifier. The letter portal can also load its animation code from jsDelivr, which receives the network information needed to deliver the script.</p>
-        <p>Declining or withdrawing consent stops future activity reporting and keeps the letter link usable without the animation. Joel Tracks currently uses no advertising or social tracking scripts. If you follow an external link, that service manages its own cookies.</p>
-      </section>
-      <section aria-labelledby="manage-cookies">
-        <h2 id="manage-cookies">Manage your choice</h2>
-        <p>You can change your choice at any time here or through Cookie settings in the footer. You can also block cookies or clear site data in your browser settings. Clearing site data resets your consent choice, cart, favorites, and any secure session stored in this browser.</p>
-        <button type="button" class="btn secondary" data-cookie-settings>Cookie settings</button>
-      </section>
-      <p>See the <a href="#privacy">Privacy policy</a> for how we use and protect your information.</p>
-      <p>For questions, <a class="text-link" href="${emailLink('Cookie policy question')}">email Joel Tracks</a>.</p>
-    </div>`));
-}
 
 function showPrivacyPolicy() {
   nav(page('Privacy policy', 'Last updated December 16, 2026', `
@@ -195,7 +179,7 @@ function showPrivacyPolicy() {
       <section aria-labelledby="privacy-cookies">
         <h2 id="privacy-cookies">Cookies, browser storage and analytics</h2>
         <p>We use necessary cookies to remember your choices and secure checkout and purchase access. Your browser stores cart and favorite preferences locally. If you allow optional features, we count actions such as beat plays, listening milestones, favorite saves, cart additions and short catalog searches. Optional animation code may load from jsDelivr. You can change your choice at any time.</p>
-        <p>Read the <a href="#cookies">Cookie policy</a> for the full list.</p>
+        <p>Open Cookie settings to read the full cookie policy or update your choice.</p>
         <button type="button" class="btn secondary" data-cookie-settings>Cookie settings</button>
       </section>
 
