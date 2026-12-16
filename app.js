@@ -108,7 +108,7 @@ const thumbnails = new Map();
 function artURL(track) {
   const artwork=track.files?.cover;
   if (artwork instanceof Blob && artwork.size>0 && !thumbnails.has(artwork)) thumbnails.set(artwork,URL.createObjectURL(artwork));
-  return escapeHTML(thumbnails.get(artwork) || track.artworkUrl || 'assets/branding/soft-seal/capsule.svg');
+  return escapeHTML(thumbnails.get(artwork) || track.artworkUrl || 'assets/branding/cut-angle/favicon.svg');
 }
 function cover(track, large=false) {
   return '<img class="cover'+(large?' large':'')+'" src="'+artURL(track)+'" alt="" width="'+(large?53:40)+'" height="'+(large?53:40)+'">';

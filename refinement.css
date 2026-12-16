@@ -2,8 +2,8 @@
    https://github.com/heydamir/unslop · CC BY 4.0. Existing brand tokens retained. */
 :root {--motion-feedback:160ms;--motion-entry:240ms;--motion-ease:cubic-bezier(.22,1,.36,1)}
 
-/* Selected B identity: full-name capsule, with no initials. */
-.brand .jt-logo-lockup {width:224px;height:auto;aspect-ratio:13/3;object-fit:contain}
+/* Cut Angle wordmark */
+.brand .jt-logo-lockup {width:224px;height:auto;aspect-ratio:16/3;object-fit:contain}
 .footer-inner .brand .jt-logo-lockup {width:180px;height:auto}
 .footer-about .brand {max-width:100%}
 .footer-about .brand .jt-logo-lockup {width:min(220px,100%);height:auto}

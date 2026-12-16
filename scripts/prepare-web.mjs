@@ -20,7 +20,7 @@ for(const file of rootFiles) {
   await mkdir(resolve(destination,'..'),{recursive:true});
   await cp(resolve(root,file),destination);
 }
-for(const directory of ['assets/fonts','assets/vendor','assets/graphics/icons','assets/graphics/footer','assets/branding/soft-seal']) {
+for(const directory of ['assets/fonts','assets/vendor','assets/graphics/icons','assets/graphics/footer','assets/branding/cut-angle']) {
   await cp(resolve(root,directory),resolve(target,directory),{
     recursive:true,filter:path=>!/(?:[\\/]review[\\/]|[\\/]review$|[\\/]USAGE\.md$|[\\/]PLAN\.md$)/.test(path)
   });

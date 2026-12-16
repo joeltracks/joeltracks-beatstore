@@ -86,7 +86,7 @@ function sellerAuthPanel(){
 }
 function sellerDashboard(){
   if(!sellerOverview)return '<section class="access-panel"><p role="status">Loading your dashboard…</p><button class="btn secondary" data-seller-action="retry">Retry</button></section>';
-  return '<div class="studio-layout"><aside class="studio-sidebar"><div class="sidebar-navigation-region"><span class="subtle-label">Workspace</span><nav aria-label="Seller workspace">'+managementNavigation()+'</nav></div><div class="seller-session-info"><strong>Joel Tracks</strong><small>joeltracks2000@gmail.com</small><span class="status-pill">Authenticator verified</span><button class="text-link" data-seller-action="logout">Sign out '+icon('arrow',18)+'</button></div></aside><section class="workspace">'+(route()==='studio-catalog'?sellerLibraryContent():sellerWorkspaceContent())+'</section></div>';
+  return '<div class="studio-layout"><aside class="studio-sidebar"><div class="sidebar-navigation-region"><span class="subtle-label">Workspace</span><nav aria-label="Seller workspace">'+managementNavigation()+'</nav></div><div class="seller-session-info"><div class="seller-session-brand"><span class="avatar">'+sellerMark+'</span><strong>Joel Tracks</strong></div><small>joeltracks2000@gmail.com</small><span class="status-pill">Authenticator verified</span><button class="text-link" data-seller-action="logout">Sign out '+icon('arrow',18)+'</button></div></aside><section class="workspace">'+(route()==='studio-catalog'?sellerLibraryContent():sellerWorkspaceContent())+'</section></div>';
 }
 function renderSellerWorkspace(){
   if(sellerView.stage==='ready'){nav(sellerDashboard());if(route()==='studio-catalog')uploadFeedback();}

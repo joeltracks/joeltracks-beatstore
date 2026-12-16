@@ -1,6 +1,6 @@
 // Presentation helpers for the JT storefront and local seller workspace.
-const logo = '<img class="jt-logo-lockup" src="assets/branding/soft-seal/joel-tracks.svg" width="936" height="216" alt="">';
-const sellerMark = '<img src="assets/branding/soft-seal/capsule.svg" width="28" height="28" alt="">';
+const logo = '<img class="jt-logo-lockup" src="assets/branding/cut-angle/wordmark.svg" width="768" height="144" alt="">';
+const sellerMark = '<img src="assets/branding/cut-angle/monogram.svg" width="28" height="28" alt="">';
 const navigation = [['store','Beats'],['licenses','Licenses'],['favorites','Favorites'],['contacts','Contacts'],['blog','Blog'],['purchases','Purchases']];
 let studioQuery = '';
 let studioStatus = 'All';

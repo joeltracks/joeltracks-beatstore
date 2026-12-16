@@ -6,6 +6,7 @@ import { createSHA256 } from 'hash-wasm';
 import { createHash } from 'node:crypto';
 
 const uploads = await readFile(new URL('../seller-uploads.js', import.meta.url), 'utf8');
+const design = await readFile(new URL('../design.js', import.meta.url), 'utf8');
 const auth = await readFile(new URL('../seller-auth.js', import.meta.url), 'utf8');
 const management=await readFile(new URL('../seller-workspace.js',import.meta.url),'utf8');
 function workspace() {
@@ -19,6 +20,7 @@ function workspace() {
     route: () => 'studio-catalog', nav() {}, afterRender() {}, page: (...parts) => parts.join(''),
     empty: title => '<p>' + title + '</p>', formatCount: String, cash: String,
   });
+  vm.runInContext(design.match(/^const sellerMark = .*;$/m)[0],ctx);
   vm.runInContext(uploads + '\n'+management+'\n' + auth, ctx);
   vm.runInContext("sellerView={stage:'ready'};sellerChecked=true;sellerOverview={recentOrders:[],paidOrders:0,revenueCents:0,pendingOrders:0};", ctx);
   vm.runInContext("sellerManagement={settings:{},totals:{},activity:[],payments:[],offers:[],paymentGroups:[],perBeat:[],salesByBeat:[],unread:{}}",ctx);
@@ -30,6 +32,7 @@ test('all seller sections are reachable without loading archived simulation data
  const {run}=workspace(),html=run('sellerDashboard()');
  for(const route of ['studio','studio-catalog','studio-stats','studio-payments','studio-offers','studio-feature','studio-licenses'])assert(html.includes('href="#'+route+'"'));
  assert.doesNotMatch(html,/Simulate sale|Seller demo|Sample payments/);
+ assert.match(html,/assets\/branding\/cut-angle\/monogram\.svg/);
 });
 
 test('purchase tally omits beats without a paid sale',()=>{

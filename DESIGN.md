@@ -168,7 +168,7 @@ The beat list is the deliberate inverse canvas: --color-surface-inverse (#f9fafa
 
 Poppins was measured across body and headings. It is an open-license family, served locally from official Google Fonts WOFF2 assets with its SIL OFL license. JT uses 400/500/600/700. The reference's 14px weight-300 body is adapted to 16px weight 400 for readability. Store title is 36px/600, phone title 28px/600. The focused refinement uses 500 for supporting section titles and prices; the underlying h2 role remains 24px/600. Interface labels are 14px. Track titles are 16px/500 on desktop and 14px/500 on phone; small secondary metadata is 12px. Large prices use the adapted 48px/500 role. Seller page titles and primary figures use 32px/500 with tabular numerals.
 
-The selected Soft Seal logo uses lowercase “joel tracks” in optically spaced Fraunces 650, with soft serif forms cut out of a capsule. The complete logo is outlined vector geometry. No JT initials form part of the logo. A reversed near-white capsule appears on the dark store and navy seller workspace; a black master is provided for light backgrounds. A simplified capsule perimeter replaces the former initials in small icon placements. No additional runtime font is loaded. The artwork and usage guide are in assets/branding/soft-seal. Keep interface text left aligned, with tabular numerals for prices and counts. Do not make paragraph copy thin, uppercase or tightly tracked to imitate the reference. The extracted body-lg role came from a tight uppercase CTA; it is corrected to 18px/400 with 1.65 leading for actual paragraph use.
+The selected Cut Angle identity pairs an outlined, forward-slanted Joel Tracks wordmark with the matching JT monogram. The near-white wordmark is used on dark customer and seller surfaces. The compact JT artwork is used for seller identity and browser icons, and the 3D monogram is used for social sharing. No runtime font is needed to display the logo. Keep interface text left aligned, with tabular numerals for prices and counts. Do not make paragraph copy thin, uppercase or tightly tracked to imitate the reference. The extracted body-lg role came from a tight uppercase CTA; it is corrected to 18px/400 with 1.65 leading for actual paragraph use.
 
 ## Layout
 
@@ -244,6 +244,6 @@ No different system-dark theme was observed. There is no claim to have measured 
 - design-system/source holds measured evidence, not assets for use in the storefront.
 - storefront.css and storefront.js implement the customer view; assets/graphics/icons are original.
 - refinement.css is the final scoped polish layer; .taste-skill/unslop-refinement/REVIEW.md records its direction and verification.
-- assets/branding/soft-seal contains the current logo masters, PNGs, small capsule cut, browser icons and USAGE.md. Previous logo explorations are archived, not active website assets.
+- assets/branding/cut-angle contains the current vector wordmark, JT monogram, browser icons and social sharing image. Previous logo explorations remain archived.
 - bulk-deals.js and bulk-deals.css implement the promotional strip and automatic cart pricing; .taste-skill/bulk-deals-review/REVIEW.md records the checks.
 - LICENSING_PROPOSALS.md and license-proposals.js record the editable draft schedule, source notes and remaining legal decisions.
