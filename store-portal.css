@@ -12,8 +12,9 @@ body[data-view="store"] .store-portal {
   overflow: hidden;
   min-height: clamp(12rem, 30vw, 22rem);
   padding-inline: clamp(1rem, 4vw, 3rem);
-  padding-block-start: var(--space-5);
-  align-items: flex-start;
+  padding-block: clamp(4.5rem, 9vw, 5.5rem) clamp(var(--space-5), 5.5vw, var(--space-12));
+  display: flex;
+  align-items: flex-end;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: radial-gradient(ellipse at 95% 12%, var(--color-canvas-accent), var(--color-surface) 68%);
@@ -40,15 +41,12 @@ body[data-view="store"] .store-portal {
   background: linear-gradient(90deg, #000d, #0007 80%), linear-gradient(0deg, #000a, transparent 80%);
   opacity: calc(1 - var(--jt-portal-progress, 0));
 }
-.store-portal .intro-copy {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-1_25);
-  min-width: 0;
-}
+.store-portal .intro-copy { min-width: 0; }
 .store-hero-mark {
-  display: block;
-  width: clamp(2.5rem, 6vw, 3.375rem);
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-start: clamp(1rem, 4vw, 3rem);
+  width: clamp(3rem, 7.2vw, 4rem);
   height: auto;
 }
 body[data-view="store"] .store-portal .intro-copy h1 {
@@ -61,8 +59,7 @@ body[data-view="store"] .store-portal .intro-copy h1 {
   line-height: 1;
   letter-spacing: .02em;
 }
-.store-portal .store-license-link { align-self: end; }
-.store-portal .intro-copy, .store-portal .store-license-link {
+.store-portal .intro-copy, .store-portal .store-license-link, .store-hero-mark {
   opacity: clamp(0, 1 - var(--jt-portal-progress, 0) * 3, 1);
 }
 .store-portal-letter {
