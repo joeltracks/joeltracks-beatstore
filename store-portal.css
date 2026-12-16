@@ -53,7 +53,6 @@ body[data-view="store"] .store-portal {
   text-align: right;
 }
 .store-portal .store-browse-link {
-  justify-self: start;
   margin-top: var(--space-2);
   min-height: 44px;
   padding-inline: var(--space-4);
@@ -117,6 +116,39 @@ body[data-view="store"] .store-portal .intro-copy h1 {
 }
 .store-portal-host:not([data-fx-active]) .jtfx-canvas { visibility: hidden; }
 #beat-catalog { scroll-margin-top: var(--space-3); }
+/* Transitions.dev panel reveal, limited to the catalogue heading on arrival. */
+#beat-catalog {
+  --panel-open-dur: 250ms;
+  --panel-close-dur: 0ms;
+  --panel-translate-y: var(--space-1_25);
+  --panel-blur: 0px;
+  --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-panel-slide[data-open] {
+  transform: translateY(var(--panel-translate-y));
+  opacity: 0;
+  filter: blur(var(--panel-blur));
+  pointer-events: none;
+  transition:
+    transform var(--panel-close-dur) var(--panel-ease),
+    opacity   var(--panel-close-dur) var(--panel-ease),
+    filter    var(--panel-close-dur) var(--panel-ease);
+  will-change: transform, opacity, filter;
+}
+.t-panel-slide[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+  transition:
+    transform var(--panel-open-dur) var(--panel-ease),
+    opacity   var(--panel-open-dur) var(--panel-ease),
+    filter    var(--panel-open-dur) var(--panel-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-panel-slide[data-open] { transition: none !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .store-portal .jtfx-canvas { display: none; }
   .store-portal { --jt-portal-progress: 0 !important; }
