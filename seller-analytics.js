@@ -143,6 +143,94 @@ function refreshSellerAnalytics() {
   return true;
 }
 
+let demandRequest=0, demandDays='30', demandGenre='all', demandView='queries';
+const demandViews={queries:'Top searches',missing:'No results',tags:'Popular tags'};
+
+function sellerSearchDemandPanel() {
+  const genreOptions=[['all','All categories'],['rnb','R&B Beats'],['afro','Afro Beats'],['trap','Trap Beats']];
+  return '<section class="panel seller-analytics-panel" aria-labelledby="seller-search-demand-title" id="seller-search-demand">'+
+    '<div class="panel-heading"><div><h2 id="seller-search-demand-title">Search demand</h2><p class="access-help">Searches and tag selections from visitors who opted in to analytics.</p></div>'+
+    '<div class="admin-chart-controls seller-demand-filters"><label class="sr-only" for="seller-demand-period">Search demand period</label><select id="seller-demand-period">'+
+    ['7','30'].map(days=>'<option value="'+days+'"'+(demandDays===days?' selected':'')+'>Last '+days+' days</option>').join('')+
+    '</select><label class="sr-only" for="seller-demand-genre">Search demand category</label><select id="seller-demand-genre">'+
+    genreOptions.map(([id,label])=>'<option value="'+id+'"'+(demandGenre===id?' selected':'')+'>'+label+'</option>').join('')+
+    '</select></div></div><ul class="seller-demand-totals" id="seller-demand-totals" hidden></ul>'+
+    '<div class="seller-analytics-segments seller-demand-views" role="group" aria-label="Search demand report">'+Object.entries(demandViews).map(([key,label])=>
+      '<button type="button" data-demand-view="'+key+'" aria-pressed="'+(demandView===key)+'">'+label+'</button>').join('')+
+    '</div><div id="seller-demand-data" aria-busy="true"></div><p id="seller-demand-status" role="status">Loading search demand…</p></section>';
+}
+
+function renderSellerSearchDemand(panel, report) {
+  const totals=panel.querySelector('#seller-demand-totals');
+  const result=panel.querySelector('#seller-demand-data');
+  const status=panel.querySelector('#seller-demand-status');
+  totals.innerHTML=[['Searches',report.totals.searches],['Zero-result searches',report.totals.noResults],['Tag selections',report.totals.tags]].map(([label,value])=>
+    '<li><span>'+label+'</span><strong>'+formatCount(value)+'</strong></li>').join('');
+  totals.hidden=false;
+  const rows=report[demandView];
+  const empty={queries:'Search phrases appear after two recorded searches.',missing:'Phrases appear here after two searches return no beats.',tags:'No tags were selected in this period.'};
+  const unit=demandView==='tags'?'selections':demandView==='missing'?'searches with no results':'searches';
+  result.innerHTML=rows.length?'<ol class="seller-demand-ranks" aria-label="'+demandViews[demandView]+'">'+rows.map(row=>
+    '<li><span>'+(demandView==='tags'?'#':'')+escapeHTML(row.term)+'</span><span><strong>'+formatCount(row.count)+'</strong> '+unit+'</span></li>').join('')+'</ol>':'';
+  status.textContent=rows.length?'':empty[demandView];
+}
+
+let sellerDemandReport;
+async function loadSellerSearchDemand({quiet=false}={}) {
+  const panel=document.getElementById('seller-search-demand');
+  if(!panel||route()!=='studio-stats')return;
+  if(quiet&&panel.dataset.loading==='true')return;
+  const request=++demandRequest;
+  const result=panel.querySelector('#seller-demand-data');
+  const status=panel.querySelector('#seller-demand-status');
+  panel.dataset.loading='true';
+  if(!quiet){
+    sellerDemandReport=undefined;
+    panel.querySelector('#seller-demand-totals').hidden=true;
+    result.textContent='';result.setAttribute('aria-busy','true');status.textContent='Loading search demand…';
+  }
+  try{
+    const params=new URLSearchParams({days:demandDays,genre:demandGenre});
+    const report=await sellerAPI('search-demand?'+params);
+    if(request!==demandRequest||!panel.isConnected)return;
+    if(!quiet||JSON.stringify(report)!==JSON.stringify(sellerDemandReport))renderSellerSearchDemand(panel,report);
+    sellerDemandReport=report;
+  }catch(error){
+    if(request!==demandRequest||!panel.isConnected)return;
+    if(error.status===401||error.status===403){
+      sellerDemandReport=undefined;
+      panel.querySelector('#seller-demand-totals').hidden=true;
+      result.textContent='';
+    }
+    if(!quiet||!sellerDemandReport)status.textContent=error.message;
+  }finally{
+    if(request===demandRequest&&panel.isConnected){
+      panel.dataset.loading='false';
+      result.setAttribute('aria-busy','false');
+    }
+  }
+}
+
+document.addEventListener('jt:render',()=>{
+  const panel=document.getElementById('seller-search-demand');
+  if(panel&&panel.dataset.loading===undefined)void loadSellerSearchDemand();
+  if(!panel){sellerDemandReport=undefined;demandRequest++;}
+});
+document.addEventListener('change',event=>{
+  if(event.target.id==='seller-demand-period')demandDays=event.target.value;
+  else if(event.target.id==='seller-demand-genre')demandGenre=event.target.value;
+  else return;
+  void loadSellerSearchDemand();
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-demand-view]');
+  if(!button||button.dataset.demandView===demandView)return;
+  const panel=button.closest('#seller-search-demand');
+  demandView=button.dataset.demandView;
+  panel.querySelectorAll('[data-demand-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+  if(sellerDemandReport)renderSellerSearchDemand(panel,sellerDemandReport);
+});
+
 document.addEventListener('input',event=>{
   if (event.target.id==='seller-trend-scrub') selectSellerTrendDay(event.target);
   if (event.target.id==='seller-activity-search') {

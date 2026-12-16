@@ -11,13 +11,17 @@ const env:Bindings={APP_ORIGIN:'https://store.example',SELLER_SESSION_SECRET:'da
 const token='d'.repeat(64),cookie='__Host-jt-seller='+token,ownerHash=await hash(token),payload=await seal(env.SELLER_SESSION_SECRET!,{accessToken:'test',refreshToken:'test'});
 import type {TransactionalEmail} from '../server/resend.ts';
 const proposal={beatId:id,artist:'Artist',email:'private@example.test',price:200,publishing:null,master:80,terms:'Discuss release plans'};
+const sampleDemand={totals:{searches:5,noResults:2,tags:1},queries:[{term:'warm',count:3}],missing:[{term:'ambient',count:2}],tags:[{term:'dark',count:1}]};
 function fixture(offerMail?:(message:TransactionalEmail)=>Promise<string>){
  const saved={...proposal,id,reference:'JT-OFFER-TEST',title:'Stylish',revision:1,status:'Offer received'};
  let mfa=true;const writes:unknown[][]=[];
  const auth:SellerAuth={async login(){throw Error('unused');},async inspect(tokens){return {tokens,identity:{id:'owner',email:'joeltracks2000@gmail.com',confirmed:true,aal:mfa?'aal2':'aal1',authSessionId:'session'},factors:[{id:'factor',verified:true}]};},async enroll(){throw Error('unused');},async verify(){throw Error('unused');},async logout(){}};
  const sessions:SellerRepository={async rate(){return true;},async create(){return true;},async acquire(h){return h===ownerHash?{payload,userId:'owner',authSessionId:'session',mfa}:null;},async save(){return true;},async revoke(){},async overview(){return {paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]};}};
  const db:DashboardRepository={async data(){return {offers:[saved],catalog:[{id,publicationVersion:id,fileAvailability:{mp3:true,wav:true,stems:false}}]};},async settings(){return {licenses:initialLicenseSettings,feature:{beatId:'',label:'Featured beat',version:1}};},async saveSetting(...args){writes.push(args);return {version:2};},async createOffer(...args){writes.push(args);return {reference:'JT-OFFER-TEST'};},async reviewProposal(tokenHash,accept){writes.push([tokenHash,accept]);return {accepted:accept};},async beatTitle(){return 'Stylish';},async updateOffer(...args){writes.push(args);Object.assign(saved,args[2]);return {revision:++saved.revision,agreement:[saved.price.toFixed(2),saved.publishing+'%',saved.terms].join(' ')};},async seen(...args){writes.push(args);},async event(...args){writes.push(args);}};
- return {app:createApp({offerMail,sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,setMfa:(v:boolean)=>mfa=v};
+ const demand:unknown[][]=[];
+ db.recordSearchDemand=async event=>{demand.push([event]);};
+ db.searchDemand=async (...args)=>{demand.push(args);return sampleDemand;};
+ return {app:createApp({offerMail,sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,demand,setMfa:(v:boolean)=>mfa=v};
 }
 const request=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
 test('restored management requires owner MFA and same-origin writes',async()=>{
@@ -57,6 +61,33 @@ test('activity recording requires current consent and accepts only typed UUID ev
  assert.deepEqual(f.writes[0],[id,id,'play']);
  assert.equal((await activity({...event,kind:'sale'},granted)).status,400);
  assert.equal((await activity({...event,id:'bad'},granted)).status,400);
+});
+test('search demand records normalized consented events and filters contact information',async()=>{
+ const f=fixture(),event={id,kind:'search',term:'  Neo   SOUL ',genre:'rnb',noResults:true};
+ const post=(data:unknown,choice:string,origin=env.APP_ORIGIN)=>f.app.fetch(request('/api/search-demand',data,choice,origin),env);
+ for(const choice of ['', '__Host-jt-cookie-choice=v1.denied','__Host-jt-cookie-choice=v0.granted'])assert.equal((await post(event,choice)).status,204);
+ assert.equal(f.demand.length,0);
+ const granted='__Host-jt-cookie-choice=v1.granted';
+ assert.equal((await post(event,granted,'https://outside.example')).status,403);
+ for(const term of ['person@example.test','https://example.test','+254 712 345 678','1234 5678','a'.repeat(80)])assert.equal((await post({...event,term},granted)).status,204);
+ assert.equal(f.demand.length,0);
+ assert.equal((await post({...event,genre:'unknown'},granted)).status,400);
+ assert.equal((await post({...event,noResults:'true'},granted)).status,400);
+ assert.equal((await post(event,granted)).status,204);
+ assert.equal((await post({...event,kind:'tag',term:'#808'},granted)).status,204);
+ assert.deepEqual(f.demand,[[{...event,term:'neo soul'}],[{...event,kind:'tag',term:'808',noResults:false}]]);
+});
+test('search demand reports require a verified seller and validate report filters',async()=>{
+ const f=fixture(),path='/api/seller/search-demand';
+ assert.equal((await f.app.fetch(request(path,undefined,''),env)).status,401);
+ f.setMfa(false);assert.equal((await f.app.fetch(request(path),env)).status,403);f.setMfa(true);
+ assert.equal((await f.app.fetch(request(path+'?days=365'),env)).status,400);
+ assert.equal((await f.app.fetch(request(path+'?genre=unknown'),env)).status,400);
+ const response=await f.app.fetch(request(path+'?days=7&genre=afro'),env);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('Cache-Control'),'private, no-store');
+ assert.deepEqual(await response.json(),sampleDemand);
+ assert.deepEqual(f.demand,[[ownerHash,7,'afro']]);
 });
 test('license validation retains approved file packages and rejects invalid shares or delivery',()=>{
  for(const tier of Object.values(initialLicenseSettings)){

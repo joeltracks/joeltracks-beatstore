@@ -89,7 +89,7 @@ function managementLicenses(){
 function managementLiveContent(){
  if(route()==='studio-payments')return managementPayments();
  if(route()==='studio-offers')return managementOfferList();
- if(route()==='studio-stats')return managementStats()+sellerTrendPanel()+sellerBeatActivityPanel();
+ if(route()==='studio-stats')return managementStats()+sellerTrendPanel()+sellerSearchDemandPanel()+sellerBeatActivityPanel();
  return managementStats()+managementChart()+'<section class="panel"><h2>Recent orders</h2>'+managementTable(['Order','Amount','Status'],(sellerManagement.payments||[]).slice(0,5).map(p=>[escapeHTML(p.reference),escapeHTML(managementMoney(p.cents,p.currency)),escapeHTML(p.status)]))+'</section>';
 }
 function sellerWorkspaceContent(){
@@ -109,6 +109,7 @@ async function loadSellerManagement({render=false}={}){
   }
   else if(render&&route().startsWith('studio')&&route()!=='studio-catalog'){renderSellerWorkspace();afterRender();}
   else if(changed&&!sellerOfferEditing){const report=document.getElementById('seller-live-report');if(report){report.innerHTML=managementLiveContent();afterRender();}}
+  if(route()==='studio-stats')void loadSellerSearchDemand({quiet:!render});
   document.querySelectorAll('[data-admin-badge]').forEach(el=>el.innerHTML=managementBadge(el.dataset.adminBadge));
  }catch(error){sellerManagementError=error.message;if(error.status===401||error.status===403)throw error;const status=document.getElementById('seller-management-status');if(status)status.textContent=error.message;}
  finally{sellerManagementLoading=false;}

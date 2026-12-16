@@ -3,6 +3,9 @@ import {UploadError,validId} from './uploads.ts';
 import {initialLicenseSettings} from './license-defaults.ts';
 export const licenseIds=['basic','premium','unlimited','custom'] as const;
 export const featureLabels=['Featured beat','Beat of the month','Top played','Top seller'];
+export const searchDemandGenres=['all','rnb','afro','trap'] as const;
+export type SearchDemandGenre=typeof searchDemandGenres[number];
+export type SearchDemandEvent={id:string;kind:'search'|'tag';term:string;genre:SearchDemandGenre;noResults:boolean};
 export interface DashboardRepository{
   data(hash:string):Promise<unknown>;settings():Promise<unknown>;
   saveSetting(hash:string,key:string,value:unknown,version:number):Promise<unknown>;
@@ -11,6 +14,8 @@ export interface DashboardRepository{
   reviewProposal?(tokenHash:string,accept:boolean):Promise<unknown>;
   updateOffer(hash:string,id:string,data:unknown,version:number):Promise<unknown>;
   seen(hash:string,kind:string):Promise<void>;event(id:string,beatId:string,kind:string):Promise<void>;
+  recordSearchDemand?(event:SearchDemandEvent):Promise<void>;
+  searchDemand?(hash:string,days:7|30,genre:SearchDemandGenre):Promise<unknown>;
 }
 export interface DashboardDependencies{
   dashboardRepository?:DashboardRepository;
@@ -25,6 +30,8 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     if(error.message.includes('VERSION_CHANGED'))throw new UploadError('This record changed in another tab. Refresh and review it before saving.',409);
     if(error.message.includes('NOT_PUBLISHED'))throw new UploadError('Choose a currently published beat.',400);
     if(error.message.includes('RATE_LIMIT'))throw new UploadError('Too many requests. Please try again later.',429);
+    if(error.code==='PGRST202'&&['jt_record_search_demand','jt_seller_search_demand'].includes(name))
+      throw new UploadError('Search demand tracking has not been activated.',503);
     throw new Error('DASHBOARD_DATABASE_UNAVAILABLE');}return data as T;}
   return{data:hash=>rpc('jt_seller_dashboard',{p_hash:hash}),settings:()=>rpc('jt_store_settings'),
     saveSetting:(hash,key,value,version)=>rpc('jt_save_store_setting',{p_hash:hash,p_key:key,p_value:value,p_version:version}),
@@ -36,7 +43,17 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     reviewProposal:(tokenHash,accept)=>rpc('jt_review_proposal',{p_token_hash:tokenHash,p_accept:accept}),
     updateOffer:(hash,id,data,version)=>rpc('jt_issue_proposal',{p_hash:hash,p_id:id,p_data:data,p_version:version}),
     seen:(hash,kind)=>rpc('jt_dashboard_seen',{p_hash:hash,p_kind:kind}),
-    event:(id,beatId,kind)=>rpc('jt_record_beat_activity',{p_id:id,p_beat:beatId,p_kind:kind})};
+    event:(id,beatId,kind)=>rpc('jt_record_beat_activity',{p_id:id,p_beat:beatId,p_kind:kind}),
+    recordSearchDemand:event=>rpc('jt_record_search_demand',{p_id:event.id,p_kind:event.kind,p_term:event.term,p_genre:event.genre,p_no_results:event.noResults}),
+    searchDemand:(hash,days,genre)=>rpc('jt_seller_search_demand',{p_hash:hash,p_days:days,p_genre:genre})};
+}
+
+export function normalizeSearchDemandTerm(value:unknown):string {
+  if(typeof value!=='string'||value.length>112)return '';
+  const term=value.normalize('NFKC').trim().replace(/^#/u,'').replace(/\s+/gu,' ').toLowerCase();
+  if(term.length<2||term.length>56||term.split(' ').length>6)return '';
+  if(!/^[\p{L}\p{N}]+(?:[ &'’\-]+[\p{L}\p{N}]+)*$/u.test(term))return '';
+  return (term.match(/[\p{N}]/gu)?.length??0)>6?'':term;
 }
 function text(value:unknown,max:number,required=false){if(typeof value!=='string'||value.length>max||required&&!value.trim())throw new UploadError('Check the required fields and text lengths.');return value.trim();}
 function percent(value:unknown,nullable=false){if(nullable&&(value===null||value===''))return null;if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>100)throw new UploadError('Artist shares must be between 0 and 100.');return Math.round(value*100)/100;}

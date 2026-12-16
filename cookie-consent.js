@@ -147,7 +147,7 @@ function showCookiePolicy() {
       </section>
       <section aria-labelledby="optional-cookies">
         <h2 id="optional-cookies">Optional features</h2>
-        <p>If you accept, Joel Tracks counts preview starts, favorite saves, and cart additions to understand beat activity. The reports count actions and use no analytics cookie or persistent browser identifier. The letter portal can also load its animation code from jsDelivr, which receives the network information needed to deliver the script.</p>
+        <p>If you accept, Joel Tracks counts preview starts, favorite saves, cart additions, tag selections, and short search phrases, including searches that return no beats. We use these counts to understand beat activity and improve the catalog. Search reporting filters out email addresses, links, and long number strings. The reports count actions and use no analytics cookie or persistent browser identifier. The letter portal can also load its animation code from jsDelivr, which receives the network information needed to deliver the script.</p>
         <p>Declining or withdrawing consent stops future activity reporting and keeps the letter link usable without the animation. Joel Tracks currently uses no advertising or social tracking scripts. If you follow an external link, that service manages its own cookies.</p>
       </section>
       <section aria-labelledby="manage-cookies">

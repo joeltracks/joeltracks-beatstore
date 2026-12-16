@@ -1,19 +1,32 @@
-import type {Hono} from 'hono';
+import type {Context,Hono} from 'hono';
 import {getCookie} from 'hono/cookie';
 import type {Bindings} from './app.ts';
 import type {SellerGuard} from './upload-routes.ts';
-import {createDashboardRepository,validateFeature,validateLicense,validateOffer,type DashboardDependencies} from './dashboard.ts';
+import {createDashboardRepository,normalizeSearchDemandTerm,searchDemandGenres,validateFeature,validateLicense,validateOffer,type DashboardDependencies,type SearchDemandGenre} from './dashboard.ts';
 import {validId,UploadError} from './uploads.ts';
 import {decideOffer,notifySeller} from './offer-mail.ts';
 import {hash as digest,keyedHash} from './security.ts';
 export function dashboardConfigured(env:Bindings,d:DashboardDependencies){return Boolean(d.dashboardRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
 export function dashboardRepository(env:Bindings,d:DashboardDependencies){return d.dashboardRepository||createDashboardRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
 async function handled(c:any,work:()=>Promise<unknown>){try{return c.json(await work());}catch(e){if(e instanceof UploadError)return c.json({error:e.message},e.status);throw e;}}
+function hasAnalyticsConsent(c:Context<{Bindings:Bindings}>){
+ const cookie=c.env.APP_ORIGIN?.startsWith('https:')?'__Host-jt-cookie-choice':'jt-cookie-choice-local';
+ return getCookie(c,cookie)==='v1.granted';
+}
 export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:DashboardDependencies){
  app.get('/api/seller/dashboard',c=>guard(c,async hash=>{
   if(!dashboardConfigured(c.env,d))return c.json({error:'Seller management is not configured.'},503);
   return handled(c,()=>dashboardRepository(c.env,d).data(hash));
  }));
+ app.get('/api/seller/search-demand',c=>guard(c,async hash=>handled(c,async()=>{
+  const days=c.req.query('days')??'30';
+  const genre=(c.req.query('genre')??'all') as SearchDemandGenre;
+  if((days!=='7'&&days!=='30')||!searchDemandGenres.includes(genre))throw new UploadError('Choose a valid search report period and category.');
+  if(!dashboardConfigured(c.env,d))throw new UploadError('Search demand tracking has not been activated.',503);
+  const db=dashboardRepository(c.env,d);
+  if(!db.searchDemand)throw new UploadError('Search demand tracking has not been activated.',503);
+  return db.searchDemand(hash,days==='7'?7:30,genre);
+ })));
  app.post('/api/seller/settings/:kind',c=>guard(c,async hash=>handled(c,async()=>{
   if(!dashboardConfigured(c.env,d))throw new UploadError('Settings are unavailable.',503);
   const data=await c.req.json(),kind=c.req.param('kind');
@@ -69,10 +82,21 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
   return saved;
  }));
  app.post('/api/activity',async c=>{
-  const choiceCookie=c.env.APP_ORIGIN?.startsWith('https:')?'__Host-jt-cookie-choice':'jt-cookie-choice-local';
-  if(getCookie(c,choiceCookie)!=='v1.granted')return c.body(null,204);
+  if(!hasAnalyticsConsent(c))return c.body(null,204);
   const data=await c.req.json();if(!data||!validId(data.id)||!validId(data.beatId)||!['play','favorite','cart'].includes(data.kind))return c.json({error:'Invalid event.'},400);
   if(dashboardConfigured(c.env,d))await dashboardRepository(c.env,d).event(data.id,data.beatId,data.kind);
+  return c.body(null,204);
+ });
+ app.post('/api/search-demand',async c=>{
+  if(!hasAnalyticsConsent(c))return c.body(null,204);
+  const data=await c.req.json();
+  if(!data||!validId(data.id)||(data.kind!=='search'&&data.kind!=='tag')||!searchDemandGenres.includes(data.genre)||typeof data.noResults!=='boolean')
+    return c.json({error:'Invalid search event.'},400);
+  const term=normalizeSearchDemandTerm(data.term);
+  if(!term||!dashboardConfigured(c.env,d))return c.body(null,204);
+  const db=dashboardRepository(c.env,d);
+  try{await db.recordSearchDemand?.({id:data.id,kind:data.kind,term,genre:data.genre,noResults:data.kind==='search'&&data.noResults});}
+  catch(error){if(!(error instanceof UploadError&&error.status===503))throw error;}
   return c.body(null,204);
  });
 }

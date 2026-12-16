@@ -11,6 +11,51 @@ function recordStoreAction(beatId,kind){
   accessAPI('activity',{id:crypto.randomUUID(),beatId,kind}).catch(()=>{});
 }
 document.addEventListener('click',event=>{const button=event.target.closest('[data-action="favorite"]');if(button&&favorites.has(button.dataset.id))recordStoreAction(button.dataset.id,'favorite');});
+
+const searchDemandCategory={'All beats':'all','R&B Beats':'rnb','Afro Beats':'afro','Trap Beats':'trap'};
+const recentSearchDemand=new Map();
+let pendingSearchDemand;
+
+function recordSearchDemand(kind,value){
+  if(!hasOptionalCookieConsent()||route()!=='store'||!['ready','empty'].includes(catalogStatus)||document.hidden||!crypto.randomUUID)return;
+  const term=value.normalize('NFKC').trim().replace(/^#/u,'').replace(/\s+/gu,' ').toLowerCase();
+  if(term.length<2||term.length>56||term.split(' ').length>6||
+    !/^[\p{L}\p{N}]+(?:[ &'’\-]+[\p{L}\p{N}]+)*$/u.test(term)||(term.match(/[\p{N}]/gu)?.length??0)>6)return;
+
+  const category=searchDemandCategory[genre];
+  const noResults=kind==='search'&&matchingTracks().length===0;
+  const key=JSON.stringify([kind,term,category,noResults]);
+  const now=Date.now();
+  for(const [entry,time] of recentSearchDemand)if(now-time>=30000)recentSearchDemand.delete(entry);
+  if(recentSearchDemand.has(key)||recentSearchDemand.size>=150)return;
+  recentSearchDemand.set(key,now);
+  fetch('/api/search-demand',{
+    method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:crypto.randomUUID(),kind,term,genre:category,noResults})
+  }).catch(()=>{});
+}
+
+document.addEventListener('input',event=>{
+  if(event.target.id!=='search')return;
+  clearTimeout(pendingSearchDemand);
+  if(event.isComposing||!hasOptionalCookieConsent()||!query.trim())return;
+  const term=query;
+  pendingSearchDemand=setTimeout(()=>{if(query===term)recordSearchDemand('search',term);},1200);
+});
+document.addEventListener('keydown',event=>{
+  if(event.target.id!=='search'||event.key!=='Enter'||event.isComposing)return;
+  clearTimeout(pendingSearchDemand);
+  recordSearchDemand('search',query);
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-action="tag"]');
+  if(button&&button.dataset.id===tag)recordSearchDemand('tag',tag);
+});
+document.addEventListener('jt:cookie-consent',()=>{
+  if(!hasOptionalCookieConsent()){clearTimeout(pendingSearchDemand);recentSearchDemand.clear();}
+});
+window.addEventListener('hashchange',()=>clearTimeout(pendingSearchDemand));
+
 function customOfferForm(id){
   const track=beat(id);
   const options=track?'':'<label class="field wide">Beat<select name="beatId" required><option value="">Choose a beat</option>'+tracks.map(t=>'<option value="'+escapeHTML(t.id)+'">'+escapeHTML(t.title)+'</option>').join('')+'</select></label>';
