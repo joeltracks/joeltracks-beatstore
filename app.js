@@ -145,6 +145,7 @@ function renderRoute(change=false) {
   else if (current==='contacts') showContacts();
   else if (current==='privacy') showPrivacyPolicy();
   else if (current==='terms') showStoreTerms();
+  else if (current==='faqs') showFaqs();
   else if (current==='blog') showBlog();
   else if (current.startsWith('article-')) showArticle(current.slice(8));
   else if (current.startsWith('beat-')) showBeatPage(current.slice(5));

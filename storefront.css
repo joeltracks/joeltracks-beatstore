@@ -118,6 +118,10 @@ body[data-view=store] .page-title h1 {font-size:var(--text-h1);font-weight:600;l
 .store-questions summary {cursor:pointer;font-size:var(--text-body);font-weight:500;line-height:var(--text-body--line-height);min-height:30px}
 .store-questions summary::marker {color:var(--color-primary)}
 .store-questions details>p {font-size:var(--text-caption);color:var(--color-text-muted);line-height:var(--text-body--line-height);padding-top:var(--space-2_5)}
+.store-questions details a {color:var(--color-link);text-decoration:underline;text-underline-offset:.2em}
+.store-questions .browse-faqs {margin-top:var(--space-6)}
+.store-questions.faq-group {padding-block:0 var(--space-8)}
+.faq-group h2 {font-size:var(--text-h2);margin-bottom:var(--space-2)}
 .proposal-review {margin-top:var(--space-7_5);padding:var(--space-6_25);border:var(--border-width) solid var(--line);border-radius:var(--radius-lg);background:var(--paper)}
 .proposal-review>summary {font-size:var(--text-h4);font-weight:600;cursor:pointer}
 .proposal-review p {font-size:var(--text-caption);line-height:var(--text-body--line-height);color:var(--muted);margin-top:var(--space-5)}
