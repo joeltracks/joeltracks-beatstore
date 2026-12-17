@@ -136,6 +136,8 @@ h1 {font-family:var(--font-display);font-weight:600;line-height:1.06}
 body[data-view=studio] #header {background:transparent}
 body[data-view=studio] .topbar {height:var(--header-height)}
 .mobile-navigation {
+  max-height:calc(100dvh - var(--header-height) - var(--listening-dock-height, 0px));
+  overflow-y:auto;
   background:rgb(250 250 248 / .98);
   backdrop-filter:blur(16px);
   border-radius:0 0 20px 20px;
@@ -201,10 +203,12 @@ button:active:not(:disabled),.btn:active {transform:scale(.97);transition:transf
   .track-tags .tag {max-width:100px}
   .list-head,.track {grid-template-columns:minmax(200px,1.6fr) minmax(110px,1fr) 48px 65px 44px 44px 90px}
 }
-@media(max-width:900px) {
-  :root {--header-height:76px}
+@media(max-width:1050px) {
   .nav {display:none}
   .menu-toggle {display:grid}
+}
+@media(max-width:900px) {
+  :root {--header-height:76px}
   .brand-name {font-size:20px}
   .intro-copy h1 {font-size:52px}
   .intro-description {font-size:17px}
