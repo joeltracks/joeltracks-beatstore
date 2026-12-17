@@ -146,7 +146,7 @@ setCookiePanelOpen(false);
 syncCookieNotice();
 
 function showPrivacyPolicy() {
-  nav(page('Privacy policy', 'Last updated December 16, 2026', `
+  nav(page('Privacy policy', 'Last updated December 17, 2026', `
     <div class="privacy-policy">
       <p>Joel Tracks is an independent beat store operated by Erick Gatuna Mbugua in Kenya. This policy explains how we handle personal information when you browse beats, contact us, negotiate a license or use checkout and purchase access.</p>
 
@@ -179,6 +179,7 @@ function showPrivacyPolicy() {
       <section aria-labelledby="privacy-cookies">
         <h2 id="privacy-cookies">Cookies, browser storage and analytics</h2>
         <p>We use necessary cookies to remember your choices and secure checkout and purchase access. Your browser stores cart and favorite preferences locally. If you allow optional features, we count actions such as beat plays, listening milestones, favorite saves, cart additions and short catalog searches. Optional animation code may load from jsDelivr. You can change your choice at any time.</p>
+        <p>When you favorite a beat, your browser also stores a random key for that beat. We store a hashed version with the beat to count one public favorite per browser and remove it when you unlike it. Public totals show counts only. If you clear your site data, this browser loses the key needed to remove its earlier favorites.</p>
         <p>Open Cookie settings to read the full cookie policy or update your choice.</p>
         <button type="button" class="btn secondary" data-cookie-settings>Cookie settings</button>
       </section>

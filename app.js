@@ -517,6 +517,7 @@ function toggleFavorite(id, button) {
   else favorites.add(id);
   metric(id,'favorites',exists?-1:1);
   save('favorites',[...favorites]);
+  syncPublicBeatFavorite(id,!exists);
   if(route()==='favorites') {
     showFavorites();
     ($('[data-action="favorite"]')||main)?.focus({preventScroll:true});

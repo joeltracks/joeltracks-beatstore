@@ -5,6 +5,7 @@ import { validId, UploadError } from './uploads.ts';
 import { createPublicationRepository,createPublicationStorage,type PublicationDependencies } from './publications.ts';
 import {dashboardConfigured,dashboardRepository} from './dashboard-routes.ts';
 import type {DashboardDependencies} from './dashboard.ts';
+import { hash, validToken } from './security.ts';
 
 export function publicationRepository(env:Bindings,d:PublicationDependencies){return d.publicationRepository||createPublicationRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
 export function publicationStorage(env:Bindings,d:PublicationDependencies){return d.publicationStorage||createPublicationStorage('1b4bc53beb85cda4d8618ee8a695585f',env.R2_ACCESS_KEY_ID!,env.R2_SECRET_ACCESS_KEY!);}
@@ -17,6 +18,26 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
     const beats=publicationConfigured(c.env,d)?await publicationRepository(c.env,d).catalog():[];
     const settings=dashboardConfigured(c.env,d)?await dashboardRepository(c.env,d).settings():null;
     return c.json({beats,settings,state:beats.length?'ready':'awaiting-publication',checkoutAvailable:false});
+  });
+  app.on(['GET','POST'],'/api/beats/:beatId/favorite',async c=>{
+    const param=c.req.param('beatId');
+    if(!validId(param))return c.json({error:'Beat not found.'},404);
+    const id=param.toLowerCase();
+    const db=publicationConfigured(c.env,d)?publicationRepository(c.env,d):null;
+    if(!db?.favoriteCount||!db.setFavorite)return c.json({error:'The favorite count is temporarily unavailable.'},503);
+    try{
+      let count:number|null;
+      if(c.req.method!=='POST')count=await db.favoriteCount(id);
+      else{
+        const data=await c.req.json();
+        if(!validToken(data?.browserKey)||typeof data.liked!=='boolean')return c.json({error:'Invalid favorite update.'},400);
+        count=await db.setFavorite(id,await hash('beat-favorite:'+id+':'+data.browserKey),data.liked);
+      }
+      return count===null?c.json({error:'Beat not found.'},404):c.json({count});
+    }catch(error){
+      if(error instanceof UploadError&&error.status===429)return c.json({error:error.message},429);
+      throw error;
+    }
   });
   app.on(['GET','HEAD'],'/api/media/:beatId/:version/:kind',async c=>{
     c.header('Cache-Control','private, no-store');c.header('Referrer-Policy','no-referrer');

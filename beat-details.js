@@ -5,11 +5,74 @@ let beatReturnPending=false;
 let beatTransitionTimer;
 let cartFlight;
 let cartFlightAnimation;
+const favoriteCountRequests=new Map();
+const pendingFavoritePrefix='jt:store:favorite-pending:';
 const prefersQuietMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function beatPageLink(track){
   return '<a href="#beat-'+encodeURIComponent(track.id)+'" data-beat-link="'+escapeHTML(track.id)+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a>';
 }
+function showBeatFavoriteCount(id,count){
+  const counter=main.querySelector('[data-beat-favorite-count="'+CSS.escape(id)+'"]');
+  if(!counter)return;
+  const available=Number.isSafeInteger(count)&&count>=0;
+  const number=available?formatCount(count):'—';
+  counter.firstElementChild.textContent=number;
+  counter.lastElementChild.textContent=available?number+(count===1?' favorite':' favorites'):'Favorite count unavailable';
+}
+
+function queueBeatFavoriteRequest(id,send,write=false){
+  const path='beats/'+encodeURIComponent(id)+'/favorite';
+  const report=(count,failed)=>{
+    if(favoriteCountRequests.get(id)!==request)return;
+    favoriteCountRequests.delete(id);
+    showBeatFavoriteCount(id,count);
+    if(failed&&write)announce('Your favorites were updated on this device. The public count could not sync.');
+  };
+  const previous=favoriteCountRequests.get(id)||Promise.resolve();
+  const request=previous.then(()=>send(path)).then(result=>report(result?.count,false),()=>report(null,true));
+  favoriteCountRequests.set(id,request);
+}
+
+function pendingBeatFavorite(id){
+  try{return localStorage.getItem(pendingFavoritePrefix+id);}catch{return null;}
+}
+
+function sendPendingBeatFavorite(id){
+  queueBeatFavoriteRequest(id,path=>{
+    const send=async()=>{
+      const pending=pendingBeatFavorite(id);
+      if(pending!=='true'&&pending!=='false')return accessAPI(path);
+      const liked=pending==='true';
+      const storageKey='jt:store:favorite-key:'+id;
+      let browserKey=localStorage.getItem(storageKey);
+      if(!/^[a-f0-9]{64}$/.test(browserKey||'')&&liked){
+        browserKey=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
+        localStorage.setItem(storageKey,browserKey);
+      }
+      const result=await accessAPI(path,/^[a-f0-9]{64}$/.test(browserKey||'')?{browserKey,liked}:undefined);
+      if(pendingBeatFavorite(id)===pending)localStorage.removeItem(pendingFavoritePrefix+id);
+      return result;
+    };
+    return navigator.locks?navigator.locks.request('jt:favorite:'+id,send):send();
+  },true);
+}
+
+function syncPublicBeatFavorite(id,liked){
+  try{
+    localStorage.setItem(pendingFavoritePrefix+id,String(liked));
+    sendPendingBeatFavorite(id);
+  }catch{announce('This browser could not save your public favorite.');}
+}
+
+window.addEventListener('online',()=>{
+  try{
+    for(const key of Object.keys(localStorage)){
+      if(!key.startsWith(pendingFavoritePrefix))continue;
+      sendPendingBeatFavorite(key.slice(pendingFavoritePrefix.length));
+    }
+  }catch{/* Browsers with storage disabled keep the existing in-memory favorites. */}
+});
 function beatLicenseAction(tierId, cartTier){
   if(tierId==='custom')return {action:'offer',symbol:'arrow',label:'Make an offer'};
   if(tierId===cartTier)return {action:'remove',symbol:'x',label:'Remove from cart'};
@@ -86,8 +149,13 @@ function showBeatPage(encodedId){
     '<div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl>'+
     '<div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div>'+
     '<div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+
-    buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+'</div></div></div>'+
+    '<div class="beat-favorite">'+buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+
+    '<span class="beat-favorite-count" data-beat-favorite-count="'+escapeHTML(id)+'" role="status"><span aria-hidden="true">—</span><span class="sr-only">Loading favorite count</span></span></div></div></div></div>'+
     beatLicensePicker(track)+'</div>'+relatedBeatCards(track)+'</section>');
+  if(!favoriteCountRequests.has(id)){
+    if(pendingBeatFavorite(id)!==null)sendPendingBeatFavorite(id);
+    else queueBeatFavoriteRequest(id,accessAPI);
+  }
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');
