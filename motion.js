@@ -11,7 +11,7 @@ const offerDialogMotion = {
   enter:250,
   exit:150,
   easing:'cubic-bezier(.22,1,.36,1)',
-  tucked:{transform:'translate3d(0,14px,0) scale(.98)',opacity:.5},
+  tuckedTransform:'translate3d(0,14px,0) scale(.98)',
   resting:{transform:'translate3d(0,0,0) scale(1)',opacity:1}
 };
 let tools;
@@ -166,8 +166,9 @@ function closeDialog() {
     const style=getComputedStyle(dialog);
     const current={transform:style.transform,opacity:style.opacity};
     offerAnimation?.cancel();
-    const exit=dialog.animate([current,offerDialogMotion.tucked],{
-      duration:offerDialogMotion.exit,easing:offerDialogMotion.easing,fill:'forwards'
+    dialog.setAttribute('data-offer-closing','');
+    const exit=dialog.animate([current,{transform:offerDialogMotion.tuckedTransform,opacity:0}],{
+      duration:offerDialogMotion.exit,easing:offerDialogMotion.easing,fill:'both'
     });
     offerAnimation=exit;
     exit.onfinish=()=>{if(offerAnimation===exit&&closingDialog)dialog.close();};
@@ -181,12 +182,13 @@ function closeDialog() {
 document.addEventListener('jt:render',connectView);
 document.addEventListener('jt:dialog',event=>{
   closingDialog=false;
+  dialog.removeAttribute('data-offer-closing');
   offerAnimation?.cancel();
   offerAnimation=undefined;
   if(dialog.querySelector('#custom-offer-form')){
     dialog.style.transform=dialog.style.opacity='';
     if(!reducedMotion.matches){
-      offerAnimation=dialog.animate([offerDialogMotion.tucked,offerDialogMotion.resting],{
+      offerAnimation=dialog.animate([{transform:offerDialogMotion.tuckedTransform,opacity:.5},offerDialogMotion.resting],{
         duration:offerDialogMotion.enter,easing:offerDialogMotion.easing
       });
     }
@@ -210,6 +212,7 @@ dialog.addEventListener('cancel',event=>{
 });
 dialog.addEventListener('close',()=>{
   if(dialog.open)return;
+  dialog.removeAttribute('data-offer-closing');
   offerAnimation?.cancel();
   offerAnimation=undefined;
   closingDialog=false;

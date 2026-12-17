@@ -135,7 +135,7 @@ function customOfferForm(id){
   </label>`;
   showDialog('Make an offer',track?'Discuss a custom license for '+escapeHTML(track.title):'Custom license',`
     <form id="custom-offer-form" data-id="${escapeHTML(track?.id||'')}">
-      <p class="access-help">Fields marked with * are required.</p>
+      <p class="access-help"><em>(Fields marked with * are required)</em></p>
       <div class="field-grid">
         ${options}
         <label class="field"><span>Artist / label name${requiredMark}</span><input name="artist" required maxlength="100" autocomplete="name"></label>
