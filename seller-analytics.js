@@ -2,10 +2,78 @@
 const beatActivityMetrics = { plays: 'Plays', favorites: 'Favorite saves', cart: 'Cart adds', paid: 'Paid orders' };
 const sellerActivityDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const sellerActivityLimit = 12;
+let sellerOverviewDay = '';
 let sellerTrendDay = '', beatActivityMetric = 'plays', beatActivitySearch = '', beatActivitySelected = '';
 let beatActivityShown = sellerActivityLimit;
 const trendMetrics = {plays:'Plays',favorites:'Favorite saves',cart:'Cart adds',usd:'Paid USD revenue',kes:'Paid KES revenue'};
 let trendBeat='', trendPeriod=30, trendMetric='plays', trendReport, trendRequest=0;
+
+function sellerOverviewPlot(activity, period, metric) {
+  const rows = activity.slice(-period);
+  if (!rows.length) return '<p class="seller-analytics-empty">No daily activity is available yet.</p>';
+
+  const counts = rows.map(row => Number(row[metric]) || 0);
+  const isPlays = metric === 'plays';
+  const display = value => isPlays ? formatCount(value) : managementMoney(value);
+  const axisSteps = 4;
+  const stepTarget = Math.max(isPlays ? 1 : 100, Math.max(...counts) / axisSteps);
+  const magnitude = 10 ** Math.floor(Math.log10(stepTarget));
+  const step = [1, 2, 5, 10].find(value => value * magnitude >= stepTarget) * magnitude;
+  const peak = step * axisSteps;
+  const points = rows.map((row, index) => {
+    const date = sellerActivityDate.format(new Date(row.day + 'T00:00:00Z'));
+    const count = counts[index];
+    const value = display(count) + (isPlays ? (count === 1 ? ' play' : ' plays') : '');
+    return { day: row.day, date, value, x: rows.length === 1 ? 50 : index / (rows.length - 1) * 100, y: (1 - count / peak) * 100 };
+  });
+  const previous = points.findIndex(point => point.day === sellerOverviewDay);
+  const current = previous < 0 ? points.length - 1 : previous;
+  const point = points[current];
+  const label = isPlays ? 'Daily plays in UTC' : 'Daily paid USD revenue in UTC';
+  const coordinates = points.map(({x,y}) => x+','+y).join(' ');
+  const axisDates = [...new Set([0, Math.round((points.length - 1) / 2), points.length - 1])];
+  return `
+    <div class="seller-overview-readout" aria-hidden="true"><span data-overview-date>${escapeHTML(point.date)}</span><strong data-overview-value>${escapeHTML(point.value)}</strong></div>
+    <div class="seller-overview-chart">
+      <div class="seller-overview-count-axis" aria-hidden="true">${Array.from({length:axisSteps+1},(_,index)=>'<span>'+display(peak-index*step)+'</span>').join('')}</div>
+      <div class="seller-overview-plot" style="--overview-x:${point.x}%;--overview-y:${point.y}%">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path class="seller-overview-grid" d="M0 0H100 M0 25H100 M0 50H100 M0 75H100 M0 100H100" vector-effect="non-scaling-stroke"/>
+          <polyline class="seller-overview-line" points="${coordinates}" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <span class="seller-overview-marker" aria-hidden="true"></span>
+        <input type="range" id="seller-overview-scrub" min="0" max="${points.length-1}" value="${current}" aria-label="${label}" aria-valuetext="${escapeHTML(point.date+' · '+point.value)}">
+        <div class="seller-overview-points" hidden>${points.map(p=>'<span data-day="'+escapeHTML(p.day)+'" data-date="'+escapeHTML(p.date)+'" data-value="'+escapeHTML(p.value)+'" data-x="'+p.x+'" data-y="'+p.y+'"></span>').join('')}</div>
+      </div>
+      <div class="seller-overview-date-axis" aria-hidden="true">${axisDates.map(index=>'<span style="--date-x:'+points[index].x+'%">'+escapeHTML(points[index].date)+'</span>').join('')}</div>
+    </div>`;
+}
+
+function selectSellerOverviewPoint(input, index) {
+  const plot = input.parentElement;
+  const point = plot.querySelector('.seller-overview-points').children[index]?.dataset;
+  if (!point || sellerOverviewDay === point.day && input.value === String(index)) return;
+  sellerOverviewDay = point.day;
+  input.value = String(index);
+  input.setAttribute('aria-valuetext', point.date + ' · ' + point.value);
+  plot.style.setProperty('--overview-x', point.x+'%');
+  plot.style.setProperty('--overview-y', point.y+'%');
+  const panel = plot.closest('.panel');
+  panel.querySelector('[data-overview-date]').textContent = point.date;
+  panel.querySelector('[data-overview-value]').textContent = point.value;
+}
+
+document.addEventListener('pointermove', event => {
+  if (event.pointerType === 'touch' || event.target.id !== 'seller-overview-scrub') return;
+  const input = event.target;
+  const {left,width} = input.getBoundingClientRect();
+  if (!width) return;
+  const fraction = Math.max(0, Math.min(1, (event.clientX-left)/width));
+  selectSellerOverviewPoint(input, Math.round(fraction * Number(input.max)));
+});
+document.addEventListener('input', event => {
+  if (event.target.id === 'seller-overview-scrub') selectSellerOverviewPoint(event.target, Number(event.target.value));
+});
 
 function sellerTrendMarkup() {
   const fallback=!trendBeat&&['plays','usd'].includes(trendMetric)

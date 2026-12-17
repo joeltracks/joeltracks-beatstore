@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 const uploads = await readFile(new URL('../seller-uploads.js', import.meta.url), 'utf8');
 const design = await readFile(new URL('../design.js', import.meta.url), 'utf8');
 const auth = await readFile(new URL('../seller-auth.js', import.meta.url), 'utf8');
+const analytics = await readFile(new URL('../seller-analytics.js', import.meta.url), 'utf8');
 const management=await readFile(new URL('../seller-workspace.js',import.meta.url),'utf8');
 function workspace() {
   const timers = [], clicks = [], events = {}, windowEvents = {};
@@ -21,7 +22,7 @@ function workspace() {
     empty: title => '<p>' + title + '</p>', formatCount: String, cash: String,
   });
   vm.runInContext(design.match(/^const sellerMark = .*;$/m)[0],ctx);
-  vm.runInContext(uploads + '\n'+management+'\n' + auth, ctx);
+  vm.runInContext(uploads + '\n' + analytics + '\n'+management+'\n' + auth, ctx);
   vm.runInContext("sellerView={stage:'ready'};sellerChecked=true;sellerOverview={recentOrders:[],paidOrders:0,revenueCents:0,pendingOrders:0};", ctx);
   vm.runInContext("sellerManagement={settings:{},totals:{},activity:[],payments:[],offers:[],paymentGroups:[],perBeat:[],salesByBeat:[],unread:{}}",ctx);
   return { ctx, timers, clicks, events, windowEvents, run: source => vm.runInContext(source, ctx) };
@@ -39,6 +40,17 @@ test('purchase tally omits beats without a paid sale',()=>{
  const {ctx,run}=workspace();ctx.sales=[{id:'paid',title:'Sold beat',count:2},{id:'zero',title:'Never sold',count:0}];
  run('sellerManagement.salesByBeat=sales');const html=run('managementPayments()');
  assert.match(html,/Sold beat/);assert.doesNotMatch(html,/Never sold/);
+});
+
+test('overview charts recorded days and lists only beats with plays',()=>{
+ const {run}=workspace();
+ const chart=run("sellerOverviewPlot([{day:'2026-12-16',plays:0},{day:'2026-12-17',plays:8}],7,'plays')");
+ assert.match(chart,/<polyline[^>]+points="0,100 100,0"/);
+ assert.match(chart,/aria-valuetext="Dec 17 · 8 plays"/);
+ run("sellerManagement.perBeat=[{title:'Quiet beat',plays:0},{title:'Played beat',plays:8}]");
+ const beats=run('managementPlayedBeats()');
+ assert.match(beats,/Played beat/);
+ assert.doesNotMatch(beats,/Quiet beat/);
 });
 
 test('background management updates leave the upload editor intact',async()=>{

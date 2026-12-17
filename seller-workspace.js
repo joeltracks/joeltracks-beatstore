@@ -9,9 +9,15 @@ function managementTable(headings,rows){return rows.length?'<div class="table-wr
 function managementStat(label,value,detail,money=false){return '<article><span>'+escapeHTML(label)+'</span><strong data-count="'+Number(value||0)+'"'+(money?' data-money="true"':'')+'>'+(money?cash(value||0):formatCount(value||0))+'</strong><small>'+escapeHTML(detail)+'</small></article>';}
 function managementStats(){const d=sellerManagement,usd=(d.paymentGroups||[]).find(p=>p.currency==='USD'&&p.status==='paid');return '<div class="dashboard-stats">'+managementStat('License revenue',(usd?.cents||0)/100,'Paid USD orders',true)+managementStat('Plays',d.totals?.plays,'Recorded playback starts')+managementStat('Licenses sold',(d.salesByBeat||[]).reduce((n,b)=>n+Number(b.count),0),'Paid purchases only')+managementStat('Favorite saves',d.totals?.favorites,'Recorded save actions')+'</div>';}
 function managementChart(){
- const rows=(sellerManagement.activity||[]).slice(-sellerRange),values=rows.map(row=>Number(row[sellerMetric]||0)),max=Math.max(1,...values);
- const points=values.map((v,i)=>(20+i*560/Math.max(1,values.length-1)).toFixed(1)+','+(150-v/max*120).toFixed(1)).join(' ');
- return '<section class="panel"><div class="panel-heading"><div><h2>'+(sellerMetric==='plays'?'Plays':'Paid USD revenue')+'</h2><p class="access-help">Last '+sellerRange+' days · UTC · recorded activity only</p></div><div class="admin-chart-controls"><button type="button" class="btn secondary small" data-admin-metric="plays" aria-pressed="'+(sellerMetric==='plays')+'">Plays</button><button type="button" class="btn secondary small" data-admin-metric="cents" aria-pressed="'+(sellerMetric==='cents')+'">Revenue</button><label class="sr-only" for="seller-chart-range">Chart period</label><select id="seller-chart-range"><option value="7" '+(sellerRange===7?'selected':'')+'>7 days</option><option value="30" '+(sellerRange===30?'selected':'')+'>30 days</option></select></div></div>'+(values.some(v=>v>0)?'<svg class="admin-line-chart" viewBox="0 0 600 180" role="img" aria-label="'+(sellerMetric==='plays'?'Plays':'Paid USD revenue')+' over the last '+sellerRange+' days"><path d="M20 150H580" stroke="var(--line)"/><polyline class="chart-line" pathLength="1" points="'+points+'" fill="none" stroke="var(--accent)" stroke-width="3"/></svg>':empty('No '+(sellerMetric==='plays'?'plays':'paid USD revenue')+' in this period','The chart will grow from recorded events, without sample values.'))+'</section>';
+ const label=sellerMetric==='plays'?'Plays':'Paid USD revenue';
+ return '<section class="panel seller-analytics-panel" aria-labelledby="seller-overview-chart-title"><div class="panel-heading"><div><h2 id="seller-overview-chart-title">'+label+' over time</h2><p class="access-help">Daily totals in UTC. Today’s total is in progress.</p></div><div class="admin-chart-controls seller-demand-filters" role="group" aria-label="Overview chart settings"><button type="button" class="btn secondary small" data-admin-metric="plays" aria-pressed="'+(sellerMetric==='plays')+'">Plays</button><button type="button" class="btn secondary small" data-admin-metric="cents" aria-pressed="'+(sellerMetric==='cents')+'">Revenue</button><label class="sr-only" for="seller-chart-range">Chart period</label><select id="seller-chart-range"><option value="7" '+(sellerRange===7?'selected':'')+'>7 days</option><option value="30" '+(sellerRange===30?'selected':'')+'>30 days</option></select></div></div>'+
+   sellerOverviewPlot(sellerManagement.activity||[],sellerRange,sellerMetric)+'</section>';
+}
+function managementPlayedBeats(){
+ const beats=(sellerManagement.perBeat||[]).filter(beat=>Number(beat.plays)>0)
+   .sort((a,b)=>b.plays-a.plays||a.title.localeCompare(b.title));
+ return '<section class="panel seller-analytics-panel" aria-labelledby="seller-played-beats-title"><div class="panel-heading"><div><h2 id="seller-played-beats-title">Beats played</h2><p class="access-help">All-time recorded plays by beat.</p></div></div>'+
+   (beats.length?managementTable(['Beat','Plays'],beats.map(beat=>[escapeHTML(beat.title),formatCount(beat.plays)])):'<p class="seller-analytics-empty">No plays have been recorded yet.</p>')+'</section>';
 }
 function managementPayments(){
  const groups=['paid','pending','refunded'].map((status,i)=>({status,color:['var(--accent)','#ffc48a','#bba9ef'][i],cents:Number((sellerManagement.paymentGroups||[]).find(g=>g.currency===sellerCurrency&&g.status===status)?.cents||0)}));
@@ -90,7 +96,7 @@ function managementLiveContent(){
  if(route()==='studio-payments')return managementPayments();
  if(route()==='studio-offers')return managementOfferList();
  if(route()==='studio-stats')return managementStats()+sellerTrendPanel()+sellerSearchDemandPanel()+sellerBeatActivityPanel();
- return managementStats()+managementChart()+'<section class="panel"><h2>Recent orders</h2>'+managementTable(['Order','Amount','Status'],(sellerManagement.payments||[]).slice(0,5).map(p=>[escapeHTML(p.reference),escapeHTML(managementMoney(p.cents,p.currency)),escapeHTML(p.status)]))+'</section>';
+ return managementStats()+managementChart()+managementPlayedBeats()+'<section class="panel"><h2>Recent orders</h2>'+managementTable(['Order','Amount','Status'],(sellerManagement.payments||[]).slice(0,5).map(p=>[escapeHTML(p.reference),escapeHTML(managementMoney(p.cents,p.currency)),escapeHTML(p.status)]))+'</section>';
 }
 function sellerWorkspaceContent(){
  const routeId=route(),title=managementNav.find(([id])=>id===routeId)?.[1]||'Overview';
@@ -124,6 +130,7 @@ document.addEventListener('click',async event=>{
   if(sellerMetric===button.dataset.adminMetric)return;
   sellerMetric=button.dataset.adminMetric;
   renderSellerWorkspace();afterRender();
+  document.querySelector('[data-admin-metric][aria-pressed="true"]')?.focus({preventScroll:true});
   return;
  }
  const action=button.dataset.adminAction;
@@ -136,7 +143,7 @@ document.addEventListener('click',async event=>{
   if(action==='seen'){await sellerAPI('seen',{kind:button.dataset.kind});await loadSellerManagement({render:true});}
  }catch(error){sellerMessage(error.message);}
 });
-document.addEventListener('change',event=>{const el=event.target;if(el.id==='seller-currency'){sellerCurrency=el.value;renderSellerWorkspace();afterRender();}if(el.id==='seller-chart-range'){sellerRange=Number(el.value);renderSellerWorkspace();afterRender();}});
+document.addEventListener('change',event=>{const el=event.target;if(el.id==='seller-currency'){sellerCurrency=el.value;renderSellerWorkspace();afterRender();}if(el.id==='seller-chart-range'){sellerRange=Number(el.value);renderSellerWorkspace();afterRender();document.getElementById(el.id)?.focus({preventScroll:true});}});
 document.addEventListener('input',event=>{if(event.target.id==='seller-purchase-search'){sellerPurchaseSearch=event.target.value;const report=document.getElementById('seller-live-report');if(report){const start=event.target.selectionStart;report.innerHTML=managementPayments();const input=document.getElementById('seller-purchase-search');input?.focus({preventScroll:true});input?.setSelectionRange(start,start);}}});
 document.addEventListener('submit',async event=>{
  const form=event.target;if(!['seller-feature-form','seller-license-form','seller-offer-form'].includes(form.id))return;event.preventDefault();const data=new FormData(form),button=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');button.disabled=true;status.textContent='Saving…';
