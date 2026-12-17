@@ -128,15 +128,31 @@ window.addEventListener('hashchange',()=>clearTimeout(pendingSearchDemand));
 
 function customOfferForm(id){
   const track=beat(id);
-  const options=track?'':'<label class="field wide">Beat<select name="beatId" required><option value="">Choose a beat</option>'+tracks.map(t=>'<option value="'+escapeHTML(t.id)+'">'+escapeHTML(t.title)+'</option>').join('')+'</select></label>';
   if(!track&&!tracks.length){showDialog('Custom licensing','', '<p>Choose a published beat to make an offer, or email JT about your project.</p><a class="btn" href="'+emailLink('Custom license enquiry')+'">Email JT</a>');return;}
-  const optional=(key,label)=>'<label class="field">'+label+'<input name="'+key+'" type="number" min="0" max="100" step=".01"><small>Optional · leave blank to negotiate.</small></label>';
-  showDialog('Make an offer',track?'Discuss a custom license for '+escapeHTML(track.title):'Custom license',
-    '<form id="custom-offer-form" data-id="'+escapeHTML(id)+'"><div class="field-grid">'+options+'<label class="field">Artist / label name<input name="artist" required maxlength="100" autocomplete="name"></label><label class="field">Preferred contact email<input name="email" type="email" required maxlength="254" autocomplete="email"></label><label class="field">Offer price (USD)<input name="price" type="number" min=".01" max="1000000" step=".01" required></label>'+optional('publishing','Artist publishing share (%)')+optional('master','Artist master share (%)')+'<label class="field wide">Release plans and requested terms<textarea name="terms" maxlength="4000" rows="5"></textarea></label></div><p class="access-help">Use the address where you want to receive your offer, license and files. This submits a negotiation proposal. It does not reserve the beat, accept a license or make a purchase.</p><p class="access-help privacy-note">We use these details to respond to your offer. See our '+privacyFormLink+'.</p><button class="btn" type="submit">Send offer</button><p id="custom-offer-status" class="form-status" role="status"></p></form>');
+  const requiredMark='<span aria-hidden="true"> *</span>';
+  const options=track?'':`<label class="field wide"><span>Beat${requiredMark}</span>
+    <select name="beatId" required><option value="">Choose a beat</option>${tracks.map(t=>'<option value="'+escapeHTML(t.id)+'">'+escapeHTML(t.title)+'</option>').join('')}</select>
+  </label>`;
+  showDialog('Make an offer',track?'Discuss a custom license for '+escapeHTML(track.title):'Custom license',`
+    <form id="custom-offer-form" data-id="${escapeHTML(track?.id||'')}">
+      <p class="access-help">Fields marked with * are required.</p>
+      <div class="field-grid">
+        ${options}
+        <label class="field"><span>Artist / label name${requiredMark}</span><input name="artist" required maxlength="100" autocomplete="name"></label>
+        <label class="field"><span>Preferred contact email${requiredMark}</span><input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label class="field"><span>Offer price (USD)${requiredMark}</span><input name="price" type="number" min=".01" max="1000000" step=".01" required></label>
+        <label class="field"><span>Artist publishing share (%)${requiredMark}</span><input name="publishing" type="number" min="0" max="100" step=".01" required></label>
+        <label class="field"><span>Artist master share (%)${requiredMark}</span><input name="master" type="number" min="0" max="100" step=".01" required></label>
+        <label class="field wide">Release plans and requested terms<textarea name="terms" maxlength="4000" rows="5"></textarea></label>
+      </div>
+      <p class="access-help">Use the address where you want to receive your offer, license and files. This submits a negotiation proposal. It does not reserve the beat, accept a license or make a purchase.</p>
+      <p class="access-help privacy-note">We use these details to respond to your offer. See our ${privacyFormLink}.</p>
+      <button class="btn" type="submit">Send offer</button>
+      <p id="custom-offer-status" class="form-status" role="status"></p>
+    </form>`);
 }
 document.addEventListener('submit',async event=>{
   const form=event.target;if(form.id!=='custom-offer-form')return;event.preventDefault();const data=new FormData(form),button=form.querySelector('button[type="submit"]'),status=document.getElementById('custom-offer-status');form.querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=true);status.textContent='Submitting your offer…';
-  const optional=k=>data.get(k)===''?null:Number(data.get(k));
-  try{const result=await accessAPI('offers',{beatId:form.dataset.id||data.get("beatId"),artist:data.get('artist'),email:data.get('email'),price:Number(data.get('price')),publishing:optional('publishing'),master:optional('master'),terms:data.get('terms')});status.textContent='Offer received. Reference: '+result.reference+'. JT can now review it. No payment or license has been created.';button.textContent='Offer received';}
+  try{const result=await accessAPI('offers',{beatId:form.dataset.id||data.get("beatId"),artist:data.get('artist'),email:data.get('email'),price:Number(data.get('price')),publishing:Number(data.get('publishing')),master:Number(data.get('master')),terms:data.get('terms')});status.textContent='Offer received. Reference: '+result.reference+'. JT can now review it. No payment or license has been created.';button.textContent='Offer received';}
   catch(error){status.textContent=error.message;form.querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=false);}
 });

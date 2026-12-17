@@ -10,7 +10,7 @@ const id='10000000-0000-4000-8000-000000000001';
 const env:Bindings={APP_ORIGIN:'https://store.example',SELLER_SESSION_SECRET:'dashboard-test-secret'.repeat(4)};
 const token='d'.repeat(64),cookie='__Host-jt-seller='+token,ownerHash=await hash(token),payload=await seal(env.SELLER_SESSION_SECRET!,{accessToken:'test',refreshToken:'test'});
 import type {TransactionalEmail} from '../server/resend.ts';
-const proposal={beatId:id,artist:'Artist',email:'private@example.test',price:200,publishing:null,master:80,terms:'Discuss release plans'};
+const proposal={beatId:id,artist:'Artist',email:'private@example.test',price:200,publishing:50,master:80,terms:'Discuss release plans'};
 const sampleDemand={totals:{searches:5,noResults:2,tags:1},queries:[{term:'warm',count:3}],missing:[{term:'ambient',count:2}],tags:[{term:'dark',count:1}]};
 function fixture(offerMail?:(message:TransactionalEmail)=>Promise<string>){
  const saved={...proposal,id,reference:'JT-OFFER-TEST',title:'Stylish',revision:1,status:'Offer received'};
@@ -44,9 +44,13 @@ test('long license text can save through protected settings while other endpoint
  assert.equal((await f.app.fetch(request('/api/seller/settings/license',{...body,version:0}),env)).status,400);
 });
 test('public offers return a reference without exposing inbox records or creating payments',async()=>{
- const f=fixture(),offer={beatId:id,artist:'Artist',email:'ARTIST@example.test',price:200,publishing:null,master:80,terms:'Discuss release plans'};
+ const f=fixture(),offer={beatId:id,artist:'Artist',email:'ARTIST@example.test',price:200,publishing:0,master:80};
  const response=await f.app.fetch(request('/api/offers',offer,''),env);assert.equal(response.status,200);assert.deepEqual(await response.json(),{reference:'JT-OFFER-TEST'});
  assert.equal((f.writes[0][0] as {email:string}).email,'artist@example.test');assert.notEqual(f.writes[0][1],offer.email);
+ assert.equal((f.writes[0][0] as {publishing:number}).publishing,0);
+ assert.equal((f.writes[0][0] as {terms:string}).terms,'');
+ assert.equal((await f.app.fetch(request('/api/offers',{...offer,publishing:null},''),env)).status,400);
+ assert.equal((await f.app.fetch(request('/api/offers',{...offer,master:undefined},''),env)).status,400);
  assert.equal((await f.app.fetch(request('/api/offers',{...offer,master:101},''),env)).status,400);
  assert.equal((await f.app.fetch(request('/api/checkout',{},''),env)).status,503);
  assert.equal((await f.app.fetch(request('/api/seller/seen',{kind:'offers'}),env)).status,200);
@@ -117,7 +121,7 @@ test('license validation retains approved file packages and rejects invalid shar
  }
  assert.throws(()=>validateLicense({...initialLicenseSettings.basic,version:1,publishing:101}));
  assert.throws(()=>validateLicense({...initialLicenseSettings.basic,version:1,delivery:[]}));
- assert.throws(()=>validateOffer({beatId:id,artist:'A',email:'bad',price:50,publishing:null,master:null,terms:''}));
+ assert.throws(()=>validateOffer({beatId:id,artist:'A',email:'bad',price:50,publishing:50,master:80,terms:''}),/valid email/);
 });
 
 test('custom licenses notify the owner and accept only stored terms once',async()=>{
@@ -149,7 +153,7 @@ test('counterproposals require available files, splits and full terms',async()=>
  const mail:TransactionalEmail[]=[];
  const f=fixture(async message=>{mail.push(message);return 'queued';});
  const post=(body:object)=>f.app.fetch(request('/api/seller/offers/'+id,body),env);
- const body={...proposal,revision:1,decision:'counter',delivery:['mp3'],publicationVersion:id};
+ const body={...proposal,publishing:null,revision:1,decision:'counter',delivery:['mp3'],publicationVersion:id};
  assert.equal((await post(body)).status,400);
  assert.equal((await post({...body,price:350,publishing:50,terms:'New terms'})).status,200);
  assert.match(mail[0].text,/350.00[\s\S]*50%[\s\S]*New terms/);

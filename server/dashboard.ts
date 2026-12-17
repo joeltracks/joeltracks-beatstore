@@ -86,7 +86,12 @@ export function validateFeature(data:any){
 }
 export function validateOffer(data:any,update=false){
   if(!data||(!update&&!validId(data.beatId)))throw new UploadError('Choose a published beat.');
-  const values={price:price(data.price),publishing:percent(data.publishing,true),master:percent(data.master,true),terms:text(data.terms,4000)};
+  const values={
+    price:price(data.price),
+    publishing:percent(data.publishing,update),
+    master:percent(data.master,update),
+    terms:text(update?data.terms:data.terms??'',4000)
+  };
   if(update){if(!['Offer received','Counter offered','Terms agreed','Declined'].includes(data.status)||!Number.isInteger(data.revision)||data.revision<1)throw new UploadError('Choose a valid offer status and revision.');return {...values,status:data.status};}
   const email=text(data.email,254,true).toLowerCase();if(!/^[^\s@<>()\[\],;:"\\\x00-\x1f\x7f]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))throw new UploadError('Enter a valid email address.');
   return {...values,beatId:data.beatId,artist:text(data.artist,100,true),email};
