@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="bulk-deals.css?v=20261206-banner">
   <link rel="stylesheet" href="launch.css?v=20261216-blog-reading">
   <link rel="stylesheet" href="store-portal.css?v=9">
-  <link rel="stylesheet" href="cookie-consent.css?v=20261217-terms">
+  <link rel="stylesheet" href="cookie-consent.css?v=20261217-cookie-motion">
   <link rel="stylesheet" href="category-theme.css?v=2">
   <link rel="stylesheet" href="seller-analytics.css?v=3">
   <script defer src="bulk-deals.js?v=20261206-banner"></script>
@@ -51,7 +51,7 @@
   <script defer src="license-settings.js?v=20261123-file-tiers1"></script>
   <script defer src="beat-details.js?v=20261217-favorite-count"></script>
   <script defer src="footer.js?v=20261123-access2"></script>
-  <script defer src="cookie-consent.js?v=20261217-favorite-count"></script>
+  <script defer src="cookie-consent.js?v=20261217-cookie-motion"></script>
   <script defer src="app.js?v=20261217-faqs"></script>
   <script defer src="assets/vendor/sha256.umd.min.js"></script>
   <script defer src="assets/vendor/jt-detection.js?v=2"></script>
@@ -74,46 +74,44 @@
   <footer id="footer"></footer>
   <aside id="bulk-banner" aria-label="Bulk beat discounts" tabindex="0"></aside>
   <aside id="player" aria-label="Beat player"></aside>
-  <aside id="cookie-consent" class="t-acc" data-open="false" aria-labelledby="cookie-consent-title" hidden>
+  <aside id="cookie-consent" data-open="false" aria-labelledby="cookie-consent-title" hidden inert>
     <h2 id="cookie-consent-title">
-      <button class="t-acc-head cookie-toggle" type="button" aria-expanded="false" aria-controls="cookie-settings-panel">
+      <button class="cookie-toggle" type="button" aria-expanded="false" aria-controls="cookie-settings-panel">
         <span>Cookie choices</span>
-        <span class="t-acc-chevron" aria-hidden="true">
+        <span class="cookie-chevron" aria-hidden="true">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10L8 6L12 10"/></svg>
         </span>
       </button>
     </h2>
-    <div class="t-acc-panel" id="cookie-settings-panel" aria-hidden="true" inert>
-      <div class="t-acc-panel-inner">
-        <div class="cookie-panel-content">
-          <p>Essential cookies keep the site working. Optional cookies and scripts let us count beat activity and enable the letter portal animation.</p>
-          <div class="cookie-actions">
-            <button class="btn secondary" type="button" data-cookie-choice="denied">Decline optional</button>
-            <button class="btn secondary" type="button" data-cookie-choice="granted">Accept optional</button>
-          </div>
-          <p role="status"></p>
-          <details id="cookie-policy-details" class="cookie-policy-details">
-            <summary>Cookie policy</summary>
-            <div class="cookie-policy-content">
-              <h3>Essential cookies and browser storage</h3>
-              <p>Necessary cookies remember your choices and keep secure sessions working. You can decline optional cookies and still use these features.</p>
-              <dl class="cookie-inventory">
-                <div><dt><code>__Host-jt-cookie-choice</code></dt><dd>Remembers your cookie choice and its policy version for 180 days.</dd></div>
-                <div><dt><code>__Host-jt-checkout</code></dt><dd>When checkout is available, keeps your quote and payment status tied to the same browser for up to 30 minutes.</dd></div>
-                <div><dt><code>__Host-jt-order</code></dt><dd>Gives your browser access to one order for up to 30 minutes after you confirm a secure purchase link.</dd></div>
-                <div><dt><code>__Host-jt-seller-recovery</code></dt><dd>Keeps each step of a seller password reset in the same browser for up to 10 minutes.</dd></div>
-                <div><dt><code>__Host-jt-seller</code></dt><dd>Keeps the seller session for up to 10 minutes before verification or up to eight hours afterward, with a 30-minute inactivity limit once verified.</dd></div>
-              </dl>
-              <p>Your browser stores your cart, favorites and playback volume locally. When you favorite a beat, the store also uses a randomly generated browser key for that beat to count or undo your public favorite.</p>
-              <h3>Optional features</h3>
-              <p>If you accept, we count preview starts, listening milestones, favorite saves, cart additions, tag selections and short catalog searches, including those with no results. Listening milestones count previews that play 30 seconds of audio or finish after most of the beat has played. Search reporting filters out emails, links and long number strings.</p>
-              <p>We count actions without a persistent browser identifier and use no advertising or social tracking scripts. The optional letter animation can load code from jsDelivr, which receives the network information needed to deliver it.</p>
-              <h3>Managing your choice</h3>
-              <p>Use the buttons above to accept or decline optional features. Declining stops future analytics and leaves the letter link usable without the animation. Clearing your browser’s site data also clears your saved cookie choice, cart, favorites and browser sessions.</p>
-              <p>For more about how Joel Tracks handles your information, see our <a href="#privacy">Privacy policy</a>.</p>
-            </div>
-          </details>
+    <div class="cookie-settings-panel" id="cookie-settings-panel" aria-hidden="true" inert>
+      <div class="cookie-panel-content">
+        <p>Essential cookies keep the site working. Optional cookies and scripts let us count beat activity and enable the letter portal animation.</p>
+        <div class="cookie-actions">
+          <button class="btn secondary" type="button" data-cookie-choice="denied">Decline optional</button>
+          <button class="btn secondary" type="button" data-cookie-choice="granted">Accept optional</button>
         </div>
+        <p role="status"></p>
+        <details id="cookie-policy-details" class="cookie-policy-details">
+          <summary>Cookie policy</summary>
+          <div class="cookie-policy-content">
+            <h3>Essential cookies and browser storage</h3>
+            <p>Necessary cookies remember your choices and keep secure sessions working. You can decline optional cookies and still use these features.</p>
+            <dl class="cookie-inventory">
+              <div><dt><code>__Host-jt-cookie-choice</code></dt><dd>Remembers your cookie choice and its policy version for 180 days.</dd></div>
+              <div><dt><code>__Host-jt-checkout</code></dt><dd>When checkout is available, keeps your quote and payment status tied to the same browser for up to 30 minutes.</dd></div>
+              <div><dt><code>__Host-jt-order</code></dt><dd>Gives your browser access to one order for up to 30 minutes after you confirm a secure purchase link.</dd></div>
+              <div><dt><code>__Host-jt-seller-recovery</code></dt><dd>Keeps each step of a seller password reset in the same browser for up to 10 minutes.</dd></div>
+              <div><dt><code>__Host-jt-seller</code></dt><dd>Keeps the seller session for up to 10 minutes before verification or up to eight hours afterward, with a 30-minute inactivity limit once verified.</dd></div>
+            </dl>
+            <p>Your browser stores your cart, favorites and playback volume locally. When you favorite a beat, the store also uses a randomly generated browser key for that beat to count or undo your public favorite.</p>
+            <h3>Optional features</h3>
+            <p>If you accept, we count preview starts, listening milestones, favorite saves, cart additions, tag selections and short catalog searches, including those with no results. Listening milestones count previews that play 30 seconds of audio or finish after most of the beat has played. Search reporting filters out emails, links and long number strings.</p>
+            <p>We count actions without a persistent browser identifier and use no advertising or social tracking scripts. The optional letter animation can load code from jsDelivr, which receives the network information needed to deliver it.</p>
+            <h3>Managing your choice</h3>
+            <p>Use the buttons above to accept or decline optional features. Declining stops future analytics and leaves the letter link usable without the animation. Clearing your browser’s site data also clears your saved cookie choice, cart, favorites and browser sessions.</p>
+            <p>For more about how Joel Tracks handles your information, see our <a href="#privacy">Privacy policy</a>.</p>
+          </div>
+        </details>
       </div>
     </div>
   </aside>

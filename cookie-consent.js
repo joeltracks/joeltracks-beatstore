@@ -8,6 +8,7 @@ const cookiePolicyDetails = document.getElementById('cookie-policy-details');
 let dismissedForPage = false;
 let settingsTrigger = null;
 let lastCookieChoice;
+let cookieNoticeHeight;
 
 function getCookieChoice() {
   if (dismissedForPage) return 'denied';
@@ -28,21 +29,24 @@ function hasOptionalCookieConsent() {
 }
 
 function measureCookieNotice() {
-  document.documentElement.style.setProperty('--cookie-notice-height', cookieNotice.offsetHeight + 'px');
+  const height = cookieNotice.offsetHeight;
+  if (height === cookieNoticeHeight) return;
+  cookieNoticeHeight = height;
+  document.documentElement.style.setProperty('--cookie-notice-height', height + 'px');
 }
 
 function setCookiePanelOpen(open) {
   if (!open && !cookieNotice.hidden && cookiePanel.contains(document.activeElement)) {
     cookieToggle.focus({ preventScroll: true });
   }
+  if (open) {
+    cookiePolicyDetails.open = false;
+    cookiePanel.scrollTop = 0;
+  }
   cookieNotice.dataset.open = String(open);
   cookieToggle.setAttribute('aria-expanded', String(open));
   cookiePanel.inert = !open;
   cookiePanel.setAttribute('aria-hidden', String(!open));
-  if (!open) {
-    cookiePolicyDetails.open = false;
-    cookieNotice.scrollTop = 0;
-  }
 }
 
 function syncCookieNotice() {
@@ -52,6 +56,7 @@ function syncCookieNotice() {
   cookieNotice.hidden = hide;
   if (hide) setCookiePanelOpen(false);
   if (focusWillHide) document.getElementById('main')?.focus({ preventScroll: true });
+  cookieNotice.inert = hide;
   measureCookieNotice();
   if (choice !== lastCookieChoice) {
     lastCookieChoice = choice;

@@ -6,27 +6,28 @@
 }
 
 #cookie-consent {
-  --acc-expand: 250ms;
-  --acc-collapse: 250ms;
-  --acc-chevron: 250ms;
-  --acc-ease: var(--motion-ease, cubic-bezier(.22, 1, .36, 1));
+  --cookie-open-duration: 250ms;
+  --cookie-close-duration: 150ms;
+  --cookie-ease: var(--motion-ease, cubic-bezier(.22, 1, .36, 1));
   --cookie-edge: max(var(--space-4), env(safe-area-inset-right));
+  --cookie-bottom: calc(var(--listening-dock-height, 0px) + var(--space-3));
   position: fixed;
   z-index: 10;
-  inset: auto var(--cookie-edge) calc(var(--listening-dock-height, 0px) + var(--space-3)) auto;
+  inset: auto var(--cookie-edge) var(--cookie-bottom) auto;
   width: min(460px, calc(100% - var(--cookie-edge) - var(--cookie-edge)));
-  max-height: calc(100dvh - var(--listening-dock-height, 0px) - var(--space-6));
-  overflow: auto;
-  background: var(--cookie-surface);
   color: var(--color-text);
+  transition: opacity var(--cookie-close-duration) var(--cookie-ease);
+  transition: opacity var(--cookie-close-duration) var(--cookie-ease), display var(--cookie-close-duration) allow-discrete;
+}
+#cookie-consent[hidden] { display: none; opacity: 0; }
+body[data-view="studio"] #cookie-consent { display: none; transition: none; }
+#cookie-consent h2, .cookie-settings-panel {
+  background: var(--cookie-surface);
   border: 1px solid var(--cookie-border);
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px #0006;
-  transform-origin: right bottom;
-  animation: cookie-notice-enter var(--motion-entry, 240ms) var(--acc-ease);
 }
-#cookie-consent[hidden], body[data-view="studio"] #cookie-consent { display: none; }
-#cookie-consent h2 { position: sticky; top: 0; z-index: 1; margin: 0; background: var(--cookie-surface); }
+#cookie-consent h2 { margin: 0; overflow: hidden; }
 #cookie-consent .cookie-toggle {
   display: flex;
   align-items: center;
@@ -45,8 +46,7 @@
   cursor: pointer;
 }
 #cookie-consent .cookie-toggle:focus-visible { outline-offset: -3px; }
-#cookie-consent .cookie-toggle .t-acc-chevron { color: var(--color-primary); }
-.cookie-panel-content { padding: 0 var(--space-4) var(--space-4); display: grid; gap: var(--space-3); }
+.cookie-panel-content { padding: var(--space-4); display: grid; gap: var(--space-3); }
 #cookie-consent p { margin: 0; font-size: var(--text-caption); line-height: var(--text-caption--line-height); }
 #cookie-consent .text-link { color: var(--color-primary); text-decoration: underline; }
 #cookie-consent [role="status"]:empty { display: none; }
@@ -63,47 +63,45 @@
   #cookie-consent .cookie-toggle:hover,
   #cookie-consent .cookie-actions button:hover { background: var(--cookie-hover); }
 }
-@keyframes cookie-notice-enter {
-  from { opacity: 0; transform: translateY(8px) scale(.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-/* Accordion reveal from transitions.dev. The bottom anchor keeps expansion above the listening dock. */
-.t-acc-panel {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
-}
-.t-acc[data-open="true"] .t-acc-panel {
-  grid-template-rows: 1fr;
-  transition: grid-template-rows var(--acc-expand) var(--acc-ease);
-}
-.t-acc-panel-inner {
-  overflow: hidden;
+/* Bottom-anchored dropdown. Keeping it out of flow leaves the trigger and page spacing still. */
+.cookie-settings-panel {
+  position: absolute;
+  inset: auto 0 calc(100% + var(--space-2)) 0;
+  max-height: calc(100dvh - var(--cookie-bottom) - var(--cookie-notice-height, 50px) - var(--space-2) - max(var(--space-3), env(safe-area-inset-top)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  transform-origin: bottom right;
+  transform: translateY(4px) scale(.99);
   opacity: 0;
-  filter: blur(2px);
+  visibility: hidden;
   transition:
-    opacity var(--acc-collapse) var(--acc-ease),
-    filter var(--acc-collapse) var(--acc-ease);
+    transform var(--cookie-close-duration) var(--cookie-ease),
+    opacity var(--cookie-close-duration) var(--cookie-ease),
+    visibility 0s var(--cookie-close-duration);
 }
-.t-acc[data-open="true"] .t-acc-panel-inner {
+#cookie-consent[data-open="true"] .cookie-settings-panel {
+  transform: none;
   opacity: 1;
-  filter: blur(0);
+  visibility: visible;
   transition:
-    opacity var(--acc-expand) var(--acc-ease),
-    filter var(--acc-expand) var(--acc-ease);
+    transform var(--cookie-open-duration) var(--cookie-ease),
+    opacity var(--cookie-open-duration) var(--cookie-ease);
 }
-.t-acc-chevron {
+@starting-style {
+  #cookie-consent[data-open="true"] .cookie-settings-panel {
+    transform: translateY(var(--space-2)) scale(.97);
+    opacity: 0;
+  }
+}
+.cookie-chevron {
   display: inline-flex;
+  color: var(--color-primary);
   transform: scaleY(1);
-  transform-origin: center;
-  transition: transform var(--acc-chevron) var(--acc-ease);
+  transition: transform var(--cookie-open-duration) var(--cookie-ease);
 }
-.t-acc-chevron path { vector-effect: non-scaling-stroke; }
-.t-acc[data-open="true"] .t-acc-chevron { transform: scaleY(-1); }
+#cookie-consent[data-open="true"] .cookie-chevron { transform: scaleY(-1); }
 @media (prefers-reduced-motion: reduce) {
-  #cookie-consent { animation: none; }
-  .t-acc-panel, .t-acc-panel-inner, .t-acc-chevron {
+  #cookie-consent, .cookie-settings-panel, .cookie-chevron {
     transition: none !important;
   }
 }
