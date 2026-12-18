@@ -2,6 +2,7 @@
 const welcomeOfferSeenKey = 'jt:store:welcome-offer-seen';
 let welcomeOfferAvailable = false;
 let welcomeOfferSeen = false;
+let welcomePreference;
 try { welcomeOfferSeen = localStorage.getItem(welcomeOfferSeenKey) === '1'; } catch {}
 
 function maybeShowWelcomeOffer() {
@@ -29,6 +30,34 @@ function maybeShowWelcomeOffer() {
 
 document.addEventListener('jt:render', maybeShowWelcomeOffer);
 document.addEventListener('visibilitychange', maybeShowWelcomeOffer);
+function captureWelcomePreference() {
+  const match=location.hash.match(/^#welcome-(confirm|unsubscribe)=([a-f0-9]{64})$/);
+  welcomePreference=match&&{action:match[1],token:match[2]};
+  history.replaceState(history.state,'',location.pathname+'#welcome-email');
+}
+
+function showWelcomePreference() {
+  if(!welcomePreference){
+    nav(page('Email preferences','', '<p>Open the email preferences link in your Joel Tracks message.</p>'));
+    return;
+  }
+  const confirm=welcomePreference.action==='confirm';
+  nav(page('Email preferences','', '<section class="access-panel"><h2>'+(confirm?'Confirm future offers':'Unsubscribe from future offers')+
+    '</h2><button class="btn" type="button" id="welcome-preference">'+(confirm?'Confirm subscription':'Unsubscribe')+
+    '</button><p class="form-status" role="status"></p></section>'));
+  const button=document.getElementById('welcome-preference');
+  const status=button.nextElementSibling;
+  button.addEventListener('click',async()=>{
+    button.disabled=true;
+    try{
+      const {action,token}=welcomePreference;
+      await accessAPI('welcome-offer/'+action,{token});
+      welcomePreference=undefined;
+      status.textContent=confirm?'You’re subscribed to Joel Tracks offers.':'You’re unsubscribed from Joel Tracks offers.';
+    }catch(error){status.textContent=error.message;button.disabled=false;}
+  });
+}
+
 document.addEventListener('submit', async event => {
   const form = event.target;
   if (form.id !== 'welcome-offer-form') return;

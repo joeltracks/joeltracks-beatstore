@@ -7,6 +7,7 @@ import type { PayPalWebhookRepository } from './paypal-webhook.ts';
 // Each mutating method is one transaction/RPC. See docs/PAYSTACK_CHECKOUT.md for its write boundaries.
 export interface CheckoutRepository {
   quoteSources(items: CartItem[]): Promise<QuoteSources | null>;
+  canUseWelcomeCoupon?(email:string,codeHash:string):Promise<boolean>;
   quoteForIntent(shopperHash: string, intentId: string, intentHash: string): Promise<QuoteSnapshot | null>;
   saveQuote(shopperHash: string, intentId: string, intentHash: string, quote: QuoteSnapshot): Promise<QuoteSnapshot>;
   acceptQuote(shopperHash: string, quoteId: string, contentHash: string, proposedReference: string, now: string): Promise<CheckoutOrder>;
@@ -35,6 +36,8 @@ export function createCheckoutRepository(url: string, secret: string): CheckoutR
       if (error.code === 'P0001') {
         if (error.message === 'CHECKOUT_NOT_FOUND') throw new CheckoutError('Checkout record not found.', 404);
         if (error.message === 'CHECKOUT_STALE') throw new CheckoutError('Review a fresh quote before paying.', 409);
+        if (error.message === 'WELCOME_COUPON_UNAVAILABLE') throw new CheckoutError('This welcome coupon is no longer available. Review a fresh quote.',409);
+        if (error.message === 'WELCOME_PAYMENT_IN_PROGRESS') throw new CheckoutError('A payment for this email is already in progress. Check it before opening another checkout.',409);
         if (error.message === 'CHECKOUT_EVENT_CONFLICT') throw new CheckoutError('The PayPal event does not match its recorded payment.', 409);
         if (error.message === 'CHECKOUT_PROVIDER_CONFLICT') {
           throw new CheckoutError('This order already has a payment attempt with another method. Check that payment before trying again.', 409);
@@ -51,10 +54,11 @@ export function createCheckoutRepository(url: string, secret: string): CheckoutR
     salesReady: () => rpc('jt_checkout_sales_ready', {}),
     allowRequest: hash => rpc('jt_allow_checkout_request', { p_hash: hash }),
     quoteSources: items => rpc('jt_checkout_quote_sources', { p_cart: items }),
+    canUseWelcomeCoupon:(email,codeHash)=>rpc('jt_can_use_welcome_coupon',{p_email:email,p_code_hash:codeHash}),
     quoteForIntent: (shopperHash, intentId, intentHash) => rpc('jt_checkout_quote_for_intent', {
       p_shopper_hash: shopperHash, p_intent_id: intentId, p_intent_hash: intentHash
     }),
-    saveQuote: (shopperHash, intentId, intentHash, quote) => rpc('jt_checkout_save_quote', {
+    saveQuote: (shopperHash, intentId, intentHash, quote) => rpc(quote.welcomeCouponHash?'jt_checkout_save_welcome_quote':'jt_checkout_save_quote', {
       p_shopper_hash: shopperHash, p_intent_id: intentId, p_intent_hash: intentHash, p_quote: quote
     }),
     acceptQuote: (shopperHash, quoteId, contentHash, proposedReference, now) => rpc('jt_checkout_accept_quote', {

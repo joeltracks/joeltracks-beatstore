@@ -7,6 +7,7 @@ import { createPaystackProvider } from './paystack.ts';
 import { createPublicationStorage } from './publications.ts';
 import { createRepository } from './repository.ts';
 import { createPurchasedFileStorage } from './vercel-staging-files.ts';
+import { createWelcomeOffer } from './welcome-offer.ts';
 
 const liveDatabase = 'pihmwsdlbmfffjmqscbo';
 const deliveryPath = '/api/internal/staging-delivery';
@@ -70,8 +71,12 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
 
   const repository = createRepository(database, databaseKey);
   const send = createGmailSender({ clientId: gmailId, clientSecret: gmailSecret, refreshToken: gmailRefresh });
+  const welcomeSecret=vars.WELCOME_OFFER_SECRET;
+  const welcomeEnabled=vars.WELCOME_OFFER_ENABLED==='true';
+  const welcome=welcomeSecret&&welcomeSecret.length>=32
+    ?createWelcomeOffer(database,databaseKey,welcomeSecret,send,async()=>welcomeEnabled,sellerMailbox):undefined;
   const dependencies = {
-    repository, checkout: { ...checkout, ...payment }, purchaseConfirmations: repository,
+    repository, welcome, checkout: { ...checkout, ...payment, welcomeCoupons:welcomeEnabled&&Boolean(welcome) }, purchaseConfirmations: repository,
     async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
       const { renderPurchasedAgreementPdf } = await import('./order-agreement-pdf.ts');
       return renderPurchasedAgreementPdf(...args);

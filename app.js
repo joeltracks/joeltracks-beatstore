@@ -130,6 +130,7 @@ function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
   if (change) categoryTransition?.skipTransition();
   if(location.hash.startsWith('#offer='))capturePrivateOffer();
+  if(/^#welcome-(?:confirm|unsubscribe)=/.test(location.hash))captureWelcomePreference();
   const legacyCookieLink=location.hash==='#cookies';
   if(legacyCookieLink)history.replaceState(history.state,'','#store');
   const beatTransition=prepareBeatTransition(route());
@@ -142,6 +143,7 @@ function renderRoute(change=false) {
   else if (current==='licenses') showLicenses();
   else if (current==='purchases'||current==='purchases-confirm') showPurchases();
   else if (current==='offers') showBuyerOffers();
+  else if (current==='welcome-email') showWelcomePreference();
   else if (current==='contacts') showContacts();
   else if (current==='privacy') showPrivacyPolicy();
   else if (current==='terms') showStoreTerms();

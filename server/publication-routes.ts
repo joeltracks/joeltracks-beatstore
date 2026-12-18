@@ -12,12 +12,13 @@ export function publicationStorage(env:Bindings,d:PublicationDependencies){retur
 export function publicationConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
 export function storageConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);}
 
-export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies){
+export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies,welcomeAvailable?:()=>Promise<boolean>){
   app.get('/api/catalog',async c=>{
     c.header('Cache-Control','no-store');
     const beats=publicationConfigured(c.env,d)?await publicationRepository(c.env,d).catalog():[];
     const settings=dashboardConfigured(c.env,d)?await dashboardRepository(c.env,d).settings():null;
-    return c.json({beats,settings,state:beats.length?'ready':'awaiting-publication',checkoutAvailable:false});
+    return c.json({beats,settings,state:beats.length?'ready':'awaiting-publication',checkoutAvailable:false,
+      ...(welcomeAvailable&&await welcomeAvailable()?{welcomeOfferAvailable:true}:{})});
   });
   app.on(['GET','POST'],'/api/beats/:beatId/favorite',async c=>{
     const param=c.req.param('beatId');
