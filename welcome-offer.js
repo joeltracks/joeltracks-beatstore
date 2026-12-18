@@ -7,14 +7,15 @@ try { welcomeOfferSeen = localStorage.getItem(welcomeOfferSeenKey) === '1'; } ca
 
 function maybeShowWelcomeOffer() {
   const view = route();
-  if (!welcomeOfferAvailable || welcomeOfferSeen || modal.open || document.hidden ||
+  if (!welcomeOfferAvailable || modal.open || document.hidden ||
       (view !== 'store' && !view.startsWith('beat-'))) return;
+  const url = new URL(location.href);
+  const requested = url.searchParams.get('welcome') === '1';
+  if (welcomeOfferSeen && !requested) return;
 
-  welcomeOfferSeen = true;
-  try { localStorage.setItem(welcomeOfferSeenKey, '1'); } catch {}
   showDialog('Welcome to Joel Tracks', '', `
     <form id="welcome-offer-form" class="welcome-offer-form">
-      <p class="welcome-offer-headline"><strong>25% off</strong> <span>your first purchase</span></p>
+      <p class="welcome-offer-headline"><strong>25% OFF</strong> <span>your first purchase</span></p>
       <label class="field" for="welcome-offer-email">Your email
         <input id="welcome-offer-email" name="email" type="email" autocomplete="email" maxlength="254" required>
       </label>
@@ -26,6 +27,13 @@ function maybeShowWelcomeOffer() {
       <button class="btn" type="submit">Email my code</button>
       <p class="form-status" role="status"></p>
     </form>`);
+  welcomeOfferSeen = true;
+  try { localStorage.setItem(welcomeOfferSeenKey, '1'); } catch {}
+  // Consume the explicit link so a refresh respects the first-visit preference.
+  if (requested) {
+    url.searchParams.delete('welcome');
+    history.replaceState(history.state, '', url.href);
+  }
 }
 
 document.addEventListener('jt:render', maybeShowWelcomeOffer);
