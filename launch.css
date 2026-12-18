@@ -203,12 +203,12 @@
 @keyframes license-in {from {opacity:.35;transform:translateY(6px)}}
 .welcome-offer-form {display:grid;gap:var(--space-4)}
 .welcome-offer-form :is(p,.field) {margin:0}
+.welcome-offer-headline {display:grid;gap:var(--space-1_25);color:var(--muted)}
+.welcome-offer-headline strong {color:var(--accent);font:700 clamp(3.25rem,8vw,4.5rem)/.95 "JT Cut Angle",var(--font-sans);text-transform:uppercase}
 .welcome-offer-form input[type="email"] {width:100%}
 .welcome-offer-form .form-status:empty {display:none}
 .welcome-offer-opt-in {display:flex;align-items:flex-start;gap:var(--space-2);font-size:var(--text-caption);cursor:pointer}
 .welcome-offer-opt-in input {flex:none;width:1.15rem;height:1.15rem;margin:.15rem 0 0;accent-color:var(--accent)}
-.welcome-offer-actions {display:flex;flex-wrap:wrap;gap:var(--space-2)}
-.welcome-offer-actions .btn {flex:1 1 11rem}
 #seller-offer-form {scroll-margin-top:120px}
 #seller-offer-form .offer-actions {display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:18px}
 #seller-offer-form input:read-only,#seller-offer-form textarea:read-only {color:var(--muted)}

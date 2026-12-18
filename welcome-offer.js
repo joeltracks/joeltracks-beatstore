@@ -11,20 +11,18 @@ function maybeShowWelcomeOffer() {
 
   welcomeOfferSeen = true;
   try { localStorage.setItem(welcomeOfferSeenKey, '1'); } catch {}
-  showDialog('Welcome to Joel Tracks', 'Take 25% off your first purchase.', `
+  showDialog('Welcome to Joel Tracks', '', `
     <form id="welcome-offer-form" class="welcome-offer-form">
+      <p class="welcome-offer-headline"><strong>25% off</strong> <span>your first purchase</span></p>
       <label class="field" for="welcome-offer-email">Your email
         <input id="welcome-offer-email" name="email" type="email" autocomplete="email" maxlength="254" required>
       </label>
       <label class="welcome-offer-opt-in">
         <input type="checkbox" name="marketingOptIn">
-        <span>Send me future discounts and offers by email. I can unsubscribe anytime.</span>
+        <span>Send me future discounts and offers by email. You can unsubscribe at any time.</span>
       </label>
       <p class="access-help privacy-note">We’ll use this email to send your code. See our ${privacyFormLink}.</p>
-      <div class="welcome-offer-actions">
-        <button class="btn" type="submit">Email my code</button>
-        <button class="btn secondary" type="button" data-action="close">Continue browsing</button>
-      </div>
+      <button class="btn" type="submit">Email my code</button>
       <p class="form-status" role="status"></p>
     </form>`);
 }
