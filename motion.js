@@ -7,7 +7,8 @@ const dialog = document.querySelector('#modal');
 const spring = {value:0, target:0, velocity:0};
 const toolsSpring = {value:0, target:0, velocity:0};
 const dialogSpring = {value:1, target:1, velocity:0};
-const offerDialogMotion = {
+const panelDialogContent = '#custom-offer-form, #playlist-contents';
+const panelDialogMotion = {
   enter:250,
   exit:150,
   easing:'cubic-bezier(.22,1,.36,1)',
@@ -19,7 +20,7 @@ let headerHeight = 88;
 let frame = 0;
 let lastTime = 0;
 let closingDialog = false;
-let offerAnimation;
+let panelAnimation;
 let generationRun;
 let lastMotionRoute = "";
 
@@ -76,7 +77,7 @@ function updateFrame(time) {
   header.style.setProperty('--page-progress',String(distance>0?clamp(scroll/distance):0));
   if(tools)tools.style.setProperty('--tools-docked',String(clamp(toolsSpring.value)));
   let dialogMoving=false;
-  if(dialog.open&&!dialog.querySelector('.license-options, #custom-offer-form')){
+  if(dialog.open&&!dialog.querySelector('.license-options, '+panelDialogContent)){
     dialogMoving=stepSpring(dialogSpring,delta,closingDialog ? .22 : .29);
     const progress=clamp(dialogSpring.value);
     dialog.style.transform='translate3d(0,'+((1-progress)*14).toFixed(3)+'px,0) scale('+(.98+progress*.02).toFixed(5)+')';
@@ -159,19 +160,19 @@ function connectView() {
 }
 function closeDialog() {
   if(reducedMotion.matches||dialog.querySelector(".license-options")){dialog.close();return;}
-  if(dialog.querySelector('#custom-offer-form')){
+  if(dialog.querySelector(panelDialogContent)){
     if(closingDialog)return;
     closingDialog=true;
     // Capture the current frame so dismissing mid-entrance continues from the same position.
     const style=getComputedStyle(dialog);
     const current={transform:style.transform,opacity:style.opacity};
-    offerAnimation?.cancel();
-    dialog.setAttribute('data-offer-closing','');
-    const exit=dialog.animate([current,{transform:offerDialogMotion.tuckedTransform,opacity:0}],{
-      duration:offerDialogMotion.exit,easing:offerDialogMotion.easing,fill:'both'
+    panelAnimation?.cancel();
+    dialog.setAttribute('data-panel-closing','');
+    const exit=dialog.animate([current,{transform:panelDialogMotion.tuckedTransform,opacity:0}],{
+      duration:panelDialogMotion.exit,easing:panelDialogMotion.easing,fill:'both'
     });
-    offerAnimation=exit;
-    exit.onfinish=()=>{if(offerAnimation===exit&&closingDialog)dialog.close();};
+    panelAnimation=exit;
+    exit.onfinish=()=>{if(panelAnimation===exit&&closingDialog)dialog.close();};
     return;
   }
   closingDialog=true;
@@ -182,14 +183,14 @@ function closeDialog() {
 document.addEventListener('jt:render',connectView);
 document.addEventListener('jt:dialog',event=>{
   closingDialog=false;
-  dialog.removeAttribute('data-offer-closing');
-  offerAnimation?.cancel();
-  offerAnimation=undefined;
-  if(dialog.querySelector('#custom-offer-form')){
+  dialog.removeAttribute('data-panel-closing');
+  panelAnimation?.cancel();
+  panelAnimation=undefined;
+  if(dialog.querySelector(panelDialogContent)){
     dialog.style.transform=dialog.style.opacity='';
     if(!reducedMotion.matches){
-      offerAnimation=dialog.animate([{transform:offerDialogMotion.tuckedTransform,opacity:.5},offerDialogMotion.resting],{
-        duration:offerDialogMotion.enter,easing:offerDialogMotion.easing
+      panelAnimation=dialog.animate([{transform:panelDialogMotion.tuckedTransform,opacity:.5},panelDialogMotion.resting],{
+        duration:panelDialogMotion.enter,easing:panelDialogMotion.easing
       });
     }
     return;
@@ -212,9 +213,9 @@ dialog.addEventListener('cancel',event=>{
 });
 dialog.addEventListener('close',()=>{
   if(dialog.open)return;
-  dialog.removeAttribute('data-offer-closing');
-  offerAnimation?.cancel();
-  offerAnimation=undefined;
+  dialog.removeAttribute('data-panel-closing');
+  panelAnimation?.cancel();
+  panelAnimation=undefined;
   closingDialog=false;
   dialogSpring.value=1;
   dialogSpring.target=1;
