@@ -329,16 +329,25 @@ function showCheckout(){
 }
 async function playBeat(id,force=false){
   const track=beat(id);
-  if(!track)return;
+  if(!playableBeat(track)){announce('This beat’s preview is unavailable.');return;}
   if(!force&&activeTrack===id&&sourceURL&&!audio.error){
     if(audio.paused){try{await audio.play();}catch{announce('Audio could not be played. Please try again.');}}else audio.pause();
     return;
   }
   const url=track.previewUrl;
-  if(typeof url!=='string'||!(/^(?:https:\/\/|\/(?!\/))/.test(url))){announce('This beat’s preview is unavailable.');return;}
-  audio.pause();sourceURL=url;activeTrack=id;audio.src=url;renderPlayer();
-  try{await audio.play();syncPlayButtons();recordStoreAction(id,'play');}catch{announce('Audio could not be played. Please try again.');}
+  if(!force)startBeatPlaylist(id);
+  const sequence=++playSequence;
+  audio.pause();
+  if(activeTrack===id&&sourceURL===url&&!audio.error)audio.currentTime=0;
+  else{sourceURL=url;activeTrack=id;audio.src=url;}
+  renderPlayer();
+  try{
+    await audio.play();
+    if(sequence===playSequence){syncPlayButtons();recordStoreAction(id,'play');}
+  }catch{if(sequence===playSequence)announce('Audio could not be played. Please try again.');}
 }
+// Listening analytics finishes the previous beat before the next source is loaded.
+audio.addEventListener('ended',()=>{if(audio.ended)playAdjacent(1,true);});
 function releasePlatformLogos(){
   const platforms=[
     ['Spotify','spotify.png','https://open.spotify.com/'],

@@ -150,7 +150,7 @@ function showBeatPage(encodedId){
     '<div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div>'+
     '<div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+
     '<div class="beat-favorite">'+buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+
-    '<span class="beat-favorite-count" data-beat-favorite-count="'+escapeHTML(id)+'" role="status"><span aria-hidden="true">—</span><span class="sr-only">Loading favorite count</span></span></div></div></div></div>'+
+    '<span class="beat-favorite-count" data-beat-favorite-count="'+escapeHTML(id)+'" role="status"><span aria-hidden="true">—</span><span class="sr-only">Loading favorite count</span></span></div>'+beatActionsButton(track)+'</div></div></div>'+
     beatLicensePicker(track)+'</div>'+relatedBeatCards(track)+'</section>');
   if(!favoriteCountRequests.has(id)){
     if(pendingBeatFavorite(id)!==null)sendPendingBeatFavorite(id);

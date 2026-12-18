@@ -293,13 +293,6 @@ async function playBeat(id, force=false) {
     if(sequence===playSequence)announce('Could not play this audio. Try an MP3 or PCM WAV file.');
   }
 }
-function playAdjacent(direction) {
-  let list=route()==='store'?matchingTracks():route()==='favorites'?tracks.filter(item=>favorites.has(item.id)&&item.status==='Published'):tracks.filter(item=>item.status==='Published');
-  if(!list.length)list=tracks.filter(item=>item.status==='Published');
-  const index=list.findIndex(item=>item.id===activeTrack);
-  const target=list[index<0 ? (direction<0?list.length-1:0) : (index+direction+list.length)%list.length];
-  if(target)playBeat(target.id,true);
-}
 audio.addEventListener('play',syncPlayButtons);
 audio.addEventListener('pause',syncPlayButtons);
 audio.addEventListener('ended',syncPlayButtons);
@@ -576,6 +569,29 @@ document.addEventListener('click',event=>{
     case 'play':playBeat(id);break;
     case 'previous':playAdjacent(-1);break;
     case 'next':playAdjacent(1);break;
+    case 'beat-actions':openBeatActions(button,id);break;
+    case 'queue-add': {
+      if (modal.open) modal.close();
+      closeBeatActions(true);
+      const track=beat(id);
+      if(!playableBeat(track)){announce('This beat’s preview is unavailable.');break;}
+      const added=beatPlaylist.add(id);
+      renderPlayer();
+      announce(added?track.title+' added to the queue.':track.title+' is already in the queue.');
+      break;
+    }
+    case 'show-queue':showPlayQueue();break;
+    case 'queue-remove':beatPlaylist.remove(id);renderPlayer();break;
+    case 'shuffle':
+      beatPlaylist.toggleShuffle(activeTrack);
+      renderPlayer();
+      announce(beatPlaylist.shuffle?'Shuffle on.':'Shuffle off.');
+      break;
+    case 'repeat':
+      beatPlaylist.cycleRepeat();
+      renderPlayer();
+      announce({off:'Repeat off.',all:'Repeating the playlist.',one:'Repeating this beat.'}[beatPlaylist.repeat]);
+      break;
     case 'mute':audio.muted=!audio.muted;updateMute();break;
     case 'favorite':toggleFavorite(id,button);break;
     case 'genre':
@@ -635,6 +651,7 @@ window.addEventListener('hashchange',()=>{
     return;
   }
   oldRoute=location.hash||'#store';
+  closeBeatActions();
   if(modal.open)modal.close();
   if(route()!=='checkout')agreementsReviewed=false;
   renderRoute(true);
