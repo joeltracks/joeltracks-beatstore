@@ -179,18 +179,18 @@
 
 /* Keep the moving storefront out of the backdrop blur pipeline. */
 #modal:has(.license-options)::backdrop {backdrop-filter:none;background:#000b}
-#modal:has(#custom-offer-form, #playlist-contents)::backdrop {backdrop-filter:none}
+#modal:has(#custom-offer-form, #playlist-contents, #welcome-offer-form)::backdrop {backdrop-filter:none}
 @media (prefers-reduced-motion:no-preference) {
-  #modal[open]:has(#custom-offer-form, #playlist-contents)::backdrop {
+  #modal[open]:has(#custom-offer-form, #playlist-contents, #welcome-offer-form)::backdrop {
     opacity:1;
     transition:opacity 250ms cubic-bezier(.22,1,.36,1);
   }
-  #modal[open][data-panel-closing]:has(#custom-offer-form, #playlist-contents)::backdrop {
+  #modal[open][data-panel-closing]:has(#custom-offer-form, #playlist-contents, #welcome-offer-form)::backdrop {
     opacity:0;
     transition-duration:150ms;
   }
   @starting-style {
-    #modal[open]:has(#custom-offer-form, #playlist-contents)::backdrop {opacity:0}
+    #modal[open]:has(#custom-offer-form, #playlist-contents, #welcome-offer-form)::backdrop {opacity:0}
   }
 }
 #modal .license-option {touch-action:manipulation;position:relative}
@@ -201,6 +201,14 @@
   #modal[open]:has(.license-options) {animation:license-in 130ms cubic-bezier(.2,.8,.2,1)}
 }
 @keyframes license-in {from {opacity:.35;transform:translateY(6px)}}
+.welcome-offer-form {display:grid;gap:var(--space-4)}
+.welcome-offer-form :is(p,.field) {margin:0}
+.welcome-offer-form input[type="email"] {width:100%}
+.welcome-offer-form .form-status:empty {display:none}
+.welcome-offer-opt-in {display:flex;align-items:flex-start;gap:var(--space-2);font-size:var(--text-caption);cursor:pointer}
+.welcome-offer-opt-in input {flex:none;width:1.15rem;height:1.15rem;margin:.15rem 0 0;accent-color:var(--accent)}
+.welcome-offer-actions {display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.welcome-offer-actions .btn {flex:1 1 11rem}
 #seller-offer-form {scroll-margin-top:120px}
 #seller-offer-form .offer-actions {display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:18px}
 #seller-offer-form input:read-only,#seller-offer-form textarea:read-only {color:var(--muted)}

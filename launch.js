@@ -8,6 +8,7 @@ let stagingProvider;
 let checkoutTest = false;
 let checkoutOpen = false;
 let stagingQuote;
+let stagingQuoteCoupon='';
 let stagingCartKey;
 const contactEmail = 'joeltracks2000@gmail.com';
 const instagramURL = 'https://www.instagram.com/prodbyjo_el/';
@@ -244,10 +245,13 @@ function showStagingReview(quote){
     '<span>Read full agreement · '+escapeHTML(item.title)+' · '+escapeHTML(item.licenseName)+'</span></button></li>').join('');
   const fees=quote.items.map(item=>'<div class="summary-item"><span>'+escapeHTML(item.title)+'<small>'+escapeHTML(item.licenseName)+' · '+escapeHTML(item.delivery.join(' + ').toUpperCase())+'</small></span><strong>'+money(item.totalCents,quote.currency)+'</strong></div>').join('');
   const displayRate=fx?new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(fx.rateMicros/1000000):'';
+  const welcomeDiscount=(fx?fx.welcomeDiscountCents:quote.welcomeDiscountCents)??0;
+  const bulkDiscount=fx?fx.discountCents-welcomeDiscount:0;
+  const welcomeLine=welcomeDiscount>0?'<div class="sum-row bulk-discount"><span>First-purchase discount</span><strong>−'+money(welcomeDiscount,fx?'USD':quote.currency)+'</strong></div>':'';
   const conversion=fx?'<div class="sum-row"><span>Subtotal</span><span>'+money(fx.subtotalCents,'USD')+'</span></div>'+
-    (fx.discountCents?'<div class="sum-row bulk-discount"><span>Bulk discount</span><strong>−'+money(fx.discountCents,'USD')+'</strong></div>':'')+
+    (bulkDiscount>0?'<div class="sum-row bulk-discount"><span>Bulk discount</span><strong>−'+money(bulkDiscount,'USD')+'</strong></div>':'')+welcomeLine+
     '<div class="sum-row"><span>USD total</span><strong>'+money(fx.totalCents,'USD')+'</strong></div>'+
-    '<p class="access-help">1 USD = '+displayRate+' KES · '+escapeHTML(fx.source)+' · '+escapeHTML(fx.date)+'</p>':'';
+    '<p class="access-help">1 USD = '+displayRate+' KES · '+escapeHTML(fx.source)+' · '+escapeHTML(fx.date)+'</p>':welcomeLine;
   const expires=new Date(quote.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
   nav(page('Review your agreements',checkoutTest?'Sandbox checkout':'Review each license before paying.',
     '<div class="checkout-grid"><section class="access-panel"><h2>Licenses for '+escapeHTML(quote.buyer.name)+'</h2>'+
@@ -271,7 +275,12 @@ function showStagingReview(quote){
   document.getElementById('checkout-edit').addEventListener('click',()=>{
     stagingQuote=undefined;showCheckout();
     const buyer=document.getElementById('staging-quote-form');
-    if(buyer){buyer.elements.namedItem('name').value=quote.buyer.name;buyer.elements.namedItem('email').value=quote.buyer.email;}
+    if(buyer){
+      buyer.elements.namedItem('name').value=quote.buyer.name;
+      buyer.elements.namedItem('email').value=quote.buyer.email;
+      const coupon=buyer.elements.namedItem('couponCode');
+      if(coupon)coupon.value=stagingQuoteCoupon;
+    }
   });
   const form=document.getElementById('staging-assent');
   const button=form.querySelector('button');
@@ -322,7 +331,8 @@ function showCheckout(){
     }
     const custom=rows.find(row=>row.tierId==='custom');
     const emailField=custom?'<label class="field">Delivery email for this offer<input name="email" type="email" readonly value="'+escapeHTML(cartLicense(custom).offer.email)+'"></label>':checkoutTest?'<label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label>':'<label class="field">Email for your files and licenses<input name="email" type="email" autocomplete="email" maxlength="254" required></label>';
-    nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+'<p class="access-help privacy-note">We use these details for your license, payment and delivery. See our '+privacyFormLink+'.</p><button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'',checkoutTest?'The test quote shows the exact charge currency and total.':'Prices are in USD. Review the exchange rate and exact KES charge before you pay with Paystack.')+'</div>'));
+    const couponField=welcomeOfferAvailable?'<label class="field">Welcome coupon (optional)<input name="couponCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64"></label>':'';
+    nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+couponField+'<p class="access-help privacy-note">We use these details for your license, payment and delivery. See our '+privacyFormLink+'.</p><button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'',checkoutTest?'The test quote shows the exact charge currency and total.':'Prices are in USD. Review the exchange rate and exact KES charge before you pay with Paystack.')+'</div>'));
     return;
   }
   nav(page('Guest checkout','No account registration required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="guest-checkout-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Email for files and agreement<input name="email" type="email" autocomplete="email" required maxlength="254"></label><p>Your email is used for order confirmation and secure purchase access.</p><button class="btn" disabled type="submit">Continue to agreement review</button><p class="form-status" role="status">Checkout is not open yet. Contact JT about licensing.</p><a class="text-link" href="#contacts">Contact JT</a></form></section>'+summary(rows,'','Full agreements and payment must be available before an order can be placed.')+'</div>'));
@@ -369,14 +379,19 @@ document.addEventListener('submit',async event=>{
     const button=form.querySelector('button');
     const status=document.getElementById('staging-quote-status');
     const items=stagingSelections();
-    const buyer=Object.fromEntries(new FormData(form));
-    const payload=JSON.stringify({buyer,items});
+    const {couponCode,...buyer}=Object.fromEntries(new FormData(form));
+    const code=typeof couponCode==='string'?couponCode.trim():'';
+    const details={buyer,items,...(code?{couponCode:code}:{})};
+    const payload=JSON.stringify(details);
     if(form.quotePayload!==payload){form.quotePayload=payload;form.dataset.intentId=crypto.randomUUID();}
     button.disabled=true;status.textContent='Preparing your agreements…';
     try{
-      const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,buyer,items});
+      const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,...details});
+      const appliedDiscount=quote.fx?quote.fx.welcomeDiscountCents:quote.welcomeDiscountCents;
+      if(code&&(!Number.isSafeInteger(appliedDiscount)||appliedDiscount<=0||appliedDiscount>(quote.fx??quote).discountCents))
+        throw new Error('The welcome coupon was not applied. Check the code and email address before continuing.');
       if(!checkoutTest&&(!quote.fx||quote.currency!=='KES'))throw new Error('Unable to confirm the exchange rate. Please try again.');
-      stagingQuote=quote;stagingCartKey=JSON.stringify(items);
+      stagingQuote=quote;stagingQuoteCoupon=code;stagingCartKey=JSON.stringify(items);
       if(form.isConnected&&route()==='checkout')showCheckout();
     }catch(error){status.textContent=error.message;button.disabled=false;}
     return;
@@ -414,6 +429,7 @@ if(location.pathname==='/access'){
 renderRoute();
 Promise.allSettled([accessAPI('catalog'),accessAPI('access/status')]).then(([catalog,status])=>{
   if(catalog.status==='fulfilled'){
+    welcomeOfferAvailable=catalog.value.welcomeOfferAvailable===true;
     if(catalog.value.settings)applyStoreSettings(catalog.value.settings);
     // No local/demo records are imported into the live catalog. Publication is a future seller API operation.
     tracks=Array.isArray(catalog.value.beats)?catalog.value.beats.filter(track=>track.status==='Published'&&!track.demo):[];

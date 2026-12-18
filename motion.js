@@ -7,7 +7,7 @@ const dialog = document.querySelector('#modal');
 const spring = {value:0, target:0, velocity:0};
 const toolsSpring = {value:0, target:0, velocity:0};
 const dialogSpring = {value:1, target:1, velocity:0};
-const panelDialogContent = '#custom-offer-form, #playlist-contents';
+const panelDialogContent = '#custom-offer-form, #playlist-contents, #welcome-offer-form';
 const panelDialogMotion = {
   enter:250,
   exit:150,
