@@ -1,7 +1,7 @@
 // Presentation helpers for the JT storefront and local seller workspace.
-const logo = '<img class="jt-logo-lockup" src="assets/branding/soft-seal/joel-tracks.svg" width="936" height="216" alt="">';
-const sellerMark = '<img src="assets/branding/soft-seal/capsule.svg" width="28" height="28" alt="">';
-const navigation = [['store','Beats'],['licenses','Licenses'],['favorites','Favorites'],['contacts','Contacts'],['blog','Blog'],['purchases','Purchases']];
+const logo = '<img class="jt-logo-lockup" src="assets/branding/cut-angle/wordmark.svg" width="768" height="144" alt="">';
+const sellerMark = '<img src="assets/branding/cut-angle/monogram.svg" width="28" height="28" alt="">';
+const navigation = [['store','Beats'],['licenses','Licenses'],['favorites','Favorites'],['contacts','Contacts'],['blog','Blog'],['faqs','FAQs'],['purchases','Purchases']];
 let studioQuery = '';
 let studioStatus = 'All';
 let dashboardRange = '7';
@@ -30,14 +30,83 @@ function renderHeader() {
   $('#footer').innerHTML = studio?'<div class="shell footer-inner">'+brandLink()+'<span>Joel Tracks</span><nav aria-label="Footer"><a href="#store">Storefront</a></nav></div>':customerFooter();
 }
 function showStore() { renderReferenceStore(); }
+const categoryThemes = {
+  'R&B Beats': 'rnb',
+  'Afro Beats': 'afro',
+  'Trap Beats': 'trap'
+};
+let categoryTabsObserver;
+let categoryTransition;
+
+function transitionBeatCategory(nextGenre, update) {
+  const root = document.documentElement;
+  categoryTransition?.skipTransition();
+  if (nextGenre === genre || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    categoryTransition = undefined;
+    delete root.dataset.categoryFade;
+    update();
+    return;
+  }
+
+  root.dataset.categoryFade = '';
+  const transition = document.startViewTransition(() => {
+    if (categoryTransition === transition && route() === 'store') update();
+  });
+  categoryTransition = transition;
+  const finish = () => {
+    if (categoryTransition !== transition) return;
+    categoryTransition = undefined;
+    delete root.dataset.categoryFade;
+  };
+  transition.finished.then(finish, finish);
+}
+
+function applyCategoryTheme() {
+  const root = document.documentElement;
+  const theme = categoryThemes[genre];
+  if (root.dataset.beatTheme === theme) return;
+  if (theme) root.dataset.beatTheme = theme;
+  else delete root.dataset.beatTheme;
+}
+
+function renderCategoryTabs() {
+  const tabs = $('#categories');
+  const firstRender = !tabs.firstElementChild;
+  if (firstRender) {
+    tabs.innerHTML = '<span class="category-pill" aria-hidden="true"></span>' + ['All beats', ...categories].map(name =>
+      '<button class="tab" type="button" data-action="genre" data-id="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>'
+    ).join('');
+  }
+
+  const pill = tabs.firstElementChild;
+  const buttons = [...tabs.querySelectorAll('button')];
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.id === genre));
+
+  function positionPill() {
+    const selected = tabs.querySelector('[aria-pressed="true"]');
+    if (!selected?.offsetWidth) return;
+    pill.style.width = selected.offsetWidth + 'px';
+    pill.style.height = selected.offsetHeight + 'px';
+    pill.style.transform = 'translate(' + selected.offsetLeft + 'px, ' + selected.offsetTop + 'px)';
+  }
+
+  positionPill();
+  if (firstRender && typeof ResizeObserver === 'function') {
+    categoryTabsObserver?.disconnect();
+    categoryTabsObserver = new ResizeObserver(positionPill);
+    for (const button of buttons) categoryTabsObserver.observe(button);
+  }
+}
+
 function renderCatalog() {
   const results = $('#results');
   if(!results)return;
+  applyCategoryTheme();
   const list = matchingTracks();
   const filterSummary=$('#filter-summary');
   if(filterSummary)filterSummary.textContent=tag?'#'+tag:sorting==='title'?'Title A–Z':sorting==='bpm'?'BPM ↑':'';
   $('#catalog-count').textContent = list.length+' '+(list.length===1?'beat':'beats')+(query||tag||genre!=='All beats'?' matching your filters':' to make your own');
-  $('#categories').innerHTML = ['All beats',...categories].map(name=>'<button class="tab" type="button" data-action="genre" data-id="'+escapeHTML(name)+'" aria-pressed="'+(genre===name)+'">'+escapeHTML(name)+'</button>').join('');
+  renderCategoryTabs();
   const common = tracks.filter(track=>track.status==='Published').flatMap(track=>track.tags).slice(0,12);
   $('#catalog-tags').innerHTML = [...new Set([...common,...(tag?[tag]:[])])].map(tagButton).join('')+(tag?'<button class="clear-tag text-link" data-action="clear">Clear filters '+icon('x',14)+'</button>':'');
   results.innerHTML = list.length?trackList(list.slice(0,shown))+(list.length>shown?'<div class="load-more"><button class="btn secondary" data-action="more">Show more beats '+icon('down',16)+'</button></div>':''):
@@ -55,7 +124,7 @@ function trackRow(track) {
   const cartLabel=escapeHTML((selected?'Remove ':'Add ')+track.title+(selected?' from cart':' to cart'));
   const purchasable=tiers.filter(item=>item.price&&available(track,item.id));
   const price = selected?cash(cartLicense(selected).price):purchasable.length?cash(Math.min(...purchasable.map(item=>item.price))):'Offer';
-  return '<article class="track'+(current?' active':'')+'" data-track="'+id+'"><div class="track-title"><button type="button" class="cover-play play-row" data-action="play" data-id="'+id+'" aria-label="'+(playing?'Pause ':'Play ')+escapeHTML(track.title)+'">'+cover(track)+'<span class="cover-play-overlay">'+icon(playing?'pause':'play',18)+'</span></button><div class="track-name"><b><a href="#beat-'+encodeURIComponent(track.id)+'" data-beat-link="'+id+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a></b><small>'+escapeHTML(track.genre)+'</small></div></div><span class="track-tags col-tags">'+track.tags.slice(0,2).map(tagButton).join('')+'</span><span class="meta col-bpm" aria-label="'+track.bpm+' BPM">'+track.bpm+'</span><span class="meta col-key">'+escapeHTML(track.key||'—')+'</span><span class="meta col-time">'+clock(track.duration)+'</span>'+
+  return '<article class="track'+(current?' active':'')+'" data-track="'+id+'"><div class="track-title"><button type="button" class="cover-play play-row" data-action="play" data-id="'+id+'" aria-label="'+(playing?'Pause ':'Play ')+escapeHTML(track.title)+'">'+cover(track)+'<span class="cover-play-overlay">'+icon(playing?'pause':'play',18)+'</span></button><div class="track-name"><b><a href="#beat-'+encodeURIComponent(track.id)+'" data-beat-link="'+id+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a></b><small>'+escapeHTML(track.genre)+'</small></div>'+beatActionsButton(track)+'</div><span class="track-tags col-tags">'+track.tags.slice(0,2).map(tagButton).join('')+'</span><span class="meta col-bpm" aria-label="'+track.bpm+' BPM">'+track.bpm+'</span><span class="meta col-key">'+escapeHTML(track.key||'—')+'</span><span class="meta col-time">'+clock(track.duration)+'</span>'+
     buttonIcon('heart',(favorites.has(track.id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',track.id,favorites.has(track.id))+
     '<div class="beat-purchase"><span class="beat-price">'+price+'</span><button class="add-beat'+(selected?' in-cart':'')+'" data-action="'+(selected?'remove':'choose')+'" data-id="'+id+'" aria-label="'+cartLabel+'" title="'+cartLabel+'" aria-pressed="'+Boolean(selected)+'">'+icon(selected?'x':'plus',20)+'</button></div></article>';
 }
@@ -115,10 +184,12 @@ function showCheckout() {
 function renderPlayer() {
   const player=$('#player');
   const track=beat(activeTrack);
-  if(route().startsWith('studio')||track?.status!=='Published'||!sourceURL){player.innerHTML='';syncBulkVisibility();return;}
+  if(route().startsWith('studio')||track?.status!=='Published'||!sourceURL){player.innerHTML='';syncBulkVisibility();refreshPlayQueue();return;}
+  const focusAction=player.contains(document.activeElement)?document.activeElement.dataset.action:undefined;
   const playing=!audio.paused&&Boolean(sourceURL);
-  player.innerHTML='<div class="shell player-inner"><div class="player-track">'+cover(track,true)+'<div class="track-name"><b>'+beatPageLink(track)+'</b><small>Joel Tracks · '+escapeHTML(track.genre.replace(' Beats',''))+'</small></div>'+buttonIcon('heart',(favorites.has(track.id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',track.id,favorites.has(track.id))+'</div><div class="player-center"><div class="transport">'+buttonIcon('prev','Previous beat','previous')+'<button class="icon-btn main-play" data-action="play" data-id="'+escapeHTML(track.id)+'" aria-label="'+(playing?'Pause current beat':'Play current beat')+'">'+icon(playing?'pause':'play',20)+'</button>'+buttonIcon('next','Next beat','next')+'</div><span class="time" id="elapsed">0:00</span><div class="seek-wrap"><div class="seek-track"><div id="seek-fill"></div></div><input id="seek" type="range" min="0" max="'+(track.duration||1)+'" step=".1" value="'+audio.currentTime+'" aria-label="Playback position" '+(sourceURL?'':'disabled')+'></div><span class="time" id="duration">'+clock(track.duration)+'</span></div><div class="player-tools"><div class="volume">'+buttonIcon(audio.muted?'mute':'volume',audio.muted?'Unmute':'Mute','mute')+'<input type="range" id="volume" min="0" max="1" step=".01" value="'+audio.volume+'" aria-label="Preview volume"></div><button class="player-buy" data-action="choose" data-id="'+escapeHTML(track.id)+'" aria-label="Add playing beat '+escapeHTML(track.title)+' to cart">'+icon('plus',18)+'<span>Add license</span></button></div></div>';
-  updateProgress();syncBulkVisibility();
+  player.innerHTML='<div class="shell player-inner"><div class="player-track">'+cover(track,true)+'<div class="track-name"><b>'+beatPageLink(track)+'</b><small>Joel Tracks · '+escapeHTML(track.genre.replace(' Beats',''))+'</small></div>'+buttonIcon('heart',(favorites.has(track.id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',track.id,favorites.has(track.id))+'</div><div class="player-center"><div class="transport">'+buttonIcon('prev','Previous beat','previous')+'<button class="icon-btn main-play" data-action="play" data-id="'+escapeHTML(track.id)+'" aria-label="'+(playing?'Pause current beat':'Play current beat')+'">'+icon(playing?'pause':'play',20)+'</button>'+buttonIcon('next','Next beat','next')+'</div><span class="time" id="elapsed">0:00</span><div class="seek-wrap"><div class="seek-track"><div id="seek-fill"></div></div><input id="seek" type="range" min="0" max="'+(track.duration||1)+'" step=".1" value="'+audio.currentTime+'" aria-label="Playback position" '+(sourceURL?'':'disabled')+'></div><span class="time" id="duration">'+clock(track.duration)+'</span>'+playerPlaylistControls()+'</div><div class="player-tools"><div class="volume">'+buttonIcon(audio.muted?'mute':'volume',audio.muted?'Unmute':'Mute','mute')+'<input type="range" id="volume" min="0" max="1" step=".01" value="'+audio.volume+'" aria-label="Preview volume"></div><button class="player-buy" data-action="choose" data-id="'+escapeHTML(track.id)+'" aria-label="Add playing beat '+escapeHTML(track.title)+' to cart">'+icon('plus',18)+'<span>Add license</span></button></div></div>';
+  if(focusAction)player.querySelector('[data-action="'+focusAction+'"]')?.focus({preventScroll:true});
+  updateProgress();syncBulkVisibility();refreshPlayQueue();
 }
 function updateProgress() {
   const seek=$('#seek');

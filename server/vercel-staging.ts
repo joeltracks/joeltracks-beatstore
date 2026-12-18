@@ -8,6 +8,7 @@ import { createPaystackProvider } from './paystack.ts';
 import { createPublicationStorage } from './publications.ts';
 import { createRepository } from './repository.ts';
 import { createPurchasedFileStorage } from './vercel-staging-files.ts';
+import { createWelcomeOffer } from './welcome-offer.ts';
 
 const liveDatabase = 'pihmwsdlbmfffjmqscbo';
 const deliveryPath = '/api/internal/staging-delivery';
@@ -50,7 +51,9 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
   }
 
   const checkoutRepository = createCheckoutRepository(database, databaseKey);
-  const checkout = { repository: checkoutRepository, quoteLifetimeSeconds: 300, allowedBuyerEmail: sellerMailbox };
+  const welcomeEnabled=vars.WELCOME_OFFER_ENABLED==='true';
+  const welcomeTestBuyer=welcomeEnabled?'joeltracks2000+welcome-stage@gmail.com':sellerMailbox;
+  const checkout = { repository: checkoutRepository, quoteLifetimeSeconds: 300, allowedBuyerEmail: welcomeTestBuyer };
   let payment;
   try {
     if (provider === 'paypal') {
@@ -71,15 +74,21 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
 
   const repository = createRepository(database, databaseKey);
   const send = createGmailSender({ clientId: gmailId, clientSecret: gmailSecret, refreshToken: gmailRefresh });
+  const welcomeSecret=vars.WELCOME_OFFER_SECRET;
+  const welcome=welcomeSecret&&welcomeSecret.length>=32
+    ?createWelcomeOffer(database,databaseKey,welcomeSecret,message=>{
+      if(message.to!==welcomeTestBuyer)throw new GmailMailError('rejected');
+      return send({...message,to:sellerMailbox});
+    },async()=>welcomeEnabled,welcomeTestBuyer):undefined;
   const dependencies = {
-    repository, checkout: { ...checkout, ...payment }, purchaseConfirmations: repository,
+    repository, welcome, checkout: { ...checkout, ...payment, welcomeCoupons:welcomeEnabled&&Boolean(welcome) }, purchaseConfirmations: repository,
     async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
       const { renderPurchasedAgreementPdf } = await import('./order-agreement-pdf.ts');
       return renderPurchasedAgreementPdf(...args);
     },
     publicationStorage: createPublicationStorage(account, r2Key, r2Secret, undefined, bucket),
     gmail: { queue: repository, async submit(email: Parameters<typeof send>[0]) {
-      if (email.to !== sellerMailbox) throw new GmailMailError('rejected');
+      if (email.to !== sellerMailbox && email.to !== welcomeTestBuyer) throw new GmailMailError('rejected');
       return send(email);
     } }
   };
@@ -93,7 +102,7 @@ export function createStagingHandler(vars: NodeJS.ProcessEnv) {
   return async (request: Request) => {
     const url = new URL(request.url);
     if (url.origin !== origin) return reply(404);
-    if (request.method === 'GET' && url.pathname === '/api/checkout/config') return reply(200, { provider, test: true, open: true });
+    if (request.method === 'GET' && url.pathname === '/api/checkout/config') return reply(200, { provider, test: true, open: true, ...(welcomeEnabled?{testBuyerEmail:welcomeTestBuyer}:{}) });
     if (request.method === 'GET' && url.pathname === '/api/staging-checkout') return reply(200, { provider });
     if (url.pathname !== deliveryPath) return app.fetch(request, env);
     if (request.method !== 'POST' || !timingSafeEqual(digest(request.headers.get('Authorization') ?? ''), expected)) return reply(404);

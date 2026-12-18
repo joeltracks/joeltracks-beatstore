@@ -17,6 +17,7 @@ function read(key, fallback) {
   try {return JSON.parse(localStorage.getItem('jt:store:'+key)) ?? fallback;} catch {return fallback;}
 }
 function save(key, value) {
+  if(key==='cart')value=value.filter(item=>item.tierId!=='custom');
   try {localStorage.setItem('jt:store:'+key,JSON.stringify(value));}
   catch {announce('Browser storage is unavailable. Changes apply to this session.');}
 }
@@ -51,13 +52,17 @@ function cartLicense(item) {
   const license=tier(item.tierId);
   if(item.tierId!=='custom')return license;
   const offer=offers.find(offer=>offer.id===item.offerId&&offer.revision===item.revision&&offer.status==='Terms agreed');
-  return offer?{...license,price:offer.price,offer}:null;
+  return offer?{...license,price:offer.price,files:offer.delivery.join(' + ').toUpperCase(),offer}:null;
 }
 function available(track, tierId) {
   return licenseAvailability(track,tier(tierId)).enabled;
 }
 const cartRows = () => cart.filter(item=>{
   const track=beat(item.beatId);
+  if(item.tierId==='custom'){
+    const proposal=cartLicense(item)?.offer;
+    return proposal&&proposal.beatId===track?.id&&track.publicationVersion===proposal.publicationVersion&&proposal.acceptedAt&&!proposal.ordered;
+  }
   return track?.status==='Published' && available(track,item.tierId) && cartLicense(item)?.price;
 });
 const cartPricing = (rows=cartRows()) => calculateBulkDeal(rows.map(item=>cartLicense(item).price));
@@ -103,7 +108,7 @@ const thumbnails = new Map();
 function artURL(track) {
   const artwork=track.files?.cover;
   if (artwork instanceof Blob && artwork.size>0 && !thumbnails.has(artwork)) thumbnails.set(artwork,URL.createObjectURL(artwork));
-  return escapeHTML(thumbnails.get(artwork) || track.artworkUrl || 'assets/branding/soft-seal/capsule.svg');
+  return escapeHTML(thumbnails.get(artwork) || track.artworkUrl || 'assets/branding/cut-angle/favicon.svg');
 }
 function cover(track, large=false) {
   return '<img class="cover'+(large?' large':'')+'" src="'+artURL(track)+'" alt="" width="'+(large?53:40)+'" height="'+(large?53:40)+'">';
@@ -123,6 +128,11 @@ function metric(id, type, delta=1) {
 function nav(html) {main.innerHTML=html;}
 function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
+  if (change) categoryTransition?.skipTransition();
+  if(location.hash.startsWith('#offer='))capturePrivateOffer();
+  if(/^#welcome-(?:confirm|unsubscribe)=/.test(location.hash))captureWelcomePreference();
+  const legacyCookieLink=location.hash==='#cookies';
+  if(legacyCookieLink)history.replaceState(history.state,'','#store');
   const beatTransition=prepareBeatTransition(route());
   pendingSellerRefresh=false;
   const current=route();
@@ -133,8 +143,11 @@ function renderRoute(change=false) {
   else if (current==='licenses') showLicenses();
   else if (current==='purchases'||current==='purchases-confirm') showPurchases();
   else if (current==='offers') showBuyerOffers();
+  else if (current==='welcome-email') showWelcomePreference();
   else if (current==='contacts') showContacts();
-  else if (current==='cookies') showCookiePolicy();
+  else if (current==='privacy') showPrivacyPolicy();
+  else if (current==='terms') showStoreTerms();
+  else if (current==='faqs') showFaqs();
   else if (current==='blog') showBlog();
   else if (current.startsWith('article-')) showArticle(current.slice(8));
   else if (current.startsWith('beat-')) showBeatPage(current.slice(5));
@@ -150,6 +163,7 @@ function renderRoute(change=false) {
     main.focus({preventScroll:true});
   }
   finishBeatTransition(beatTransition);
+  if(legacyCookieLink)openCookieSettings(main,true);
 }
 function page(title, subtitle, body) {
   return '<section class="shell page"><div class="page-title"><h1>'+title+'</h1>'+(subtitle?'<p>'+subtitle+'</p>':'')+'</div>'+body+'</section>';
@@ -240,11 +254,12 @@ function syncPlayButtons() {
     $('.cover-play-overlay',control).innerHTML=icon(current&&playing?'pause':'play',18);
     control.setAttribute('aria-label',(current&&playing?'Pause ':'Play ')+title);
   });
-  const feature=$('.feature-play');
-  if(feature){
-    const isPlaying=feature.dataset.id===activeTrack&&playing;
-    feature.innerHTML=icon(isPlaying?'pause':'play',27);
-    feature.setAttribute('aria-label',(isPlaying?'Pause featured beat ':'Play featured beat ')+beat(feature.dataset.id).title);
+  for(const preview of $$('.feature-play,.showcase-play,.related-beat-art [data-action="play"]')){
+    const isPlaying=preview.dataset.id===activeTrack&&playing;
+    preview.innerHTML=icon(isPlaying?'pause':'play',24);
+    const label=(isPlaying?'Pause ':'Play ')+beat(preview.dataset.id).title;
+    preview.setAttribute('aria-label',label);
+    if(preview.hasAttribute('title'))preview.title=label;
   }
   const detailPlay=$('[data-beat-preview]');
   if(detailPlay){
@@ -279,13 +294,6 @@ async function playBeat(id, force=false) {
   } catch {
     if(sequence===playSequence)announce('Could not play this audio. Try an MP3 or PCM WAV file.');
   }
-}
-function playAdjacent(direction) {
-  let list=route()==='store'?matchingTracks():route()==='favorites'?tracks.filter(item=>favorites.has(item.id)&&item.status==='Published'):tracks.filter(item=>item.status==='Published');
-  if(!list.length)list=tracks.filter(item=>item.status==='Published');
-  const index=list.findIndex(item=>item.id===activeTrack);
-  const target=list[index<0 ? (direction<0?list.length-1:0) : (index+direction+list.length)%list.length];
-  if(target)playBeat(target.id,true);
 }
 audio.addEventListener('play',syncPlayButtons);
 audio.addEventListener('pause',syncPlayButtons);
@@ -397,10 +405,12 @@ modal.addEventListener('close',()=>{
   if(pendingSellerRefresh)renderRoute();
 });
 function clearFilters() {
-  query='';tag='';genre='All beats';shown=12;
-  if($('#search'))$('#search').value='';
-  renderCatalog();
-  $('#search')?.focus();
+  transitionBeatCategory('All beats', () => {
+    query='';tag='';genre='All beats';shown=12;
+    if($('#search'))$('#search').value='';
+    renderCatalog();
+    $('#search')?.focus();
+  });
 }
 function saveOffer(form,data,isCounter) {
   const values={price:Number(data.get('price')),publishing:Number(data.get('publishing')),master:Number(data.get('master'))};
@@ -503,6 +513,7 @@ function toggleFavorite(id, button) {
   else favorites.add(id);
   metric(id,'favorites',exists?-1:1);
   save('favorites',[...favorites]);
+  syncPublicBeatFavorite(id,!exists);
   if(route()==='favorites') {
     showFavorites();
     ($('[data-action="favorite"]')||main)?.focus({preventScroll:true});
@@ -560,11 +571,37 @@ document.addEventListener('click',event=>{
     case 'play':playBeat(id);break;
     case 'previous':playAdjacent(-1);break;
     case 'next':playAdjacent(1);break;
+    case 'beat-actions':openBeatActions(button,id);break;
+    case 'queue-add': {
+      if (modal.open) modal.close();
+      closeBeatActions(true);
+      const track=beat(id);
+      if(!playableBeat(track)){announce('This beat’s preview is unavailable.');break;}
+      const added=beatPlaylist.add(id);
+      renderPlayer();
+      announce(added?track.title+' added to the queue.':track.title+' is already in the queue.');
+      break;
+    }
+    case 'show-queue':showPlayQueue();break;
+    case 'queue-remove':beatPlaylist.remove(id);renderPlayer();break;
+    case 'shuffle':
+      beatPlaylist.toggleShuffle(activeTrack);
+      renderPlayer();
+      announce(beatPlaylist.shuffle?'Shuffle on.':'Shuffle off.');
+      break;
+    case 'repeat':
+      beatPlaylist.cycleRepeat();
+      renderPlayer();
+      announce({off:'Repeat off.',all:'Repeating the playlist.',one:'Repeating this beat.'}[beatPlaylist.repeat]);
+      break;
     case 'mute':audio.muted=!audio.muted;updateMute();break;
     case 'favorite':toggleFavorite(id,button);break;
     case 'genre':
-      genre=id;shown=12;renderCatalog();
-      $('#categories [aria-pressed="true"]').focus({preventScroll:true});break;
+      transitionBeatCategory(id, () => {
+        genre=id;shown=12;renderCatalog();
+        $('#categories [aria-pressed="true"]').focus({preventScroll:true});
+      });
+      break;
     case 'tag':
       tag=tag===id?'':id;shown=12;
       if(route()!=='store')location.hash='store';
@@ -616,6 +653,7 @@ window.addEventListener('hashchange',()=>{
     return;
   }
   oldRoute=location.hash||'#store';
+  closeBeatActions();
   if(modal.open)modal.close();
   if(route()!=='checkout')agreementsReviewed=false;
   renderRoute(true);

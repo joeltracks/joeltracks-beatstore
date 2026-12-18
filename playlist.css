@@ -1,0 +1,36 @@
+.track .track-menu-toggle {flex:0 0 44px;width:44px;height:44px;margin-inline-start:auto}
+.track:has(.track-menu-toggle) .track-title {column-gap:clamp(4px,1vw,12px)}
+.store-catalog .track-menu-toggle {color:var(--color-canvas-muted)}
+.store-catalog .track-menu-toggle:is(:hover,[aria-expanded="true"]) {color:var(--color-canvas-text);background:var(--color-canvas-tag)}
+.beat-listening-actions .track-menu-toggle {width:48px;height:48px;border:1px solid var(--color-border);border-radius:var(--radius-md)}
+
+#beat-actions {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  width:max-content;
+  max-width:calc(100vw - 16px);
+  padding:var(--space-1_25);
+  border:1px solid var(--color-border);
+  border-radius:var(--radius-lg);
+  color:var(--color-heading);
+  background:var(--color-surface);
+  box-shadow:var(--shadow-sm);
+}
+#beat-actions button {display:block;width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-md);background:transparent;color:inherit;text-align:start}
+#beat-actions button:is(:hover,:focus-visible) {background:var(--color-surface-raised)}
+
+.player-playlist-tools {display:flex;align-items:center;gap:0;flex:none}
+.player-playlist-tools .icon-btn {position:relative;width:44px;height:44px;color:var(--muted)}
+.player-playlist-tools .icon-btn[aria-pressed="true"] {color:var(--accent);background:var(--soft)}
+.playlist-queue-count {position:absolute;inset:2px 2px auto auto;min-width:1.4em;padding-inline:3px;border-radius:999px;background:var(--accent);color:var(--color-primary-foreground);font-size:10px;font-variant-numeric:tabular-nums}
+.playlist-contents h3 {font-size:var(--text-h4);margin:var(--space-5) 0 var(--space-2)}
+.playlist-contents p {color:var(--muted)}
+.playlist-list {margin:0;padding-inline-start:var(--space-6)}
+.playlist-list li {min-height:44px;padding-block:var(--space-2);padding-inline-end:var(--space-2);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.playlist-list li:has(button) {position:relative;padding-inline-end:48px;align-content:center}
+.playlist-list li button {position:absolute;inset:50% 0 auto auto;transform:translateY(-50%);width:44px;height:44px}
+
+@media (max-width:700px) {
+  .player-center {gap:var(--space-1_25)}
+}

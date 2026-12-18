@@ -1,4 +1,4 @@
-// Publish saved, verified snapshots. Uploading or saving alone never publishes.
+// Only an explicit Publish action can release a verified snapshot.
 let sellerPublicationBusy='';
 const sellerPublicationMessages=new Map();
 function sellerPublicationControls(beat){
@@ -18,6 +18,13 @@ async function refreshPublishedCatalog(){
   catalogStatus=tracks.length?'ready':'empty';removeUnavailableCartItems();
   if(activeTrack&&!tracks.some(track=>track.id===activeTrack)){audio.pause();audio.removeAttribute('src');sourceURL='';activeTrack='';}
 }
+async function changeSellerPublication(id,action){
+  await sellerAPI('beats/'+id+'/'+action,{});
+  let message=action==='publish'?'Published. This version is now visible in the storefront.':'Unpublished. New catalog and preview requests no longer show this beat. Existing preview links may work for up to 10 minutes.';
+  try{await refreshPublishedCatalog();}catch{message+=' Reload the storefront to refresh its list.';}
+  sellerPublicationMessages.set(id,message);
+  return message;
+}
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-publication-action]');if(!button)return;
   const {id,publicationAction:action}=button.dataset;
@@ -25,16 +32,20 @@ document.addEventListener('click',async event=>{
   if(sellerPublicationBusy||uploadRun.active||sellerQueuedFiles.size){
     const status=document.getElementById('publication-status-'+id);if(status)status.textContent='Finish the queued uploads before changing storefront visibility.';return;
   }
+  // The open editor may have newer metadata than the saved card.
+  const editor=document.getElementById('seller-beat-form');
+  if(action==='publish'&&editor?.dataset.id===id){
+    editor.requestSubmit(editor.querySelector('[data-beat-action="publish"]'));
+    return;
+  }
   sellerPublicationBusy=id;
   const message=action==='publish'?'Checking verified files and publishing…':'Removing this beat from the storefront…';
   sellerPublicationMessages.set(id,message);
   document.querySelectorAll('[data-publication-action]').forEach(control=>{if(!control.disabled){control.dataset.publicationDisabled='1';control.disabled=true;}});
   const status=document.getElementById('publication-status-'+id);if(status)status.textContent=message;
   try{
-    await sellerAPI('beats/'+id+'/'+action,{});
-    const done=action==='publish'?'Published. This version is now visible in the storefront.':'Unpublished. New catalog and preview requests no longer show this beat. Existing preview links may work for up to 10 minutes.';
-    sellerPublicationMessages.set(id,done);if(status)status.textContent=done;
-    try{await refreshPublishedCatalog();}catch{sellerPublicationMessages.set(id,done+' Reload the storefront to refresh its list.');}
+    const done=await changeSellerPublication(id,action);
+    if(status)status.textContent=done;
   }catch(error){sellerPublicationMessages.set(id,error.message);if(status)status.textContent=error.message;}
   finally{
     sellerPublicationBusy='';await loadSellerBeats({preserveEditor:true});

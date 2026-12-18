@@ -1,17 +1,17 @@
-# Joel Tracks nonexclusive beat license draft
+# Joel Tracks license agreements
+
+- [Kenya standard beat license](kenya-standard-beat-license.md) covers Basic, Premium and Unlimited. Each order selects one schedule and uses the 50/50 publishing and 80/20 master splits.
+- [Kenya custom beat license](kenya-custom-beat-license.md) takes its price, files, rights, term and splits from the signed offer revision. The 95/5 master split is available by written agreement for a verified major-label release. An ordinary custom negotiation can use any agreed splits.
+- [December 7 checkout fixture](nonexclusive-beat-license.txt) remains the input for the sandbox license generator.
+
+The [delivery migration](../database/kenya-deliverable-licenses.sql) publishes the fixed-tier terms and embeds the common clauses in newly issued custom proposals. Checkout keeps the accepted text with the order. The buyer receives the PDF via the secure purchase email link. Checkout acceptance is recorded without a separate signature field. The PDF contains optional signature lines for later use. Route exclusivity and assignments through a separately signed agreement. Have a qualified Kenyan lawyer review the wording and assent process. Previous agreements keep their accepted terms.
+
+Research checked December 15, 2026. BeatStars describes producer-set limits and seller-managed refunds. Kenya’s Copyright Act specifies signed writing for exclusive licenses and assignments, while the Kenya Information and Communications Act addresses electronic signatures. Kenya’s Consumer Protection Act includes disclosure, written-copy and cancellation rules for qualifying online agreements. The cure period, dispute window, reporting schedule and sample-clearance process are Joel Tracks terms for review. [BeatStars license guidance](https://help.beatstars.com/hc/en-us/articles/360035466813-What-are-the-differences-between-the-available-licenses-and-terms) · [BeatStars refund guidance](https://help.beatstars.com/hc/en-us/articles/360047401174-What-if-I-have-a-question-about-a-license-product-or-service-purchase) · [Kenya Copyright Act, section 33](https://new.kenyalaw.org/akn/ke/act/2001/12/eng%402022-04-22/source#page=25) · [Kenya Information and Communications Act, section 83O](https://kenyalaw.org/akn/ke/act/1998/2/eng) · [Kenya Consumer Protection Act](https://new.kenyalaw.org/akn/ke/act/2012/46/eng%402015-10-01/source#page=21)
+
+## December 7 sandbox notes
 
 Review draft dated December 7, 2026. The [template](nonexclusive-beat-license.txt) covers Basic, Premium and Unlimited. Custom licenses still require their own negotiated agreement.
 
 The BeatStars Studio template open in Chrome informed the coverage of the draft. BeatStars uses sale-specific details and seller-set usage limits. Its documentation explains that approach. The U.S. Copyright Office distinguishes compositions from sound recordings. YouTube requires exclusive rights in material used as a Content ID reference. Checked December 7, 2026. [BeatStars license documentation](https://help.beatstars.com/hc/en-us/articles/54320717002395-Content-Licenses-Contracts-FAQs) · [U.S. Copyright Office guidance](https://www.copyright.gov/register/pa-sr.html) · [YouTube Content ID rules](https://support.google.com/youtube/answer/2605065?hl=en)
 
 The template uses original wording and fills in the selected tier’s saved grant, limits, additional terms, file formats and splits. Checkout supplies the buyer, beat, price and currency. The accepted quote freezes the text. After payment, the order page shows that exact version with the order reference, acceptance time and quote hash. The test update changes the template version for new offers under the isolated KES policy. A new checkout is needed to review it. Earlier paid orders retain their original terms.
-
-## Decisions for launch
-
-Have the draft reviewed by a qualified lawyer in the applicable jurisdiction. Joel Tracks is based in Kenya and serves U.S. buyers. The main buyer market alone does not choose governing law or venue. Confirm the following before publishing a commercial version.
-
-- The seller’s legal name, notice details, governing law and dispute process.
-- Who qualifies for each master schedule, the revenue base, allowed deductions, reporting and audit terms, and ownership of the resulting master.
-- Per-beat sample and collaborator disclosures, royalty and mechanical licensing responsibilities, and any limits on registrations or third-party claims.
-- How to count free downloads and nonmonetized uses, what happens when a limit is reached or a term expires, and the procedures for breach, refunds and chargebacks.
-- The electronic acceptance process and how buyers can retain a copy. The U.S. E-SIGN Act addresses electronic records and signatures and preserves other applicable legal requirements. [15 U.S.C. § 7001](https://www.govinfo.gov/content/pkg/USCODE-2024-title15/html/USCODE-2024-title15-chap96-subchapI-sec7001.htm)

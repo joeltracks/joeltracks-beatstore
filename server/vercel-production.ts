@@ -8,6 +8,7 @@ import { createProductionPaystackProvider } from './paystack.ts';
 import { createRepository } from './repository.ts';
 import { keyedHash } from './security.ts';
 import { createPurchasedFileStorage } from './vercel-staging-files.ts';
+import { createWelcomeOffer } from './welcome-offer.ts';
 
 const origin = 'https://joeltracks.vercel.app';
 const database = 'https://pihmwsdlbmfffjmqscbo.supabase.co';
@@ -32,11 +33,18 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
   const salesReady = async () => Boolean(ready && paystack && vars.CHECKOUT_LIVE_ENABLED === 'true' &&
     await orders.salesReady() === true);
   const submit = clientId && clientSecret && refreshToken ? createGmailSender({ clientId, clientSecret, refreshToken }) : undefined;
+  const welcomeSecret=vars.WELCOME_OFFER_SECRET;
+  const welcomeEnabled=vars.WELCOME_OFFER_ENABLED==='true'&&Boolean(submit);
+  const welcome=welcomeSecret&&welcomeSecret.length>=32
+    ?createWelcomeOffer(database,base.SUPABASE_SECRET_KEY,welcomeSecret,submit??(async()=>{throw new Error('Email is unavailable.');}),
+      async()=>welcomeEnabled&&await salesReady()):undefined;
   const dependencies = {
+    welcome,
+    offerMail: submit,
     sellerRecovery: submit && base.SUPABASE_PUBLISHABLE_KEY
       ? createSellerRecovery(database, base.SUPABASE_PUBLISHABLE_KEY, base.SUPABASE_SECRET_KEY, submit) : undefined,
     repository,
-    checkout: paystack ? { repository: orders, paystack, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady } : undefined,
+    checkout: paystack ? { repository: orders, paystack, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady, welcomeCoupons:welcomeEnabled&&Boolean(welcome) } : undefined,
     purchaseConfirmations: repository,
     gmail: ready && submit ? { queue: repository, submit } : undefined,
     async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {

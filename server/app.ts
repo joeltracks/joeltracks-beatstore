@@ -3,6 +3,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { registerSellerRoutes, type SellerDependencies } from './seller-routes.ts';
 import { registerPublicCatalogRoutes } from './publication-routes.ts';
+import { registerWelcomeOffer, type WelcomeOffer } from './welcome-offer.ts';
 import {registerPublicManagementRoutes} from './dashboard-routes.ts';
 import { payPalWebhookPath, paystackWebhookPath, registerCheckoutRoutes } from './checkout-routes.ts';
 import type { CheckoutDependencies } from './checkout.ts';
@@ -33,6 +34,7 @@ export interface Bindings {
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 interface Dependencies extends SellerDependencies {
+  welcome?: WelcomeOffer;
   checkout?: CheckoutDependencies;
   repository?: Repository;
   sendMail?: (job: { id: string; email: string; url: string }) => Promise<void>;
@@ -139,7 +141,8 @@ export function createApp(dependencies: Dependencies = {}) {
   });
   app.get('/api/checkout/config', c => c.json({ open: false }));
   app.get('/api/health', c => c.json({ status: 'ok' }));
-  registerPublicCatalogRoutes(app,dependencies);
+  registerPublicCatalogRoutes(app,dependencies,dependencies.welcome?.available);
+  registerWelcomeOffer(app,dependencies.welcome,origin);
   registerPublicManagementRoutes(app,dependencies);
   registerCheckoutRoutes(app, dependencies.checkout, origin);
   app.post('/api/checkout', c => c.json({ error: 'Checkout is not open yet. Please contact JT about licensing.' }, 503));

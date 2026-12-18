@@ -4,10 +4,10 @@ import { extname, resolve, relative, sep } from 'node:path';
 import { createApp, processAccessEmails, type Bindings } from './app.ts';
 
 const root = resolve('.');
-const extensions = new Set(['.html', '.css', '.js', '.svg', '.jpg', '.png', '.ico', '.woff2', '.txt']);
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const extensions = new Set(['.wasm', '.html', '.css', '.js', '.svg', '.jpg', '.png', '.ico', '.woff2', '.txt']);
+const types: Record<string, string> = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const runtimeFiles = new Set(['index.html', 'app.js', 'seller-auth.js', 'seller-uploads.js', 'seller-publishing.js', 'seller-workspace.js', 'store-management.js', 'seller-audio-worker.js', 'catalog.js', 'design.js', 'license-settings.js', 'storefront.js', 'graphics.js', 'license-proposals.js', 'beat-details.js', 'footer.js', 'bulk-deals.js', 'motion.js', 'launch.js', 'launch.css', 'style.css', 'type-motion.css', 'refresh.css', 'refinement.css', 'storefront.css', 'beat-details.css', 'footer.css', 'bulk-deals.css', 'design-system/tokens.css']);
-for (const file of ['store-portal.css', 'store-portal.js', 'effects/runtime.js', 'effects/support.js', 'effects/effects/portal.js', 'cookie-consent.css', 'cookie-consent.js']) runtimeFiles.add(file);
+for (const file of ['store-portal.css', 'store-portal.js', 'store-showcase.js', 'effects/runtime.js', 'effects/support.js', 'effects/effects/portal.js', 'cookie-consent.css', 'cookie-consent.js', 'category-theme.css', 'seller-analytics.js', 'seller-analytics.css', 'playlist.js', 'playlist.css', 'welcome-offer.js']) runtimeFiles.add(file);
 const env: Bindings = {
   APP_ORIGIN: process.env.APP_ORIGIN || 'http://127.0.0.1:4173',
   SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
@@ -20,7 +20,7 @@ const env: Bindings = {
     const full = resolve(root, path);
     if (!full.startsWith(root + sep) || !extensions.has(extname(path))) return new Response('Not found', { status: 404 });
     const canonicalPath = relative(root, full).split(sep).join('/');
-    if (!runtimeFiles.has(canonicalPath) && !/^(assets\/(?:fonts|vendor|graphics\/(?:icons|footer)|branding\/soft-seal)\/)[^?]*$/.test(canonicalPath)) return new Response('Not found', { status: 404 });
+    if (!runtimeFiles.has(canonicalPath) && !/^(assets\/(?:fonts|vendor|graphics\/(?:icons|footer)|branding\/cut-angle)\/)[^?]*$/.test(canonicalPath)) return new Response('Not found', { status: 404 });
     try { return new Response(await readFile(full), { headers: { 'Content-Type': types[extname(path)] || 'application/octet-stream' } }); }
     catch { return new Response('Not found', { status: 404 }); }
   } }

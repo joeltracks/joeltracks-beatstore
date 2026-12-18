@@ -12,6 +12,14 @@ function asset(id:string,kind:'mp3'|'cover'):Asset{return {id,beat_id:beatId,kin
 class Publications implements PublicationRepository{
   draft={title:'Real saved beat',genre:'R&B Beats',bpm:88,key:'C min',tags:['soulful'],assets:{mp3:mp3Id,cover:coverId}};
   published:undefined|{snapshot:{title:string;genre:string;bpm:number;key:string;tags:string[];assets:{mp3:string;cover:string}};version:string;duration:number};active=true;ready=true;pending=false;
+  favorites=new Set<string>();
+  async favoriteCount(id:string){return id===beatId&&this.published?this.favorites.size:null;}
+  async setFavorite(id:string,browserHash:string,liked:boolean){
+    if(await this.favoriteCount(id)===null)return null;
+    if(liked)this.favorites.add(browserHash);
+    else this.favorites.delete(browserHash);
+    return this.favoriteCount(id);
+  }
   async states(){return {[beatId]:{isPublished:Boolean(this.published),version:this.published?.version,needsUpdate:JSON.stringify(this.published?.snapshot)!==JSON.stringify(this.draft)}};}
   async candidate(_hash:string,id:string):Promise<PublicationCandidate>{
     if(id!==beatId)throw new UploadError('Not found',404);if(!this.ready)throw new UploadError('A verified MP3 is required');if(this.pending)throw new UploadError('Finish incomplete uploads',409);
@@ -36,6 +44,27 @@ function fixture(){
 }
 const req=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
 const publish=(f:ReturnType<typeof fixture>,body:unknown={})=>f.app.fetch(req('/api/seller/beats/'+beatId+'/publish',body),env);
+
+test('public favorite updates are same-origin, private by browser, and idempotent',async()=>{
+  const f=fixture(),path='/api/beats/'+beatId+'/favorite';
+  const first='a'.repeat(64),second='b'.repeat(64);
+  const like=(browserKey:string,liked:boolean,origin=env.APP_ORIGIN)=>f.app.fetch(req(path,{browserKey,liked},'',origin),env);
+  const count=()=>f.app.fetch(req(path,undefined,''),env);
+  assert.equal((await count()).status,404);
+  assert.equal((await like(first,true)).status,404);
+  assert.equal((await publish(f)).status,200);
+  assert.equal((await like(first,true,'https://elsewhere.example')).status,403);
+  assert.equal((await like('bad',true)).status,400);
+  assert.equal((await f.app.fetch(req(path,{browserKey:first,liked:'yes'},''),env)).status,400);
+  assert.deepEqual(await (await count()).json(),{count:0});
+  assert.deepEqual(await (await like(first,true)).json(),{count:1});
+  assert.deepEqual(await (await like(first,true)).json(),{count:1});
+  assert.deepEqual(await (await like(second,true)).json(),{count:2});
+  assert.deepEqual(await (await like(first,false)).json(),{count:1});
+  assert.deepEqual(await (await like(first,false)).json(),{count:1});
+  assert.deepEqual([...f.db.favorites],[await hash('beat-favorite:'+beatId+':'+second)]);
+  assert.match((await count()).headers.get('Cache-Control')!,/no-store/);
+});
 
 test('publishing and unpublishing require the pinned seller MFA session and same-origin JSON',async()=>{
   const f=fixture();

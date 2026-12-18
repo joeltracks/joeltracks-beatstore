@@ -1,13 +1,13 @@
 # Storefront publication
 
-Implemented November 23, 2026. Uploading and saving remain private. The owner controls storefront visibility separately in **Beat library & files → saved beat**.
+Control storefront visibility from the editor or a saved beat in **Beat library & files**.
 
 ## Owner workflow
 
-1. Upload the beat files and wait for verification. WAV uploads generate the MP3 automatically. Save any further metadata edits with **Save beat details**.
-2. Choose **Publish** on the saved card. The server checks the current verified MP3, any other current files and readable MP3 duration. Finish or cancel incomplete uploads first. Artwork is optional; without it the storefront uses the existing Joel Tracks brand artwork.
+1. Upload the beat files and wait for verification. WAV uploads generate the MP3 automatically. The dashboard saves a private draft before conversion or upload begins. Choose **Save to drafts** to keep further edits private.
+2. Choose **Publish** in the editor to save the latest details and publish in one step. You can also publish from the saved card. The server checks the current verified MP3, any other current files and readable MP3 duration. Finish or cancel incomplete uploads first. Artwork is optional; without it the storefront uses the existing Joel Tracks brand artwork.
 3. The published snapshot appears in the category list, search, favorites, beat details, license picker and persistent player. It includes saved title/category/BPM/key/tags, measured duration and artwork when provided. File availability comes from verified version IDs: Basic needs MP3; Premium also needs WAV; Unlimited also needs stems. License prices, terms and splits are unchanged.
-4. Later saves/uploads/removals change the private draft. Choose **Update storefront** to replace the published snapshot with the latest saved details and verified file versions. Until then, listeners see the previous published version and its file package.
+4. Later saves/uploads/removals change the private draft. Choose **Publish** in the editor or **Update storefront** on the card to replace the published snapshot with the latest saved details and verified file versions. Until then, listeners see the previous published version and its file package.
 5. **Unpublish** removes the beat from new catalog and public media requests without deleting files. **View in store** opens the published beat page. Publishing does not open checkout, take payment, accept a license agreement or email files.
 
 ## Preview delivery and access

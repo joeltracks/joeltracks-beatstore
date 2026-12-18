@@ -9,7 +9,9 @@ import type {
 import type { CheckoutRepository } from '../server/checkout-repository.ts';
 import { createPaystackProvider, createProductionPaystackProvider } from '../server/paystack.ts';
 import { createKesRateSource } from '../server/kes.ts';
-import { randomToken } from '../server/security.ts';
+import { hash, randomToken } from '../server/security.ts';
+import type { WelcomeOffer } from '../server/welcome-offer.ts';
+import type { TransactionalEmail } from '../server/resend.ts';
 
 const env: Bindings = { APP_ORIGIN: 'https://store.example' };
 const clock = new Date('2026-12-06T10:00:00Z');
@@ -42,6 +44,7 @@ class IsolatedCheckoutRepository implements CheckoutRepository {
   stale = false;
 
   async quoteSources(_cart: CartItem[]) { return this.sources; }
+  async canUseWelcomeCoupon(_email: string,_codeHash: string) { return false; }
   async quoteForIntent(shopper: string, intentId: string, intentHash: string) {
     const prior = this.quotes.get(intentId);
     if (!prior) return null;
@@ -128,7 +131,7 @@ const production = {
   PAYSTACK_LIVE_WEBHOOK_SECRET: 'whsec_' + randomToken()
 };
 
-function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'live' = 'test', kesRate?: ReturnType<typeof createKesRateSource>) {
+function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'live' = 'test', kesRate?: ReturnType<typeof createKesRateSource>, welcome?: WelcomeOffer) {
   const env = { APP_ORIGIN: domain === 'live' ? production.APP_ORIGIN : 'https://store.example' };
   const db = new IsolatedCheckoutRepository();
   const apiKey = domain === 'live' ? production.PAYSTACK_LIVE_SECRET_KEY : 'sk_test_' + randomToken();
@@ -164,7 +167,7 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'li
   const paystack = domain === 'live' ? createProductionPaystackProvider(production, options) : createPaystackProvider({
     ...options, testSecretKey: apiKey, webhook: mode === 'legacy' ? { mode } : { mode, signingSecrets: [signingSecret] }
   });
-  const app = createApp({ checkout: { repository: db, paystack, quoteLifetimeSeconds: kesRate ? 300 : 900, kesRate, now: () => clock } });
+  const app = createApp({ welcome, checkout: { repository: db, paystack, quoteLifetimeSeconds: kesRate ? 300 : 900, kesRate, welcomeCoupons:Boolean(welcome), now: () => clock } });
   let cookie = '';
   function send(path: string, data?: unknown, session = cookie) {
     return app.fetch(new Request(env.APP_ORIGIN + path, {
@@ -212,6 +215,73 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'li
     loseInitializeResponse: () => { failInitialization = true; }
   };
 }
+
+test('a welcome email code stacks after the bulk deal and a verified payment consumes its eligibility', async () => {
+  const inbox:TransactionalEmail[]=[];
+  let issuedHash='', confirmHash='', unsubscribeHash='', subscribed=false;
+  const welcome:WelcomeOffer={
+    secret:randomToken(),async available(){return true;},async allow(){return true;},
+    async issue(email,code){assert.equal(email,'buyer@example.test');issuedHash=code;return true;},
+    async requestSubscription(_email,confirm,unsubscribe){confirmHash=confirm;unsubscribeHash=unsubscribe;return true;},
+    async updateSubscription(action,token){
+      if(action==='confirm'&&token===confirmHash&&!subscribed){subscribed=true;return true;}
+      if(action==='unsubscribe'&&token===unsubscribeHash&&subscribed){subscribed=false;return true;}
+      return false;
+    },
+    async send(message){inbox.push(message);}
+  };
+  const f=fixture('legacy','test',undefined,welcome);
+  f.db.sources!.items=f.db.sources!.items.map(line=>({...line,priceCents:5000}));
+  f.db.canUseWelcomeCoupon=async(email,code)=>email==='buyer@example.test'&&code===issuedHash&&
+    ![...f.db.orders.values()].some(({order})=>order.buyerEmail===email&&order.status==='paid');
+  assert.equal((await (await f.send('/api/catalog')).json()).welcomeOfferAvailable,true);
+  assert.equal((await f.send('/api/welcome-offer',{email:'Buyer@example.test',marketingOptIn:true})).status,202);
+  assert.equal(inbox.length,1);
+  const code=inbox[0].text.match(/JT-[A-F0-9]{20}/)![0];
+  assert.equal(await hash(code),issuedHash);
+  const confirm=inbox[0].text.match(/welcome-confirm=([a-f0-9]{64})/)![1];
+  const unsubscribe=inbox[0].text.match(/welcome-unsubscribe=([a-f0-9]{64})/)![1];
+  assert.equal(subscribed,false);
+  assert.equal((await f.send('/api/welcome-offer/confirm',{token:confirm})).status,200);
+  assert.equal(subscribed,true);
+  const quoteInput={...cart,couponCode:code};
+  const q=await f.quote(quoteInput);
+  assert.equal(q.totalCents,6375);
+  assert.equal(q.welcomeDiscountCents,2125);
+  assert.equal(q.discountCents,3625);
+  assert.equal(q.welcomeCouponHash,undefined);
+  assert.equal((await f.send('/api/quotes',{...cart,intentId:uuid(998),buyer:{...cart.buyer,email:'other@example.test'},couponCode:code})).status,409);
+  const {order}=await (await f.send('/api/quotes/'+q.id+'/accept',{accepted:true,contentHash:q.contentHash})).json();
+  const {payment}=await (await f.send('/api/payment-attempts',{orderReference:order.reference})).json();
+  assert.equal(f.outgoing[0].amount,'6375');
+  assert.equal((await f.webhook(payment.reference)).status,200);
+  assert.equal(f.db.fulfillmentJobs,1);
+  assert.equal((await f.send('/api/quotes',{...cart,intentId:uuid(999),couponCode:code})).status,409);
+  assert.equal((await f.send('/api/welcome-offer/unsubscribe',{token:unsubscribe})).status,200);
+  assert.equal(subscribed,false);
+});
+
+test('the KES charge converts the discounted USD total and keeps its welcome savings in USD', async()=>{
+  const code='JT-AAAAAAAAAAAAAAAAAAAA';
+  const welcome:WelcomeOffer={
+    secret:randomToken(),async available(){return true;},async allow(){return true;},
+    async issue(){return true;},async requestSubscription(){return false;},
+    async updateSubscription(){return false;},async send(){}
+  };
+  const rate=createKesRateSource(async()=>Response.json({base:'USD',quote:'KES',date:'2026-12-06',rate:130.06}));
+  const f=fixture('timestamped','live',rate,welcome);
+  f.db.sources!.currency='USD';
+  f.db.sources!.items=f.db.sources!.items.map(line=>({...line,priceCents:5000}));
+  const codeHash=await hash(code);
+  f.db.canUseWelcomeCoupon=async(_email,hash)=>hash===codeHash;
+  const input={...cart,couponCode:code.toLowerCase()};
+  const quote=await f.quote(input);
+  assert.equal(quote.currency,'KES');
+  assert.equal(quote.fx.totalCents,6375);
+  assert.equal(quote.fx.welcomeDiscountCents,2125);
+  assert.equal(quote.totalCents,829133);
+  assert.equal(quote.items.reduce((total: number,item: QuoteSnapshot['items'][number])=>total+item.totalCents,0),829133);
+});
 
 test('the production handler acknowledges a signed Paystack ping without a purchase or fulfillment', async () => {
   const f = fixture('timestamped', 'live');
@@ -437,4 +507,21 @@ test('unavailable, stale, wrong-pair and invalid rates block quotes before payme
     assert.equal(f.db.quotes.size, 0);
     assert.equal(f.outgoing.length, 0);
   }
+});
+
+test('custom quote uses only the accepted proposal for this token, beat and email',async()=>{
+ const f=fixture(),token='a'.repeat(64);
+ const digest=await import('../server/security.ts').then(m=>m.hash(token));
+ const line={...items.items[0],tierId:'custom' as const,agreement:'Frozen terms',offerHash:digest};
+ f.db.quoteSources=async rows=>{
+   assert.deepEqual(rows,[{tierId:'custom',beatId:uuid(2),email:'buyer@example.test',offerHash:digest}]);
+   return {...items,items:[line]};
+ };
+ const data={...cart,items:[{tierId:'custom',beatId:uuid(2),price:1,agreement:'Forged',token}]};
+ const quote=await f.quote(data);
+ assert.equal(quote.items[0].agreement,'Frozen terms');
+ assert.equal(quote.totalCents,line.priceCents);
+ assert.equal(quote.items[0].offerHash,undefined);
+ assert.equal(JSON.stringify(quote).includes(token),false);
+ assert.equal((await f.send('/api/quotes',{...data,items:[{...data.items[0],token:''}]})).status,400);
 });

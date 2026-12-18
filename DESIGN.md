@@ -168,7 +168,7 @@ The beat list is the deliberate inverse canvas: --color-surface-inverse (#f9fafa
 
 Poppins was measured across body and headings. It is an open-license family, served locally from official Google Fonts WOFF2 assets with its SIL OFL license. JT uses 400/500/600/700. The reference's 14px weight-300 body is adapted to 16px weight 400 for readability. Store title is 36px/600, phone title 28px/600. The focused refinement uses 500 for supporting section titles and prices; the underlying h2 role remains 24px/600. Interface labels are 14px. Track titles are 16px/500 on desktop and 14px/500 on phone; small secondary metadata is 12px. Large prices use the adapted 48px/500 role. Seller page titles and primary figures use 32px/500 with tabular numerals.
 
-The selected Soft Seal logo uses lowercase “joel tracks” in optically spaced Fraunces 650, with soft serif forms cut out of a capsule. The complete logo is outlined vector geometry. No JT initials form part of the logo. A reversed near-white capsule appears on the dark store and navy seller workspace; a black master is provided for light backgrounds. A simplified capsule perimeter replaces the former initials in small icon placements. No additional runtime font is loaded. The artwork and usage guide are in assets/branding/soft-seal. Keep interface text left aligned, with tabular numerals for prices and counts. Do not make paragraph copy thin, uppercase or tightly tracked to imitate the reference. The extracted body-lg role came from a tight uppercase CTA; it is corrected to 18px/400 with 1.65 leading for actual paragraph use.
+The selected Cut Angle identity pairs an outlined, forward-slanted Joel Tracks wordmark with the matching JT monogram. The near-white wordmark is used on dark customer and seller surfaces. The compact JT artwork is used for seller identity and browser icons, and the 3D monogram is used for social sharing. No runtime font is needed to display the logo. Keep interface text left aligned, with tabular numerals for prices and counts. Do not make paragraph copy thin, uppercase or tightly tracked to imitate the reference. The extracted body-lg role came from a tight uppercase CTA; it is corrected to 18px/400 with 1.65 leading for actual paragraph use.
 
 ## Layout
 
@@ -226,6 +226,18 @@ The customer footer has brand/about, browse, help and newsletter-preview columns
 
 Footer graphics and columns remain visible without separate entrance animations. Hover feedback is restrained and reduced motion suppresses movement. Earlier footer-only proof captures hid floating header/player and the offscreen skip link for image clarity; live UI and the focused refinement's final screenshots retain the floating controls.
 
+## Beat category palettes
+
+| Category | Background | Surface | Raised surface | Primary accent | Catalog canvas |
+| --- | --- | --- | --- | --- | --- |
+| R&B Beats | `#140d17` | `#271722` | `#382331` | Dusty rose `#f2bcd2` | `#fcf3f7` |
+| Afro Beats | `#17130d` | `#2a2114` | `#39301c` | Ochre `#f2c37a` | `#faf3e6` |
+| Trap Beats | `#0d0f1c` | `#1a1c30` | `#282b45` | Violet `#bfb0ff` | `#f4f1fb` |
+
+`category-theme.css` maps the active genre to the shared UI color roles, including the player, checkout, consent panel and seller workspace. Trap uses champagne `#f2cf87` for section and spotlight labels. All beats restores the default mint brand palette. Use the canvas roles for text, controls and focus on the light catalog. Status and error colors retain their meaning across genres.
+
+The category indicator slides in step with a 400 ms crossfade between palettes. View transitions blend the rendered colors in one pass. Browsers without view transitions ease the shared color roles directly. The filtered results update with the palette, and reduced-motion mode applies the selection without animation.
+
 ## Responsive Behavior
 
 The source was measured at 1440px and 390px, with CSS breakpoints at 601/768/960/992/1025px. JT retains existing 640/900/1150px behavior. At 900px and below, the featured beat becomes compact and tags/sort use an explicit disclosure, initially closed. Its open state survives catalog rerenders and resizing; desktop always exposes these controls. Search and categories share a row from 641–900px, then stack at 640px. License cards become two columns at 900px; cards and shopping steps stack at 640px. The phone title is 28px. At 360px and below, price and add/remove stack to preserve the beat title. Mobile seller navigation remains its existing horizontal scroller.
@@ -244,6 +256,6 @@ No different system-dark theme was observed. There is no claim to have measured 
 - design-system/source holds measured evidence, not assets for use in the storefront.
 - storefront.css and storefront.js implement the customer view; assets/graphics/icons are original.
 - refinement.css is the final scoped polish layer; .taste-skill/unslop-refinement/REVIEW.md records its direction and verification.
-- assets/branding/soft-seal contains the current logo masters, PNGs, small capsule cut, browser icons and USAGE.md. Previous logo explorations are archived, not active website assets.
+- assets/branding/cut-angle contains the current vector wordmark, JT monogram, browser icons and social sharing image. Previous logo explorations remain archived.
 - bulk-deals.js and bulk-deals.css implement the promotional strip and automatic cart pricing; .taste-skill/bulk-deals-review/REVIEW.md records the checks.
 - LICENSING_PROPOSALS.md and license-proposals.js record the editable draft schedule, source notes and remaining legal decisions.

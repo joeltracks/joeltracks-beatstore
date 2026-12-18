@@ -1,16 +1,36 @@
 # Private beat uploads
 
-Implemented November 23, 2026, for the approved owner account. The seller dashboard's **Beat library** (`/#studio-catalog`) saves beat metadata and uploads private MP3, WAV, stems ZIP and JPEG/PNG/WebP files to R2. **Uploading/saving remains private. Publish, Update storefront and Unpublish are now separate explicit actions; see [publication](PUBLICATION.md). Buyer checkout and agreement generation remain separate integrations.**
+Implemented November 23, 2026, for the approved owner account. The seller dashboard's **Beat library** (`/#studio-catalog`) saves beat metadata and uploads private MP3, WAV, stems ZIP and JPEG/PNG/WebP files to R2. Uploads save privately. **Publish** saves the editor and releases the verified beat to the storefront. See [publication](PUBLICATION.md).
 
 ## Seller workflow
 
 1. Sign in with the approved password/TOTP flow. Choose **Upload a beat** at the top of Overview, or **Beat library & files** in the workspace menu (`/#studio-catalog`). If an already-open tab still shows the older dashboard, reload the page first.
-2. Enter title, category and BPM (marked *), then select a file: **upload starts automatically**. Files selected before those details are complete are visibly queued with the missing fields listed, and start when valid details are entered. Additional files selected during an upload queue next for the same beat. **Save beat details** saves metadata edits without requiring another file upload; after a failed attempt it becomes **Retry queued uploads**.
+2. Enter title, category and BPM (marked *), then select a file: **upload starts automatically**. Files selected before those details are complete are visibly queued with the missing fields listed, and start when valid details are entered. Additional files selected during an upload queue next for the same beat. **Save to drafts** saves the details without publishing, even before you have audio. If files are queued, this also retries them. Pressing Enter in a text field defaults to a private save.
+   - The server saves the draft before WAV conversion, hashing or transfer starts. Browser keepalive helps the metadata request finish if the tab closes. If the connection failed before the server received the save, check **Saved beats** before starting again.
+   - If interrupted during conversion, reopen **Edit beat & files** and select the source file again. If an upload already started, use **Resume**. The dashboard never stores local file bytes in browser storage.
 3. Per-file rows beneath the selectors show filenames and queued/converting/uploading/verified/error states. A progress panel there shows conversion, checksum, upload percentage/bytes, file count and verification. Completion explicitly says **Upload complete** and each file says **Uploaded and verified**. Verification is indeterminate rather than falsely showing a completed purchase or ready file. Only the server's verified result enables a file in the draft's license package.
 4. With a WAV selected and no explicit MP3 in that batch, a browser worker generates the full-length MP3 automatically. Both files are uploaded; the MP3 is also the preview source. A paused upload remains listed. After reconnecting or reloading, choose **Resume** and reselect the same file. For a generated MP3, select the original WAV; deterministic conversion regenerates the matching MP3. The whole-file SHA-256 fingerprint must match. Completed parts are discovered from R2, not trusted from browser storage. Cancelling conversion or a failed transfer retains the in-memory file queue for retry; it does not silently retry indefinitely.
 5. Choose **Saved beats** to reach existing drafts, then **Edit beat & files** on the beat you want to change. Edit metadata or add/replace individual files. An empty field preserves the current file. A replacement takes over only after verification. Remove detaches the file from the current package; it does not delete retained immutable versions.
 
 Library load failures show a retry action instead of continuously requesting the API and hiding the upload form behind an indefinite loading message. Successful retries clear the failure state. Browser UI source regression checks cover this recovery path and the visible upload/edit entry points.
+
+## Key and BPM suggestions
+
+Select a WAV or MP3 in the seller editor. The dashboard reads explicit filename tags such as `Midnight_140BPM_F#min.wav` and estimates tempo and key from up to 45 seconds of audio. Saved and manually entered values take priority, followed by filename hints. Weak key estimates are shown for review. Check the tempo for half-time or double-time interpretations before publishing. Use **Reanalyze** to check the selected file again. If an estimate arrives after the draft was saved, choose **Save to drafts** or **Publish** to keep edits.
+
+Analysis runs locally using the analysis build of [libsonare](https://github.com/libraz/libsonare) from `@libraz/libsonare@2.0.0`. The unmodified analysis JS, loader, WASM, Apache 2.0 license and notices are in `assets/vendor/sonare-2.0.0`. Only the seller's selected audio triggers the worker. Failed or slow analysis leaves manual entry available.
+
+### Reviewing saved beats
+
+Choose **Analyze all beats** above the saved covers to include the entire library, even if a search is active. To inspect one beat, select its cover and choose **Detect key & BPM**. The authenticated dashboard requests up to 3 MiB of each current verified MP3 and processes them locally one at a time. A missing or unreadable MP3 does not stop the remaining checks.
+
+Compare the saved and detected values. Check individual fields or select all changes except uncertain keys. Close the dialog to discard the review. **Apply** saves only checked fields to drafts. To also update clean published beats, enable the storefront option before applying. Private beats and published beats with pending edits remain draft-only. If publication cannot be confirmed, check the saved card before trying again.
+
+## Duplicate files
+
+The dashboard compares SHA-256 fingerprints of equal-sized files before starting a transfer. A match on a current MP3, WAV or stems ZIP, or an active upload on another beat, shows the beat title. **Open existing beat** reveals its files and clears library filters while keeping the editor intact. Use **Resume** for an interrupted transfer or select different content for a replacement. Cover artwork can be shared between beats.
+
+The server repeats the check after reserving an upload and before opening the R2 transfer. If the match is found only then or after MP3 conversion, the private draft may already exist. Reselecting a verified WAV can regenerate a missing MP3 without transferring the WAV again. This check compares exact file bytes. A re-export or a change to embedded tags can produce a different fingerprint. Detached and superseded versions are excluded.
 
 ## WAV conversion and editor stability
 

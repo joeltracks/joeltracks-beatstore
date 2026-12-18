@@ -72,7 +72,7 @@ test('picker and beat-page cards disable missing packages and explain missing fi
   assert.match(f.markup(),/Unavailable: missing WAV/);
   assert.match(f.markup(),/Unavailable: missing WAV \+ stems/);
   f.run("delete tracks[0].files; showOptions('fixture');");
-  assert.match(f.markup(),/assets\/branding\/soft-seal\/capsule.svg/);
+  assert.match(f.markup(),/assets\/branding\/cut-angle\/favicon.svg/);
   const cards=f.run("referenceLicenseCards('fixture')");
   assert.match(cards,/data-tier="basic">Add Basic to cart/);
   assert.match(cards,/data-tier="premium" disabled aria-describedby="license-files-premium"/);

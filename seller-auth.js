@@ -9,10 +9,15 @@ let sellerLoadEpoch=0;
 let sellerLastCheck=0;
 function sellerMessage(text){const status=document.getElementById('seller-status');if(status)status.textContent=text;}
 async function sellerAPI(path,data,retry=0){
-  const response=await fetch('/api/seller/'+path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
+  // Let an in-flight metadata save finish on tab close. Never persist publish requests or file bytes this way.
+  const response=await fetch('/api/seller/'+path,{method:data===undefined?'GET':'POST',keepalive:path==='beats'&&data!==undefined,credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   if(response.status===409&&response.headers.get('Retry-After')==='1'&&retry<2){await new Promise(resolve=>setTimeout(resolve,1000));return sellerAPI(path,data,retry+1);}
   let result;try{result=await response.json();}catch{throw new Error('Seller sign-in is temporarily unavailable.');}
-  if(!response.ok){const error=new Error(result.error||'Please try again.');error.status=response.status;throw error;}
+  if(!response.ok){
+    const error=new Error(result.error||'Please try again.');error.status=response.status;
+    if(response.status===409&&result.duplicateBeat)error.duplicateBeat=result.duplicateBeat;
+    throw error;
+  }
   return result;
 }
 function recoveryPanel(stage){
@@ -81,7 +86,7 @@ function sellerAuthPanel(){
 }
 function sellerDashboard(){
   if(!sellerOverview)return '<section class="access-panel"><p role="status">Loading your dashboard…</p><button class="btn secondary" data-seller-action="retry">Retry</button></section>';
-  return '<div class="studio-layout"><aside class="studio-sidebar"><div class="sidebar-navigation-region"><span class="subtle-label">Workspace</span><nav aria-label="Seller workspace">'+managementNavigation()+'</nav></div><div class="seller-session-info"><strong>Joel Tracks</strong><small>joeltracks2000@gmail.com</small><span class="status-pill">Authenticator verified</span><button class="text-link" data-seller-action="logout">Sign out '+icon('arrow',18)+'</button></div></aside><section class="workspace">'+(route()==='studio-catalog'?sellerLibraryContent():sellerWorkspaceContent())+'</section></div>';
+  return '<div class="studio-layout"><aside class="studio-sidebar"><div class="sidebar-navigation-region"><span class="subtle-label">Workspace</span><nav aria-label="Seller workspace">'+managementNavigation()+'</nav></div><div class="seller-session-info"><div class="seller-session-brand"><span class="avatar">'+sellerMark+'</span><strong>Joel Tracks</strong></div><small>joeltracks2000@gmail.com</small><span class="status-pill">Authenticator verified</span><button class="text-link" data-seller-action="logout">Sign out '+icon('arrow',18)+'</button></div></aside><section class="workspace">'+(route()==='studio-catalog'?sellerLibraryContent():sellerWorkspaceContent())+'</section></div>';
 }
 function renderSellerWorkspace(){
   if(sellerView.stage==='ready'){nav(sellerDashboard());if(route()==='studio-catalog')uploadFeedback();}

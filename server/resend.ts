@@ -31,7 +31,7 @@ export function purchaseConfirmationEmail(
       'Order ' + reference,
       ...receipt.items.map(({ title, license }) => singleLine(title) + ' · ' + singleLine(license)),
       'Total paid: ' + total,
-      'Open your secure order page to view your agreement and download your files:',
+      'Open your secure order page to download your license PDF and beat files:',
       job.url,
       'Use this link within 15 minutes. It can be used once. To request a new link, use the same purchase email and order reference on the Joel Tracks purchases page.',
       'Joel Tracks'

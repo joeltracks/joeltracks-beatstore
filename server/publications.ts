@@ -8,6 +8,8 @@ export interface PublicationCandidate { snapshot: Record<string,unknown>; mp3: A
 export interface PublicMedia { key:string; contentType:string; size:number; }
 export interface PublicationRepository {
   catalog():Promise<unknown[]>;
+  favoriteCount?(id:string):Promise<number|null>;
+  setFavorite?(id:string,browserHash:string,liked:boolean):Promise<number|null>;
   states(hash:string):Promise<Record<string,unknown>>;
   candidate(hash:string,id:string):Promise<PublicationCandidate>;
   publish(hash:string,id:string,snapshot:Record<string,unknown>,duration:number,previousVersion:string|null):Promise<unknown>;
@@ -27,6 +29,7 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
     if(error){
       if(error.code==='42501')throw new UploadError('Your seller session expired. Sign in again.',401);
       if(error.message.includes('BEAT_NOT_FOUND'))throw new UploadError('Beat not found.',404);
+      if(error.message.includes('FAVORITE_RATE_LIMIT'))throw new UploadError('Too many favorite updates. Please try again later.',429);
       if(error.message.includes('PUBLICATION_MP3_REQUIRED'))throw new UploadError('Upload and verify an MP3 before publishing. A WAV upload creates the MP3 automatically.');
       if(error.message.includes('PUBLICATION_PENDING'))throw new UploadError('Finish or cancel incomplete uploads before publishing.',409);
       if(error.message.includes('PUBLICATION_CHANGED'))throw new UploadError('The draft changed during publication. Review it and publish again.',409);
@@ -36,6 +39,8 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
   }
   return {
     catalog:()=>rpc('jt_public_catalog'),states:hash=>rpc('jt_publication_states',{p_hash:hash}),
+    favoriteCount:id=>rpc('jt_beat_favorite_count',{p_beat:id}),
+    setFavorite:(id,browserHash,liked)=>rpc('jt_set_beat_favorite',{p_beat:id,p_browser_hash:browserHash,p_liked:liked}),
     candidate:(hash,id)=>rpc('jt_publication_candidate',{p_hash:hash,p_id:id}),
     publish:(hash,id,snapshot,duration,previousVersion)=>rpc('jt_publish_beat',{p_hash:hash,p_id:id,p_snapshot:snapshot,p_duration:duration,p_previous:previousVersion}),
     unpublish:(hash,id)=>rpc('jt_unpublish_beat',{p_hash:hash,p_id:id}),

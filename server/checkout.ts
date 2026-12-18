@@ -17,7 +17,7 @@ export type FixedTier = typeof fixedTiers[number];
 export type CheckoutCurrency = 'KES' | 'USD';
 type DeliveryFile = 'mp3' | 'wav' | 'stems';
 export type PaymentStatus = 'initializing' | 'pending' | 'paid' | 'failed' | 'abandoned' | 'review';
-export interface CartItem { beatId: string; tierId: FixedTier }
+export interface CartItem { beatId: string; tierId: FixedTier | 'custom'; offerHash?:string; email?:string }
 export interface QuoteSource extends CartItem {
   title: string;
   publicationVersion: string;
@@ -37,7 +37,9 @@ export interface QuoteSources {
 }
 export interface QuoteItem extends QuoteSource { discountCents: number; totalCents: number }
 export interface QuoteSnapshot {
-  fx?: ExchangeRate & Totals & { itemPricesCents: number[] };
+  fx?: ExchangeRate & Totals & { welcomeDiscountCents?: number; itemPricesCents: number[] };
+  welcomeCouponHash?: string;
+  welcomeDiscountCents?: number;
   id: string;
   buyer: { name: string; email: string };
   currency: CheckoutCurrency;
@@ -89,6 +91,7 @@ export interface CheckoutDependencies {
   allowedBuyerEmail?: string;
   salesReady?: () => Promise<boolean>;
   kesRate?: (now: Date) => Promise<ExchangeRate>;
+  welcomeCoupons?: boolean;
   now?: () => Date;
 }
 
@@ -109,7 +112,7 @@ export const isCheckoutEmail = (value: unknown): value is string =>
 export const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function parseCart(input: unknown) {
+async function parseCart(input: unknown) {
   if (!isJsonObject(input) || !isUUID(input.intentId) || !isJsonObject(input.buyer) ||
       !Array.isArray(input.items) || input.items.length < 1 || input.items.length > 25) {
     throw new CheckoutError('Enter your buyer details and choose between 1 and 25 beats.');
@@ -120,26 +123,33 @@ function parseCart(input: unknown) {
         /[<>()\[\],;:"\\]/.test(email) || !/@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email.trim()))) {
     throw new CheckoutError('Enter a valid buyer name and email address.');
   }
-  const items: CartItem[] = input.items.map(item => {
+  const items: CartItem[] = await Promise.all(input.items.map(async (item):Promise<CartItem> => {
+    if(isJsonObject(item)&&isUUID(item.beatId)&&item.tierId==='custom'&&typeof item.token==='string'&&/^[a-f0-9]{64}$/.test(item.token)){
+      return {beatId:item.beatId.toLowerCase(),tierId:'custom',offerHash:await hash(item.token),email:email.trim().toLowerCase()};
+    }
     if (!isJsonObject(item) || !isUUID(item.beatId) || !fixedTiers.includes(item.tierId as FixedTier)) {
       throw new CheckoutError('Choose a valid fixed license for each beat.');
     }
     return { beatId: item.beatId.toLowerCase(), tierId: item.tierId as FixedTier };
-  });
+  }));
   if (new Set(items.map(item => item.beatId)).size !== items.length) {
     throw new CheckoutError('Choose one license per beat.');
   }
   items.sort((a, b) => a.beatId.localeCompare(b.beatId));
-  return { intentId: input.intentId.toLowerCase(), buyer: { name: name.trim(), email: email.trim().toLowerCase() }, items };
+  const code=input.couponCode;
+  if(code!==undefined&&(typeof code!=='string'||!/^JT-[a-f0-9]{20}$/i.test(code.trim())))
+    throw new CheckoutError('Check the welcome coupon code and purchase email.');
+  return { intentId: input.intentId.toLowerCase(), buyer: { name: name.trim(), email: email.trim().toLowerCase() }, items,
+    couponHash:typeof code==='string'?await hash(code.trim().toUpperCase()):undefined };
 }
 
 function buildItems(cart: CartItem[], source: QuoteSources): QuoteItem[] {
   if (!isCheckoutCurrency(source.currency) || !source.pricingVersion || !Array.isArray(source.items)) {
     throw new CheckoutError('Approved checkout pricing is unavailable.', 503);
   }
-  const matched = cart.map(({ beatId, tierId }) => {
+  const matched = cart.map(({ beatId, tierId, offerHash }) => {
     const item = source.items.find(row => row.beatId === beatId && row.tierId === tierId);
-    if (!item || item.exclusive !== false || !isUUID(item.publicationVersion) || !item.templateVersion ||
+    if (!item || (tierId==='custom' && item.offerHash!==offerHash) || item.exclusive !== false || !isUUID(item.publicationVersion) || !item.templateVersion ||
         !Number.isSafeInteger(item.licenseVersion) || item.licenseVersion < 1 || !item.agreement?.trim() ||
         !isCheckoutAmount(item.priceCents) || !Array.isArray(item.delivery) || !item.delivery.length ||
         !Array.isArray(item.assets) || new Set(item.delivery).size !== item.delivery.length) {
@@ -155,7 +165,7 @@ function buildItems(cart: CartItem[], source: QuoteSources): QuoteItem[] {
     });
     // Copy known fields only. Private storage keys and mutable catalog data never enter a quote.
     return {
-      beatId, tierId, title: item.title, publicationVersion: item.publicationVersion,
+      beatId, tierId, ...(offerHash?{offerHash}:{}), title: item.title, publicationVersion: item.publicationVersion,
       licenseName: item.licenseName, licenseVersion: item.licenseVersion, templateVersion: item.templateVersion,
       agreement: item.agreement, exclusive: false, priceCents: item.priceCents,
       delivery: [...item.delivery], assets
@@ -176,7 +186,8 @@ function buildItems(cart: CartItem[], source: QuoteSources): QuoteItem[] {
 }
 
 export function publicQuote(quote: QuoteSnapshot) {
-  return { ...quote, items: quote.items.map(({ assets: _assets, ...item }) => item) };
+  const {welcomeCouponHash: _coupon,...visible}=quote;
+  return { ...visible, items: quote.items.map(({ assets: _assets, offerHash: _hash, ...item }) => item) };
 }
 
 export function paymentObservation(attempt: PaymentAttempt, transaction: VerifiedTransaction, now: Date, expectedDomain: PaystackDomain): PaymentObservation {
@@ -220,25 +231,44 @@ export function createCheckoutService(deps: CheckoutDependencies) {
   return {
     async quote(shopperHash: string, input: unknown) {
       await requireSales();
-      const cart = parseCart(input);
+      const cart = await parseCart(input);
       if (deps.allowedBuyerEmail && cart.buyer.email !== deps.allowedBuyerEmail) {
         throw new CheckoutError('Use the designated test buyer email for this checkout.', 403);
       }
-      const intentHash = await hash(JSON.stringify({ items: cart.items, buyer: cart.buyer }));
+      if(cart.couponHash&&!deps.welcomeCoupons)throw new CheckoutError('Welcome coupons are currently unavailable.',409);
+      const intentHash = await hash(JSON.stringify({ items: cart.items, buyer: cart.buyer, coupon:cart.couponHash }));
       const prior = await db.quoteForIntent(shopperHash, cart.intentId, intentHash);
       if (prior) return publicQuote(prior);
+      if(cart.couponHash&&!await db.canUseWelcomeCoupon?.(cart.buyer.email,cart.couponHash))
+        throw new CheckoutError('This welcome coupon is unavailable for the purchase email.',409);
       if (!Number.isSafeInteger(deps.quoteLifetimeSeconds) || deps.quoteLifetimeSeconds < 60 || deps.quoteLifetimeSeconds > 3600) {
         throw new CheckoutError('Checkout quote expiry is not configured.', 503);
       }
       const sources = await db.quoteSources(cart.items);
       if (!sources) throw new CheckoutError('Approved checkout pricing or terms are unavailable.', 503);
-      const lines = buildItems(cart.items, sources);
+      let lines = buildItems(cart.items, sources);
+      let welcomeDiscountCents=0;
+      if(cart.couponHash){
+        let runningNet=0;
+        lines=lines.map(line=>{
+          runningNet+=line.totalCents;
+          const accumulated=Math.round(runningNet/4);
+          const discount=accumulated-welcomeDiscountCents;
+          welcomeDiscountCents=accumulated;
+          return {...line,discountCents:line.discountCents+discount,totalCents:line.totalCents-discount};
+        });
+        if(!welcomeDiscountCents||lines.some(line=>line.totalCents<=0))
+          throw new CheckoutError('This cart is too small for the welcome coupon.');
+      }
       if (deps.kesRate && sources.currency !== 'USD') throw new CheckoutError('USD pricing is unavailable.', 503);
-      const pricing = deps.kesRate ? convertToKes(lines, await deps.kesRate(now())) : { currency: sources.currency, items: lines };
+      const converted = deps.kesRate ? convertToKes(lines, await deps.kesRate(now())) : undefined;
+      const pricing = converted ? {...converted,fx:{...converted.fx,...(cart.couponHash?{welcomeDiscountCents}:{})}}
+        : { currency: sources.currency, items: lines, ...(cart.couponHash?{welcomeDiscountCents}:{}) };
       const { items } = pricing;
       const created = now();
       const quote = {
         id: crypto.randomUUID(), buyer: cart.buyer, pricingVersion: sources.pricingVersion, ...pricing,
+        ...(cart.couponHash?{welcomeCouponHash:cart.couponHash}:{}),
         subtotalCents: items.reduce((sum, item) => sum + item.priceCents, 0),
         discountCents: items.reduce((sum, item) => sum + item.discountCents, 0),
         totalCents: items.reduce((sum, item) => sum + item.totalCents, 0),

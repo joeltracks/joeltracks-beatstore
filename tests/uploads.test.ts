@@ -18,6 +18,7 @@ class Drafts implements UploadRepository {
   async transition(_hash:string,id:string,action:string,data:Record<string,unknown>={}){this.check();const a=this.assets.get(id);if(!a)return false;if(action==='start'){a.multipart_id=String(data.uploadId);a.status='uploading';}else if(action==='claim'){if(a.status!=='uploading')return false;a.status='verifying';}else if(action==='finish'){for(const b of this.assets.values())if(b.beat_id===a.beat_id&&b.kind===a.kind)b.is_current=false;a.status='ready';a.final_key=String(data.finalKey);a.is_current=true;}else if(action==='remove')a.is_current=false;else if(action==='retry')a.status='uploading';else if(action==='fail')a.status='failed';else if(action==='abort'){if(a.status==='ready'||a.status==='verifying')return false;a.status='aborted';}return true;}
 }
 class Objects implements UploadStorage {
+  async excerpt(key:string){return this.objects.get(key)!;}
   writes=0;objects=new Map<string,Uint8Array>();uploads=new Map<string,Map<number,Uint8Array>>();failCopy=false;duringVerify:undefined|(()=>void);
   async create(key:string){this.writes++;this.uploads.set(key,new Map());return 'multipart-id';}
   async sign(key:string,_id:string,n:number){return 'https://r2.example/'+key+'?partNumber='+n;}
@@ -29,11 +30,11 @@ class Objects implements UploadStorage {
   async remove(key:string){this.objects.delete(key);}
   async abort(key:string){this.uploads.delete(key);}
 }
-function fixture(){
+function fixture(publicationStorage?:import('../server/publications.ts').PublicationStorage,publicationRepository?:import('../server/publications.ts').PublicationRepository){
   const drafts=new Drafts(),objects=new Objects();let mfa=true;let session=true;
   const auth:SellerAuth={async login(){throw Error('Not used');},async inspect(){return {tokens:{accessToken:'test',refreshToken:'test'},identity:{id:'owner',email:'joeltracks2000@gmail.com',confirmed:true,aal:mfa?'aal2':'aal1',authSessionId:'auth-session'},factors:[{id:'factor',verified:true}]};},async enroll(){throw Error('Not used');},async verify(){throw Error('Not used');},async logout(){}};
   const db:SellerRepository={async rate(){return true;},async create(){return true;},async acquire(h){return h===ownerHash&&session?{payload:payload,userId:'owner',authSessionId:'auth-session',mfa}:null;},async save(){return true;},async revoke(){session=false;},async overview(){return {paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]};}};
-  const app=createApp({sellerAuth:auth,sellerRepository:db,uploadRepository:drafts,uploadStorage:objects});
+  const app=createApp({sellerAuth:auth,sellerRepository:db,uploadRepository:drafts,uploadStorage:objects,publicationStorage,publicationRepository});
   return {app,drafts,objects,setMfa:(value:boolean)=>{mfa=value;}};
 }
 import {seal} from '../server/security.ts';
@@ -47,6 +48,104 @@ async function finish(f:ReturnType<typeof fixture>,upload:Awaited<ReturnType<typ
 
 test('anonymous, password-only and cross-origin callers cannot create uploads',async()=>{const f=fixture();assert.equal((await f.app.fetch(req('beats',{},''),env)).status,401);f.setMfa(false);assert.equal((await f.app.fetch(req('beats',{}),env)).status,403);assert.equal((await f.app.fetch(req('beats',{},cookie,'https://evil.example'),env)).status,403);assert.equal(f.objects.writes,0);});
 test('file policy rejects empty, oversized, wrong-extension and unsafe filenames',()=>{for(const value of [{kind:'mp3',filename:'a.wav',size:10,sha256:'a'.repeat(64)},{kind:'mp3',filename:'../a.mp3',size:10,sha256:'a'.repeat(64)},{kind:'stems',filename:'a.zip',size:uploadLimits.stems+1,sha256:'a'.repeat(64)},{kind:'cover',filename:'a.svg',size:10,sha256:'a'.repeat(64)},{kind:'mp3',filename:'a.mp3',size:0,sha256:'a'.repeat(64)},null])assert.throws(()=>validateFile(value),UploadError);assert.throws(()=>validateBeat({title:'x',genre:'Other',bpm:90,key:'',tags:[]}),UploadError);});
+test('only the authenticated seller gets a signed image for the current verified cover',async()=>{
+  const signed:string[]=[];
+  const f=fixture({async inspect(){throw Error('Unused');},async sign(media){
+    signed.push(media.key+' '+media.contentType);
+    return 'https://r2.example/signed-cover';
+  }});
+  const audio=await start(f);
+  await finish(f,audio);
+  const id=crypto.randomUUID();
+  const cover:Asset={...audio.asset,id,kind:'cover',filename:'art.jpeg',content_type:'image/jpeg',final_key:'beats/'+audio.beatId+'/'+id};
+  f.drafts.assets.set(id,cover);
+  assert.equal((await f.app.fetch(req('beats',undefined,''),env)).status,401);
+  f.setMfa(false);
+  assert.equal((await f.app.fetch(req('beats'),env)).status,403);
+  assert.equal(signed.length,0);
+  f.setMfa(true);
+  const response=await f.app.fetch(req('beats'),env);
+  assert.match(response.headers.get('cache-control')||'',/private, no-store/);
+  assert.equal((await response.json()).beats[0].coverUrl,'https://r2.example/signed-cover');
+  assert.deepEqual(signed,[cover.final_key+' image/jpeg']);
+  for(const change of [{is_current:false},{status:'uploading'},{filename:'unsafe.svg'}]){
+    f.drafts.assets.set(id,{...cover,...change});
+    assert.equal((await (await f.app.fetch(req('beats'),env)).json()).beats[0].coverUrl,null);
+  }
+  assert.equal(signed.length,1);
+});
+test('analysis reads only current verified MP3s with MFA and applies just the reviewed fields',async()=>{
+  const f=fixture(),a=await start(f),url='assets/'+a.id+'/analysis';
+  assert.equal((await f.app.fetch(req(url),env)).status,404);
+  await finish(f,a);
+  const edit='beats/'+a.beatId+'/analysis',payload={before:{key:'C min',bpm:88},audioId:a.id,bpm:100,live:false};
+  f.setMfa(false);
+  assert.equal((await f.app.fetch(req(url),env)).status,403);
+  assert.equal((await f.app.fetch(req(edit,payload),env)).status,403);
+  f.setMfa(true);
+  const audio=await f.app.fetch(req(url),env);
+  assert.equal(await audio.text(),'ID3fixture');
+  assert.match(audio.headers.get('cache-control')||'',/no-store/);
+  assert.equal(f.drafts.beats.get(a.beatId)?.bpm,88);
+  assert.equal((await f.app.fetch(req(edit,{...payload,audioId:crypto.randomUUID()}),env)).status,409);
+  assert.equal((await f.app.fetch(req(edit,{...payload,title:'Unexpected'}),env)).status,200);
+  assert.deepEqual(f.drafts.beats.get(a.beatId),{bpm:100,key:'C min',title:'Private test draft',genre:'R&B Beats',tags:['soulful']});
+  assert.equal((await f.app.fetch(req(edit,payload),env)).status,409);
+  a.asset.kind='wav';
+  assert.equal((await f.app.fetch(req(url),env)).status,404);
+});
+
+test('reviewed storefront changes require a clean matching version and preserve the rest of the snapshot',async()=>{
+  const version=crypto.randomUUID(),published:unknown[]=[];
+  let needsUpdate=true;
+  const storage={async inspect(){return 90;},async sign(){return '';}};
+  const repo:import('../server/publications.ts').PublicationRepository={
+    async states(){return {[a.beatId]:{version,isPublished:true,needsUpdate}};},
+    async candidate(){return {mp3:a.asset,cover:null,previousVersion:version,snapshot:{...f.drafts.beats.get(a.beatId),assets:{mp3:a.id}}};},
+    async publish(_h,_id,snapshot){published.push(snapshot);},async catalog(){return [];},async media(){return null;},async unpublish(){}
+  };
+  const f=fixture(storage,repo),a=await start(f);await finish(f,a);
+  const edit='beats/'+a.beatId+'/analysis',payload={before:{key:'C min',bpm:88},audioId:a.id,key:'G major',live:true,version};
+  assert.equal((await f.app.fetch(req(edit,payload),env)).status,409);
+  needsUpdate=false;
+  assert.equal((await f.app.fetch(req(edit,{...payload,version:crypto.randomUUID()}),env)).status,409);
+  assert.equal(f.drafts.beats.get(a.beatId)?.key,'C min');
+  assert.equal((await f.app.fetch(req(edit,payload),env)).status,200);
+  assert.deepEqual(published,[{key:'G major',bpm:88,title:'Private test draft',genre:'R&B Beats',tags:['soulful'],assets:{mp3:a.id}}]);
+});
+
+test('the server rejects duplicate audio on the same or another beat before allocating R2 storage',async()=>{
+  const f=fixture(),original=await start(f);
+  const other=crypto.randomUUID();
+  f.drafts.beats.set(other,{...f.drafts.beats.get(original.beatId)!,title:'Another beat'});
+  const copy={kind:'mp3',filename:'different-name.mp3',size:original.bytes.length,sha256:sha(original.bytes)};
+  async function blocked(id:string,pending:boolean){
+    const response=await f.app.fetch(req('beats/'+id+'/uploads',copy),env);
+    assert.equal(response.status,409);
+    assert.deepEqual((await response.json()).duplicateBeat,{id:original.beatId,title:'Private test draft',pending});
+    assert.equal(f.objects.writes,1);
+    assert(![...f.drafts.assets.values()].some(a=>a.status==='initializing'));
+  }
+  await blocked(other,true);
+  assert.equal((await finish(f,original)).status,200);
+  await blocked(other,false);
+  await blocked(original.beatId,false);
+  assert.equal(original.asset.is_current,true);
+  const newContent={...copy,sha256:sha(Buffer.from('ID3another'))};
+  assert.equal((await f.app.fetch(req('beats/'+other+'/uploads',newContent),env)).status,200);
+});
+test('covers can be shared across beats and inactive uploads do not block a new transfer',async()=>{
+  const f=fixture(),original=await start(f);
+  const other=crypto.randomUUID();
+  f.drafts.beats.set(other,{...f.drafts.beats.get(original.beatId)!});
+  original.asset.expires_at=new Date(0).toISOString();
+  const copy={kind:'mp3',filename:'file.mp3',size:original.bytes.length,sha256:sha(original.bytes)};
+  assert.equal((await f.app.fetch(req('beats/'+other+'/uploads',copy),env)).status,200);
+  const cover={...copy,kind:'cover',filename:'art.jpg'};
+  for(const id of [original.beatId,other]){
+    assert.equal((await f.app.fetch(req('beats/'+id+'/uploads',cover),env)).status,200);
+  }
+});
 test('selected and incomplete files do not enable any license package',async()=>{const f=fixture(),a=await start(f);const before=await f.app.fetch(req('beats'),env);assert.deepEqual((await before.json()).beats[0].fileAvailability,{mp3:false,wav:false,stems:false});const result=await f.app.fetch(req('uploads/'+a.id+'/complete',{}),env);assert.equal(result.status,409);assert.equal(f.drafts.assets.get(a.id)!.status,'uploading');});
 test('verified multipart files alone become current; no object key leaks in list/status',async()=>{const f=fixture(),a=await start(f);assert.equal((await finish(f,a)).status,200);const r=await f.app.fetch(req('beats'),env),text=await r.text();assert(!text.includes('staging/')&&!text.includes('beats/'));assert.deepEqual(JSON.parse(text).beats[0].fileAvailability,{mp3:true,wav:false,stems:false});assert.equal(f.objects.objects.has(a.asset.staging_key),false);assert.equal((await f.app.fetch(req('uploads/'+a.id+'/complete',{}),env)).status,200);});
 test('corrupted bytes and format spoofing fail verification and never activate a tier',async()=>{for(const bytes of [Buffer.from('WRONGbytes'),Buffer.from('ID3fixture')]){const f=fixture(),a=await start(f,bytes);if(bytes.toString().startsWith('ID3'))a.bytes=Buffer.from('ID3altered');assert.equal((await finish(f,a)).status,400);assert.equal(f.drafts.assets.get(a.id)!.status,'failed');assert.equal(f.drafts.assets.get(a.id)!.is_current,false);}});

@@ -46,6 +46,7 @@ export function createUploadRepository(url:string,key:string):UploadRepository {
 }
 export interface UploadPart {part:number;etag:string;size:number;}
 export interface UploadStorage {
+  excerpt?(key:string):Promise<Uint8Array>;
   create(key:string,type:string):Promise<string>;
   sign(key:string,uploadId:string,part:number,size:number):Promise<string>;
   parts(key:string,uploadId:string):Promise<UploadPart[]>;
@@ -60,6 +61,11 @@ export function createUploadStorage(accountId:string,accessKeyId:string,secretAc
   const s3=new S3Client({region:'auto',endpoint:localEndpoint||`https://${accountId}.r2.cloudflarestorage.com`,forcePathStyle:true,credentials:{accessKeyId,secretAccessKey},requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',maxAttempts:2});
   const bucket='joeltracks-private';
   return {
+    async excerpt(key){
+      const response=await s3.send(new GetObjectCommand({Bucket:bucket,Key:key,Range:'bytes=0-3145727'}),{abortSignal:AbortSignal.timeout(20000)});
+      if(!response.Body||!response.ContentLength||response.ContentLength>3145728)throw new UploadError('Audio excerpt unavailable.',502);
+      return response.Body.transformToByteArray();
+    },
     async create(key,type){const r=await s3.send(new CreateMultipartUploadCommand({Bucket:bucket,Key:key,ContentType:type}));if(!r.UploadId)throw new Error('UPLOAD_CREATION_FAILED');return r.UploadId;},
     sign:(key,id,part,size)=>getSignedUrl(s3,new UploadPartCommand({Bucket:bucket,Key:key,UploadId:id,PartNumber:part,ContentLength:size}),{expiresIn:600}),
     async parts(key,id){const r=await s3.send(new ListPartsCommand({Bucket:bucket,Key:key,UploadId:id}));if(r.IsTruncated)throw new UploadError('Unexpected multipart manifest.',409);return (r.Parts||[]).map(p=>({part:p.PartNumber!,etag:p.ETag!,size:p.Size!}));},
