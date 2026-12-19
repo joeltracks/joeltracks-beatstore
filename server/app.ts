@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { reportError } from './report-error.ts';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { registerSellerRoutes, type SellerDependencies } from './seller-routes.ts';
@@ -135,7 +136,8 @@ export function createApp(dependencies: Dependencies = {}) {
     }
     await next();
   });
-  app.onError((_error, c) => {
+  app.onError((error, c) => {
+    reportError(error);
     console.error(JSON.stringify({ event: 'access_api_error', path: c.req.path }));
     return c.json({ error: 'This service is temporarily unavailable. Please try again or contact JT.' }, 503);
   });

@@ -1,3 +1,4 @@
+import { monitorApi } from '../server/monitoring.ts';
 import { createApp, type Bindings } from '../server/app.ts';
 import { createStagingHandler } from '../server/vercel-staging.ts';
 import { createProductionHandler } from '../server/vercel-production.ts';
@@ -15,6 +16,6 @@ const env: Bindings = {
 const handler = createStagingHandler(process.env) ?? createProductionHandler(process.env, env);
 export default {
   fetch(request: Request) {
-    return handler ? handler(request) : app.fetch(request, env);
+    return monitorApi(() => handler ? handler(request) : app.fetch(request, env));
   }
 };
