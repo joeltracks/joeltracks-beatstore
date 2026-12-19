@@ -98,22 +98,24 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
  app.post('/api/search-demand',async c=>{
   if(!hasAnalyticsConsent(c))return c.body(null,204);
   const data=await c.req.json();
-  if(!data||!validId(data.id)||(data.kind!=='search'&&data.kind!=='tag')||!searchDemandGenres.includes(data.genre)||typeof data.noResults!=='boolean')
+  if(!data||!validId(data.id)||(data.kind!=='search'&&data.kind!=='tag')||!searchDemandGenres.includes(data.genre)||typeof data.noResults!=='boolean'||
+    (data.played!==undefined&&(typeof data.played!=='boolean'||(data.played&&(data.kind!=='search'||data.noResults)))))
     return c.json({error:'Invalid search event.'},400);
   const term=normalizeSearchDemandTerm(data.term);
   if(!term||!dashboardConfigured(c.env,d))return c.body(null,204);
   const db=dashboardRepository(c.env,d);
-  try{await db.recordSearchDemand?.({id:data.id,kind:data.kind,term,genre:data.genre,noResults:data.kind==='search'&&data.noResults});}
+  try{await db.recordSearchDemand?.({id:data.id,kind:data.kind,term,genre:data.genre,...(data.played===undefined?{}:{played:data.played}),noResults:data.kind==='search'&&data.noResults});}
   catch(error){if(!(error instanceof UploadError&&error.status===503))throw error;}
   return c.body(null,204);
  });
  app.post('/api/preview-listening',async c=>{
   if(!hasAnalyticsConsent(c))return c.body(null,204);
   const data=await c.req.json();
-  if(!data||!validId(data.id)||!validId(data.beatId)||typeof data.reached30!=='boolean'||typeof data.completed!=='boolean')
+  if(!data||!validId(data.id)||!validId(data.beatId)||typeof data.reached30!=='boolean'||typeof data.completed!=='boolean'||
+    (data.depth!==undefined&&(!Number.isInteger(data.depth)||data.depth<0||data.depth>5||(data.depth===5)!==data.completed)))
     return c.json({error:'Invalid listening event.'},400);
   if(!dashboardConfigured(c.env,d))return c.body(null,204);
-  try{await dashboardRepository(c.env,d).previewListening?.({id:data.id,beatId:data.beatId,reached30:data.reached30,completed:data.completed});}
+  try{await dashboardRepository(c.env,d).previewListening?.({id:data.id,beatId:data.beatId,...(data.depth===undefined?{}:{depth:data.depth}),reached30:data.reached30,completed:data.completed});}
   catch(error){if(!(error instanceof UploadError&&error.status===503))throw error;}
   return c.body(null,204);
  });

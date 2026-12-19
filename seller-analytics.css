@@ -86,3 +86,32 @@
   .seller-analytics-segments button:active {transform:none}
   .seller-beat-rank > svg,.seller-trend-bar > span {transition:none}
 }
+
+.seller-analytics-panel .metric-info {
+  display:inline-grid; place-items:center; width:28px; height:28px; vertical-align:middle;
+  background:none; color:var(--muted); border:0; padding:0; cursor:help;
+}
+.metric-info > span {display:grid;place-items:center;width:16px;height:16px;border:1px solid currentColor;border-radius:50%;font:600 11px/1 system-ui}
+.metric-info:is(:hover,:focus-visible,[aria-expanded=true]) {color:var(--accent)}
+.metric-tip {
+  position:fixed; inset:auto; margin:0; width:min(19rem,calc(100vw - 24px)); padding:var(--space-4);
+  color:var(--ink); background:var(--bg); border:1px solid var(--line);
+  border-radius:var(--radius-md); font-size:var(--text-small); line-height:1.55;
+}
+.seller-demand-ranks small {display:block;font-size:inherit}
+.seller-demand-ranks li {flex-wrap:wrap}
+.seller-listening-summary dl + h3 {margin-top:var(--space-5)}
+.retention-chart {
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:relative;
+  margin:3rem 0 4rem;height:clamp(96px,15vw,150px);color:var(--accent);
+  background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%);
+}
+.retention-chart svg {position:absolute;left:8.333%;width:83.333%;height:100%;overflow:visible}
+.retention-chart polygon {fill:currentColor;opacity:.09}
+.retention-chart polyline {fill:none;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke}
+.retention-stage {position:relative;text-align:center;font-size:clamp(.6875rem,1.5vw,.875rem);font-variant-numeric:tabular-nums}
+.retention-stage::before {content:'';position:absolute;bottom:var(--heard);left:50%;transform:translate(-50%,50%);width:8px;height:8px;background:currentColor;border-radius:50%}
+.retention-stage strong {position:absolute;bottom:calc(var(--heard) + 9px);inset-inline:0;color:var(--ink)}
+.retention-stage > span,.retention-stage small {display:block;position:relative;top:calc(100% + 12px);color:var(--muted);font-size:inherit}
+.retention-stage:hover {background:color-mix(in srgb,currentColor 8%,transparent)}
+.retention-stage:hover strong,.retention-stage:hover small {color:inherit}

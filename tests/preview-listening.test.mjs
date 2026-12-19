@@ -28,19 +28,19 @@ function fixture(duration=60){
 test('listening tracks actual distinct audio with pause, resume and replay',()=>{
   const f=fixture();
   f.play();f.advance(20);f.pause();f.play();f.advance(10);f.advance(30);f.finish();
-  assert.deepEqual(f.events,[
-    {id:'1',beatId:'beat',reached30:false,completed:false},
-    {id:'1',beatId:'beat',reached30:true,completed:false},
-    {id:'1',beatId:'beat',reached30:true,completed:true}
+  assert.deepEqual(f.events.map(e=>[e.id,e.depth,e.reached30,e.completed]),[
+    ['1',0,false,false],['1',2,false,false],['1',3,true,false],
+    ['1',4,true,false],['1',5,true,true]
   ]);
   f.seek(0);f.play();
-  assert.deepEqual(f.events.at(-1),{id:'2',beatId:'beat',reached30:false,completed:false});
+  assert.deepEqual(f.events.at(-1),{id:'2',beatId:'beat',depth:0,reached30:false,completed:false});
 });
 
 test('skipping near the end and replaying the same section do not inflate milestones',()=>{
   const f=fixture();
   f.play();f.advance(20);f.seek(0);f.advance(20);f.seek(58);f.advance(2);f.finish();
-  assert.deepEqual(f.events,[{id:'1',beatId:'beat',reached30:false,completed:false}]);
+  assert.deepEqual(f.events.map(e=>e.depth),[0,2]); // distinct time only
+  assert.deepEqual(f.events.slice(0,1),[{id:'1',beatId:'beat',depth:0,reached30:false,completed:false}]);
 });
 
 test('consent starts counting from the current position and withdrawal stops recording',()=>{
@@ -48,13 +48,41 @@ test('consent starts counting from the current position and withdrawal stops rec
   f.consent(false);f.play();f.advance(25);
   assert.deepEqual(f.events,[]);
   f.consent(true);f.advance(10);
-  assert.equal(f.events.length,1);
+  assert.equal(f.events.length,2);
   f.consent(false);f.advance(25);f.finish();
-  assert.deepEqual(f.events,[{id:'1',beatId:'beat',reached30:false,completed:false}]);
+  assert.deepEqual(f.events.map(e=>e.depth),[0,1]);
 });
 
 test('a short preview can finish without reaching 30 seconds',()=>{
   const f=fixture(20);
   f.play();f.advance(20);f.finish();
-  assert.deepEqual(f.events.at(-1),{id:'1',beatId:'beat',reached30:false,completed:true});
+  assert.deepEqual(f.events.at(-1),{id:'1',beatId:'beat',depth:5,reached30:false,completed:true});
+});
+
+test('search conversion requires a result click followed by playback and counts once',()=>{
+  const events=[],handlers={};
+  const ctx=vm.createContext({
+    document:{addEventListener:(key,fn,capture)=>{handlers[capture?'capture':key]=fn;}},
+    window:{addEventListener(){}},audio:{paused:true,addEventListener:(key,fn)=>{handlers[key]=fn;}},
+    route:()=>'store',hasOptionalCookieConsent:()=>true,matchingTracks:()=>[{id:'beat'}],
+    catalogStatus:'ready',genre:'All beats',query:'Keys',tag:'',activeTrack:'beat',sourceURL:'url',
+    crypto:{randomUUID:()=>String(events.length)},setTimeout:()=>1,clearTimeout(){},
+    fetch:async (_,opts)=>events.push(JSON.parse(opts.body))
+  });
+  vm.runInContext(source.slice(source.indexOf('const searchDemandCategory='),source.indexOf('function customOfferForm')),ctx);
+  const play=()=>handlers.capture({target:{closest:()=>({dataset:{id:'beat'},closest:()=>true})}});
+  handlers.input({target:{id:'search'}});
+  play(); // quick click before the debounce
+  assert.equal(events.length,1);
+  handlers.error();handlers.playing(); // failed request followed by autoplay
+  assert.equal(events.length,1);
+  play();handlers.playing();play();handlers.playing();
+  assert.deepEqual(events.map(e=>[e.id,e.played]),[['0',false],['0',true]]);
+  ctx.query='Piano';
+  handlers.keydown({target:{id:'search'},key:'Enter'});
+  handlers.playing();
+  assert.equal(events.length,3);
+  play();ctx.hasOptionalCookieConsent=()=>false;
+  handlers['jt:cookie-consent']();handlers.playing();
+  assert.equal(events.length,3);
 });

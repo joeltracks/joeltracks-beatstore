@@ -16,7 +16,7 @@ let previewListening;
 function sendPreviewListening(run){
   fetch('/api/preview-listening',{
     method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({id:run.id,beatId:run.beatId,reached30:run.reached30,completed:run.completed})
+    body:JSON.stringify({id:run.id,beatId:run.beatId,depth:run.depth,reached30:run.reached30,completed:run.completed})
   }).catch(()=>{});
 }
 
@@ -39,7 +39,7 @@ function canRecordListening(){
 function startPreviewListening(){
   if(!canRecordListening()){previewListening=undefined;return;}
   if(!previewListening||previewListening.beatId!==activeTrack||previewListening.url!==sourceURL||previewListening.ended){
-    previewListening={id:crypto.randomUUID(),beatId:activeTrack,url:sourceURL,ranges:[],reached30:false,completed:false,ended:false};
+    previewListening={id:crypto.randomUUID(),beatId:activeTrack,url:sourceURL,ranges:[],depth:0,reached30:false,completed:false,ended:false};
     globalThis.jtEvent?.('beat_played',{beat_id:activeTrack,category:beat(activeTrack)?.genre});
     sendPreviewListening(previewListening);
   }
@@ -59,9 +59,11 @@ function samplePreviewListening(ended=false){
   const listened=run.ranges.reduce((sum,[start,end])=>sum+end-start,0);
   const reached30=listened>=30;
   const completed=ended&&Number.isFinite(audio.duration)&&audio.duration>0&&listened>=audio.duration*.95;
+  const depth=completed?5:[.1,.25,.5,.75].filter(fraction=>audio.duration>0&&listened>=audio.duration*fraction).length;
   run.listened=listened;
   if(ended)globalThis.jtEvent?.('beat_finished',{beat_id:run.beatId,listened_seconds:Math.round(listened),completed});
-  if(reached30!==run.reached30||completed){
+  if(reached30!==run.reached30||depth>run.depth){
+    run.depth=Math.max(run.depth,depth);
     run.reached30=reached30;run.completed=completed;
     sendPreviewListening(run);
   }
@@ -88,7 +90,14 @@ document.addEventListener('jt:cookie-consent',()=>{
 
 const searchDemandCategory={'All beats':'all','R&B Beats':'rnb','Afro Beats':'afro','Trap Beats':'trap'};
 const recentSearchDemand=new Map();
-let pendingSearchDemand;
+let pendingSearchDemand, activeSearch, resultPlay;
+
+function sendSearchOutcome(event){
+  fetch('/api/search-demand',{
+    method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(event)
+  }).catch(()=>{});
+}
 
 function recordSearchDemand(kind,value){
   if(!hasOptionalCookieConsent()||route()!=='store'||!['ready','empty'].includes(catalogStatus)||document.hidden||!crypto.randomUUID)return;
@@ -100,25 +109,59 @@ function recordSearchDemand(kind,value){
   const noResults=kind==='search'&&matchingTracks().length===0;
   const key=JSON.stringify([kind,term,category,noResults]);
   const now=Date.now();
-  for(const [entry,time] of recentSearchDemand)if(now-time>=30000)recentSearchDemand.delete(entry);
-  if(recentSearchDemand.has(key)||recentSearchDemand.size>=150)return;
-  recentSearchDemand.set(key,now);
-  fetch('/api/search-demand',{
-    method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({id:crypto.randomUUID(),kind,term,genre:category,noResults})
-  }).catch(()=>{});
+  for(const [entry,receipt] of recentSearchDemand)if(now-receipt.time>=30000)recentSearchDemand.delete(entry);
+  let receipt=recentSearchDemand.get(key);
+  if(!receipt){
+    if(recentSearchDemand.size>=150)return;
+    receipt={time:now,event:{id:crypto.randomUUID(),kind,term,genre:category,noResults,played:false}};
+    recentSearchDemand.set(key,receipt);
+    sendSearchOutcome(receipt.event);
+  }
+  if(kind==='search')activeSearch={receipt,query:value,tag};
 }
+
+// Capture only a deliberate library result play, before playBeat changes the audio source.
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-action="play"]');
+  if(!button)return;
+  resultPlay=undefined;
+  if(!button.closest('#results')||route()!=='store'||!hasOptionalCookieConsent()||!query.trim())return;
+  const id=button.dataset.id;
+  if(activeTrack===id&&sourceURL&&!audio.paused)return;
+  if(pendingSearchDemand){
+    clearTimeout(pendingSearchDemand);pendingSearchDemand=undefined;
+    recordSearchDemand('search',query);
+  }
+  if(!activeSearch||activeSearch.query!==query||activeSearch.tag!==tag)return;
+  const {event:search,time}=activeSearch.receipt;
+  if(search.played||search.noResults||search.genre!==searchDemandCategory[genre]||Date.now()-time>=600000)return;
+  if(matchingTracks().some(track=>track.id===id))resultPlay={id,search,at:Date.now()};
+},true);
+audio.addEventListener('playing',()=>{
+  const intent=resultPlay;
+  resultPlay=undefined;
+  if(!intent||intent.id!==activeTrack||intent.search!==activeSearch?.receipt.event||
+    !hasOptionalCookieConsent()||route()!=='store'||Date.now()-intent.at>15000)return;
+  intent.search.played=true;
+  sendSearchOutcome(intent.search);
+});
+audio.addEventListener('error',()=>{resultPlay=undefined;});
+window.addEventListener('hashchange',()=>{
+  activeSearch=resultPlay=undefined;
+  clearTimeout(pendingSearchDemand);pendingSearchDemand=undefined;
+});
 
 document.addEventListener('input',event=>{
   if(event.target.id!=='search')return;
-  clearTimeout(pendingSearchDemand);
+  activeSearch=resultPlay=undefined;
+  clearTimeout(pendingSearchDemand);pendingSearchDemand=undefined;
   if(event.isComposing||!hasOptionalCookieConsent()||!query.trim())return;
   const term=query;
-  pendingSearchDemand=setTimeout(()=>{if(query===term)recordSearchDemand('search',term);},1200);
+  pendingSearchDemand=setTimeout(()=>{pendingSearchDemand=undefined;if(query===term)recordSearchDemand('search',term);},1200);
 });
 document.addEventListener('keydown',event=>{
   if(event.target.id!=='search'||event.key!=='Enter'||event.isComposing)return;
-  clearTimeout(pendingSearchDemand);
+  clearTimeout(pendingSearchDemand);pendingSearchDemand=undefined;
   recordSearchDemand('search',query);
 });
 document.addEventListener('click',event=>{
@@ -126,9 +169,9 @@ document.addEventListener('click',event=>{
   if(button&&button.dataset.id===tag)recordSearchDemand('tag',tag);
 });
 document.addEventListener('jt:cookie-consent',()=>{
-  if(!hasOptionalCookieConsent()){clearTimeout(pendingSearchDemand);recentSearchDemand.clear();}
+  if(!hasOptionalCookieConsent()){clearTimeout(pendingSearchDemand);pendingSearchDemand=undefined;recentSearchDemand.clear();activeSearch=resultPlay=undefined;}
 });
-window.addEventListener('hashchange',()=>clearTimeout(pendingSearchDemand));
+
 
 function customOfferForm(id){
   const track=beat(id);

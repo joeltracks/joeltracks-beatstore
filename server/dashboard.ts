@@ -5,8 +5,8 @@ export const licenseIds=['basic','premium','unlimited','custom'] as const;
 export const featureLabels=['Featured beat','Beat of the month','Top played','Top seller'];
 export const searchDemandGenres=['all','rnb','afro','trap'] as const;
 export type SearchDemandGenre=typeof searchDemandGenres[number];
-export type SearchDemandEvent={id:string;kind:'search'|'tag';term:string;genre:SearchDemandGenre;noResults:boolean};
-export type PreviewListeningEvent={id:string;beatId:string;reached30:boolean;completed:boolean};
+export type SearchDemandEvent={id:string;kind:'search'|'tag';term:string;genre:SearchDemandGenre;noResults:boolean;played?:boolean};
+export type PreviewListeningEvent={id:string;beatId:string;reached30:boolean;completed:boolean;depth?:number};
 export interface DashboardRepository{
   data(hash:string):Promise<unknown>;settings():Promise<unknown>;
   saveSetting(hash:string,key:string,value:unknown,version:number):Promise<unknown>;
@@ -33,9 +33,9 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     if(error.message.includes('VERSION_CHANGED'))throw new UploadError('This record changed in another tab. Refresh and review it before saving.',409);
     if(error.message.includes('NOT_PUBLISHED'))throw new UploadError('Choose a currently published beat.',400);
     if(error.message.includes('RATE_LIMIT'))throw new UploadError('Too many requests. Please try again later.',429);
-    if(error.code==='PGRST202'&&['jt_record_search_demand','jt_seller_search_demand'].includes(name))
+    if(error.code==='PGRST202'&&['jt_record_search_outcome','jt_record_search_demand','jt_seller_search_demand'].includes(name))
       throw new UploadError('Search demand tracking has not been activated.',503);
-    if(error.code==='PGRST202'&&['jt_record_preview_listening','jt_seller_beat_trends'].includes(name))
+    if(error.code==='PGRST202'&&['jt_record_preview_depth','jt_record_preview_listening','jt_seller_beat_trends'].includes(name))
       throw new UploadError('Beat trends and listening depth have not been activated.',503);
     throw new Error('DASHBOARD_DATABASE_UNAVAILABLE');}return data as T;}
   return{data:hash=>rpc('jt_seller_dashboard',{p_hash:hash}),settings:()=>rpc('jt_store_settings'),
@@ -49,9 +49,9 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     updateOffer:(hash,id,data,version)=>rpc('jt_issue_proposal',{p_hash:hash,p_id:id,p_data:data,p_version:version}),
     seen:(hash,kind)=>rpc('jt_dashboard_seen',{p_hash:hash,p_kind:kind}),
     event:(id,beatId,kind)=>rpc('jt_record_beat_activity',{p_id:id,p_beat:beatId,p_kind:kind}),
-    recordSearchDemand:event=>rpc('jt_record_search_demand',{p_id:event.id,p_kind:event.kind,p_term:event.term,p_genre:event.genre,p_no_results:event.noResults}),
+    recordSearchDemand:event=>rpc(event.played===undefined?'jt_record_search_demand':'jt_record_search_outcome',{p_played:event.played,p_id:event.id,p_kind:event.kind,p_term:event.term,p_genre:event.genre,p_no_results:event.noResults}),
     searchDemand:(hash,days,genre)=>rpc('jt_seller_search_demand',{p_hash:hash,p_days:days,p_genre:genre}),
-    previewListening:event=>rpc('jt_record_preview_listening',{p_id:event.id,p_beat:event.beatId,p_reached_30:event.reached30,p_completed:event.completed}),
+    previewListening:event=>rpc(event.depth===undefined?'jt_record_preview_listening':'jt_record_preview_depth',{p_depth:event.depth,p_id:event.id,p_beat:event.beatId,p_reached_30:event.reached30,p_completed:event.completed}),
     beatTrends:(hash,days,beatId)=>rpc('jt_seller_beat_trends',{p_hash:hash,p_days:days,p_beat:beatId})};
 }
 

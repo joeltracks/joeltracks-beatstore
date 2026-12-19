@@ -183,3 +183,14 @@ test('seller can save spotlight choices for published beats and clear a slot',as
  assert.equal(invalid.status,400);
  assert.equal(f.writes.length,1);
 });
+
+test('analytics validates milestones and conversion flags',async()=>{
+ const f=fixture(),grant='__Host-jt-cookie-choice=v2.granted';
+ const depth={id,beatId:id,depth:3,reached30:true,completed:false};
+ const search={id,kind:'search',term:'keys',genre:'all',noResults:false,played:true};
+ for(const invalid of [5,-1,1.5,'1'])assert.equal((await f.app.fetch(request('/api/preview-listening',{...depth,depth:invalid},grant),env)).status,400);
+ for(const invalid of [{kind:'tag'},{noResults:true},{played:1}])assert.equal((await f.app.fetch(request('/api/search-demand',{...search,...invalid},grant),env)).status,400);
+ await f.app.fetch(request('/api/preview-listening',depth,grant),env);
+ await f.app.fetch(request('/api/search-demand',search,grant),env);
+ assert.deepEqual(f.demand,[[depth],[search]]);
+});

@@ -93,7 +93,7 @@ function sellerTrendMarkup() {
   const chosen = rows.findIndex(row => row.day === sellerTrendDay);
   const index = chosen < 0 ? rows.length - 1 : chosen;
   const selected = dates[index] + ' · ' + display(values[index]);
-  return '<div class="seller-trend-readout"><div><span>'+escapeHTML(metric)+' · Last '+trendPeriod+' days</span><strong>'+display(total)+'</strong>'+(change?'<span>'+escapeHTML(change)+'</span>':'')+'</div>'+
+  return '<div class="seller-trend-readout"><div><span>'+escapeHTML(metric)+metricInfo(metric)+' · Last '+trendPeriod+' days</span><strong>'+display(total)+'</strong>'+(change?'<span>'+escapeHTML(change)+'</span>':'')+'</div>'+
     '<p id="seller-trend-day">'+escapeHTML(selected)+'</p></div>'+
     '<div class="seller-trend-plot"><div class="seller-trend-bars" aria-hidden="true" style="--trend-days:'+rows.length+'">'+rows.map((row,i)=>
       '<span data-day="'+escapeHTML(row.day)+'" data-value="'+escapeHTML(dates[i]+' · '+display(values[i]))+'" class="seller-trend-bar'+(i===index?' is-selected':'')+'"><span style="--trend-height:'+Math.max(.012,values[i]/peak)+'"></span></span>').join('')+
@@ -116,14 +116,85 @@ function sellerTrendPanel() {
     '<div id="seller-listening-depth">'+sellerListeningMarkup()+'</div></section>';
 }
 
+const sellerMetricNotes={
+  'Plays':'Playback starts in the storefront. Repeats on the same beat within 30 seconds are suppressed.',
+  'Favorite saves':'Times a listener saved a beat. Removing a favorite does not subtract a save. Repeats within 30 seconds are suppressed.',
+  'Cart adds':'Times a beat was added to a cart. Changing tiers does not count. Repeats within 30 seconds are suppressed.',
+  'Paid orders':'Paid orders containing this beat.',
+  'Paid USD revenue':'Verified paid orders in USD after discounts. For a single beat, only its line amount counts.',
+  'Paid KES revenue':'Verified paid orders in KES after discounts. For a single beat, only its line amount counts.',
+  'Tracked plays':'Each playback session starts when audio plays, including autoplay. Pausing and resuming the same beat counts once.',
+  '30 seconds played':'Tracked plays with at least 30 distinct seconds heard. Skipped audio and repeated sections add no extra time.',
+  'Finished plays':'Tracked plays that reached the end after playing at least 95% of the beat.',
+  'Listening retention':'Share of measured starts that played each fraction of the beat. Finish requires the end and at least 95% heard. Only plays since retention tracking began qualify.',
+  'Searches':'Typing a phrase and pressing Enter, pausing for 1.2 seconds or playing a result records a search. Identical searches with the same category and result status count once per 30 seconds.',
+  'Zero-result searches':'Searches with no matching published beats under the active category and tag filters.',
+  'Tag selections':'Selecting a tag in the library. Removing a tag does not count. Same-tag repeats in the same category within 30 seconds count once.',
+  'Search to play':'Share of measured searches that led to playback from a result row within 10 minutes. Includes searches with no matches. Each search counts once. Autoplay and tag clicks are excluded.'
+};
+function metricInfo(label){
+  return '<button type="button" class="metric-info" data-measure="'+escapeHTML(label)+'" aria-label="How '+escapeHTML(label)+' is measured" aria-expanded="false"><span aria-hidden="true">i</span></button>';
+}
+
+// Use the top layer so explanations stay visible inside narrow, clipped chart panels.
+let metricTip;
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape')metricTip?.hidePopover();
+});
+window.addEventListener('hashchange',()=>metricTip?.hidePopover());
+document.addEventListener('click',event=>{
+  const button=event.target.closest('.metric-info');
+  if(!button){metricTip?.hidePopover();return;}
+  if(metricTip?.anchorButton===button){metricTip.hidePopover();return;}
+  metricTip?.hidePopover();
+  const tip=document.createElement('div');
+  metricTip=tip;
+  tip.anchorButton=button;
+  tip.className='metric-tip';
+  tip.popover='manual';
+  tip.setAttribute('role','status');
+  tip.textContent=sellerMetricNotes[button.dataset.measure];
+  document.body.append(tip);
+  button.setAttribute('aria-expanded','true');
+  const dismiss=()=>tip.hidePopover();
+  tip.addEventListener('beforetoggle',e=>{
+    if(e.newState!=='closed')return;
+    button.setAttribute('aria-expanded','false');
+    window.removeEventListener('scroll',dismiss,true);
+    window.removeEventListener('resize',dismiss);
+    metricTip=undefined;
+    queueMicrotask(()=>tip.remove());
+  });
+  tip.showPopover({source:button});
+  const box=button.getBoundingClientRect();
+  tip.style.left=Math.max(12,Math.min(innerWidth-tip.offsetWidth-12,box.left-tip.offsetWidth/2))+'px';
+  tip.style.top=(box.bottom+tip.offsetHeight+16<innerHeight?box.bottom+6:Math.max(8,box.top-tip.offsetHeight-6))+'px';
+  window.addEventListener('scroll',dismiss,true);
+  window.addEventListener('resize',dismiss);
+});
+
+function retentionGraph(rows){
+  const stages=['Start','10%','25%','50%','75%','Finish'];
+  const counts=stages.map((_,i)=>rows.reduce((sum,row)=>sum+(row.retention?.[i]||0),0));
+  const title='<h3>Listening retention '+metricInfo('Listening retention')+'</h3>';
+  if(!counts[0])return title+'<p class="access-help">The graph will appear after the first measured play in this period.</p>';
+  const rates=counts.map(n=>100*n/counts[0]);
+  const points=rates.map((rate,i)=>i*20+','+(100-rate)).join(' ');
+  return title+'<p class="access-help">Share of '+formatCount(counts[0])+' measured plays by portion heard</p>'+
+    '<div class="retention-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+
+    '<polygon points="0,100 '+points+' 100,100"/><polyline points="'+points+'"/></svg>'+
+    stages.map((label,i)=>'<div class="retention-stage" style="--heard:'+rates[i]+'%"><strong>'+Math.round(rates[i])+'%</strong>'+
+      '<span>'+label+'</span><small>'+formatCount(counts[i])+'<span class="sr-only"> plays</span></small></div>').join('')+'</div>';
+}
+
 function sellerListeningMarkup(){
   if(!trendReport)return '';
   const rows=trendReport.rows.slice(-trendPeriod);
   const totals=rows.reduce((sum,row)=>({starts:sum.starts+row.listeningStarts,reached30:sum.reached30+row.reached30,completed:sum.completed+row.completed}),{starts:0,reached30:0,completed:0});
-  const count= (label,value,rate)=>'<div><dt>'+label+'</dt><dd>'+formatCount(value)+(rate&&totals.starts?' <small>'+Math.round(100*value/totals.starts)+'%</small>':'')+'</dd></div>';
+  const count= (label,value,rate)=>'<div><dt>'+label+metricInfo(label)+'</dt><dd>'+formatCount(value)+(rate&&totals.starts?' <small>'+Math.round(100*value/totals.starts)+'%</small>':'')+'</dd></div>';
   return '<section class="seller-listening-summary" aria-labelledby="seller-listening-title"><h3 id="seller-listening-title">Listening depth</h3>'+
-    '<p class="access-help">Milestones are measured against plays tracked since listening analytics began.</p><dl class="seller-beat-metrics">'+
-    count('Tracked plays',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished plays',totals.completed,true)+'</dl></section>';
+    '<p class="access-help">Percentages use tracked plays from listeners who opted in.</p><dl class="seller-beat-metrics">'+
+    count('Tracked plays',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished plays',totals.completed,true)+'</dl>'+retentionGraph(rows)+'</section>';
 }
 
 function selectSellerTrendDay(input) {
@@ -153,7 +224,7 @@ function sellerBeatRankMarkup(beats) {
       '<span class="seller-beat-name">'+escapeHTML(beat.title)+'</span><span class="seller-beat-meter" aria-hidden="true"><span style="--beat-activity-share:'+count/max+'"></span></span>'+
       '<strong>'+formatCount(count)+'<span class="sr-only"> '+beatActivityMetrics[beatActivityMetric].toLowerCase()+'</span></strong>'+icon('down',16)+'</button>'+
       '<dl class="seller-beat-metrics" id="seller-beat-metrics-'+id+'"'+(expanded?'':' hidden')+'>'+Object.entries(beatActivityMetrics).map(([key,label])=>
-        '<div><dt>'+label+'</dt><dd>'+formatCount(beat[key])+'</dd></div>').join('')+'</dl></li>';
+        '<div><dt>'+label+metricInfo(label)+'</dt><dd>'+formatCount(beat[key])+'</dd></div>').join('')+'</dl></li>';
   }).join('');
 }
 
@@ -249,6 +320,7 @@ async function loadSellerBeatTrends({quiet=false}={}){
     const params=new URLSearchParams({days:String(trendPeriod),beat:trendBeat});
     const report=await sellerAPI('beat-trends?'+params);
     if(request!==trendRequest||!panel.isConnected)return;
+    if(quiet&&JSON.stringify(report)===JSON.stringify(trendReport))return;
     trendReport=report;status.textContent='';
     updateSellerTrend();panel.querySelector('#seller-listening-depth').innerHTML=sellerListeningMarkup();
   }catch(error){
@@ -303,13 +375,18 @@ function renderSellerSearchDemand(panel, report) {
   const result=panel.querySelector('#seller-demand-data');
   const status=panel.querySelector('#seller-demand-status');
   totals.innerHTML=[['Searches',report.totals.searches],['Zero-result searches',report.totals.noResults],['Tag selections',report.totals.tags]].map(([label,value])=>
-    '<li><span>'+label+'</span><strong>'+formatCount(value)+'</strong></li>').join('');
+    '<li><span>'+label+metricInfo(label)+'</span><strong>'+formatCount(value)+'</strong></li>').join('');
+  const {measured=0,converted=0}=report.totals;
+  totals.innerHTML+='<li><span>Search to play'+metricInfo('Search to play')+'</span><strong>'+
+    (measured?Math.round(100*converted/measured)+'%':'—')+'</strong><small>'+
+    (measured?formatCount(converted)+' of '+formatCount(measured)+' measured searches':'Awaiting new searches')+'</small></li>';
   totals.hidden=false;
   const rows=report[demandView];
   const empty={queries:'Search phrases appear after two recorded searches.',missing:'Phrases appear here after two searches return no beats.',tags:'No tags were selected in this period.'};
   const unit=demandView==='tags'?'selections':demandView==='missing'?'searches with no results':'searches';
   result.innerHTML=rows.length?'<ol class="seller-demand-ranks" aria-label="'+demandViews[demandView]+'">'+rows.map(row=>
-    '<li><span>'+(demandView==='tags'?'#':'')+escapeHTML(row.term)+'</span><span><strong>'+formatCount(row.count)+'</strong> '+unit+'</span></li>').join('')+'</ol>':'';
+    '<li><span>'+(demandView==='tags'?'#':'')+escapeHTML(row.term)+'</span><span><strong>'+formatCount(row.count)+'</strong> '+unit+
+    (demandView==='queries'&&row.measured?'<small>'+formatCount(row.converted)+' of '+formatCount(row.measured)+' led to plays · '+Math.round(100*row.converted/row.measured)+'%</small>':'')+'</span></li>').join('')+'</ol>':'';
   status.textContent=rows.length?'':empty[demandView];
 }
 
