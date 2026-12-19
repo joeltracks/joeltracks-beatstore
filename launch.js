@@ -331,8 +331,17 @@ function showCheckout(){
     }
     const custom=rows.find(row=>row.tierId==='custom');
     const emailField=custom?'<label class="field">Delivery email for this offer<input name="email" type="email" readonly value="'+escapeHTML(cartLicense(custom).offer.email)+'"></label>':checkoutTest?'<label class="field">Test delivery email<input name="email" type="email" value="'+contactEmail+'" readonly></label>':'<label class="field">Email for your files and licenses<input name="email" type="email" autocomplete="email" maxlength="254" required></label>';
-    const couponField=welcomeOfferAvailable?'<label class="field">Welcome coupon (optional)<input name="couponCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64"></label>':'';
+    const couponField=welcomeOfferAvailable?`
+      <div class="field">
+        <label for="checkout-coupon">Welcome coupon (optional)</label>
+        <div class="coupon-controls">
+          <input id="checkout-coupon" name="couponCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" aria-describedby="coupon-feedback">
+          <button type="button" id="apply-coupon" class="btn secondary">Apply coupon</button>
+        </div>
+      </div>
+      <p id="coupon-feedback" role="status"></p>`:'';
     nav(page('Guest checkout',checkoutTest?'Sandbox checkout':'No account required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="staging-quote-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label>'+emailField+couponField+'<p class="access-help privacy-note">We use these details for your license, payment and delivery. See our '+privacyFormLink+'.</p><button class="btn" type="submit">Continue to agreement review</button><p id="staging-quote-status" class="form-status" role="status"></p></form></section>'+summary(rows,'',checkoutTest?'The test quote shows the exact charge currency and total.':'Prices are in USD. Review the exchange rate and exact KES charge before you pay with Paystack.')+'</div>'));
+    bindQuoteForm(document.getElementById('staging-quote-form'));
     return;
   }
   nav(page('Guest checkout','No account registration required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="guest-checkout-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Email for files and agreement<input name="email" type="email" autocomplete="email" required maxlength="254"></label><p>Your email is used for order confirmation and secure purchase access.</p><button class="btn" disabled type="submit">Continue to agreement review</button><p class="form-status" role="status">Checkout is not open yet. Contact JT about licensing.</p><a class="text-link" href="#contacts">Contact JT</a></form></section>'+summary(rows,'','Full agreements and payment must be available before an order can be placed.')+'</div>'));
@@ -372,30 +381,104 @@ function releasePlatformLogos(){
 function customerFooter(){
   return '<section class="release-band" aria-labelledby="release-title"><div class="shell"><div class="release-heading"><div><p class="section-label">Beyond the studio</p><h2 id="release-title">Your song. Your next release</h2><p>Your selected license defines the permitted uses and limits.</p></div><a class="text-link" href="#licenses">Explore licenses '+icon('arrow',18)+'</a></div><ul class="release-platforms" aria-label="Examples of release platforms">'+releasePlatformLogos()+'</ul><div class="release-uses">'+[['footerAudio','Audio releases','Streaming services and digital downloads, within your license terms.'],['footerVideo','Music videos','Share your finished video as permitted by your agreement.'],['footerLive','Live performances','Take your song to the stage within your license permissions.']].map(([graphic,title,text])=>'<article class="release-use">'+jtGraphics[graphic]+'<h3>'+title+'</h3><p>'+text+'</p></article>').join('')+'</div><p class="release-footnote">Distribution and platform requirements also apply. For radio, TV, film, advertising or games, <a href="#contacts">discuss your release with JT</a>.</p></div></section><div class="site-footer-main"><div class="shell site-footer-grid"><section class="site-footer-column footer-about">'+brandLink()+'<p>R&B, Afro and Trap beats by Joel Tracks.</p><a class="text-link" href="'+instagramURL+'" target="_blank" rel="noopener noreferrer">'+icon('instagram',18)+' Instagram</a></section><nav class="site-footer-column" aria-label="Browse"><h2>Find your sound</h2>'+['All beats',...categories].map(category=>'<a href="#store" data-footer-category="'+escapeHTML(category)+'">'+escapeHTML(category)+'</a>').join('')+'<a href="#favorites">Favorites</a></nav><nav class="site-footer-column" aria-label="Help"><h2>Here to help</h2><a href="#licenses">Licenses</a><a href="#contacts">Custom licensing</a><a href="#contacts">Contact JT</a><a href="#blog">The blog</a><a href="#faqs">FAQs</a></nav><section class="site-footer-column"><h2>Your purchases</h2><p>Request secure access to your order’s files and agreement.</p><a class="text-link" href="#purchases">Access your purchase '+icon('arrow',18)+'</a><a class="text-link" href="'+emailLink('Help with my purchase')+'">'+icon('mail',18)+' Email JT</a></section></div><div class="shell site-footer-bottom"><p>© '+new Date().getFullYear()+' Joel Tracks</p><nav aria-label="Contact and privacy"><a href="'+emailLink()+'">'+contactEmail+'</a><a href="#privacy">Privacy policy</a><a href="#terms">Terms and conditions</a><button class="text-link" type="button" data-cookie-settings>Cookie settings</button></nav></div></div>';
 }
-document.addEventListener('submit',async event=>{
-  if(event.target.id==='staging-quote-form'){
-    event.preventDefault();
-    const form=event.target;
-    const button=form.querySelector('button');
-    const status=document.getElementById('staging-quote-status');
+function bindQuoteForm(form){
+  const next=form.querySelector('[type="submit"]');
+  const apply=form.querySelector('#apply-coupon');
+  const coupon=form.elements.namedItem('couponCode');
+  const feedback=form.querySelector('#coupon-feedback');
+  const status=form.querySelector('#staging-quote-status');
+  const total=form.closest('.checkout-grid').querySelector('.order-summary .sum-row.total');
+  const original=total.querySelector('strong').textContent;
+  let preview, intent, discountRow;
+
+  function resetPreview(){
+    if(preview)intent=undefined;
+    preview=undefined;
+    discountRow?.remove();
+    total.querySelector('strong').textContent=original;
+    if(feedback)feedback.textContent='';
+    status.textContent='';
+    if(apply)apply.textContent='Apply coupon';
+  }
+
+  function displayDiscount(quote){
+    const prices=quote.fx??quote;
+    const format=cents=>quote.fx||quote.currency==='USD'?cash(cents/100):
+      new Intl.NumberFormat('en-US',{style:'currency',currency:quote.currency}).format(cents/100);
+    discountRow=document.createElement('div');
+    discountRow.className='sum-row bulk-discount';
+    discountRow.innerHTML='<span>Welcome discount (25%)</span><strong></strong>';
+    discountRow.querySelector('strong').textContent='−'+format(prices.welcomeDiscountCents);
+    total.before(discountRow);
+    total.querySelector('strong').textContent=format(prices.totalCents);
+    feedback.textContent='Coupon applied. You saved '+format(prices.welcomeDiscountCents)+'. New total: '+format(prices.totalCents)+'.';
+    apply.textContent='Remove coupon';
+  }
+
+  async function requestQuote(previewOnly){
+    if(next.disabled)return;
     const items=stagingSelections();
     const {couponCode,...buyer}=Object.fromEntries(new FormData(form));
-    const code=typeof couponCode==='string'?couponCode.trim():'';
+    const code=couponCode?.trim()??'';
     const details={buyer,items,...(code?{couponCode:code}:{})};
     const payload=JSON.stringify(details);
-    if(form.quotePayload!==payload){form.quotePayload=payload;form.dataset.intentId=crypto.randomUUID();}
-    button.disabled=true;status.textContent='Preparing your agreements…';
+    const cartKey=JSON.stringify(items);
+    if(preview&&(preview.payload!==payload||Date.parse(preview.quote.expiresAt)<=Date.now())){
+      resetPreview();
+    }
+    if(intent?.payload!==payload)intent={payload,id:crypto.randomUUID()};
+    const message=previewOnly?feedback:status;
+    message.textContent=previewOnly?'Checking coupon…':'Preparing your agreements…';
+    const controls=[...form.elements].filter(control=>!control.disabled);
+    controls.forEach(control=>control.disabled=true);
     try{
-      const {quote}=await accessAPI('quotes',{intentId:form.dataset.intentId,...details});
-      const appliedDiscount=quote.fx?quote.fx.welcomeDiscountCents:quote.welcomeDiscountCents;
-      if(code&&(!Number.isSafeInteger(appliedDiscount)||appliedDiscount<=0||appliedDiscount>(quote.fx??quote).discountCents))
+      const {quote}=preview??await accessAPI('quotes',{intentId:intent.id,...details});
+      if(!form.isConnected||route()!=='checkout')return;
+      if(cartKey!==JSON.stringify(stagingSelections()))throw new Error('Your cart changed. Return to the cart to check your items.');
+      const prices=quote.fx??quote;
+      const discount=prices.welcomeDiscountCents;
+      if(code&&(!Number.isSafeInteger(discount)||discount<=0||discount>prices.discountCents))
         throw new Error('The welcome coupon was not applied. Check the code and email address before continuing.');
       if(!checkoutTest&&(!quote.fx||quote.currency!=='KES'))throw new Error('Unable to confirm the exchange rate. Please try again.');
-      stagingQuote=quote;stagingQuoteCoupon=code;stagingCartKey=JSON.stringify(items);
-      if(form.isConnected&&route()==='checkout')showCheckout();
-    }catch(error){status.textContent=error.message;button.disabled=false;}
-    return;
+      if(previewOnly){
+        preview={payload,quote};
+        displayDiscount(quote);
+        return;
+      }
+      stagingQuote=quote;stagingQuoteCoupon=code;stagingCartKey=cartKey;
+      showCheckout();
+    }catch(error){message.textContent=error.message;}
+    finally{controls.forEach(control=>control.disabled=false);}
   }
+
+  form.addEventListener('input',resetPreview);
+  coupon?.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.isComposing&&!preview){
+      event.preventDefault();
+      apply.click();
+    }
+  });
+  apply?.addEventListener('click',()=>{
+    if(preview){
+      coupon.value='';
+      resetPreview();
+      coupon.focus();
+      return;
+    }
+    if(!coupon.value.trim()){
+      feedback.textContent='Enter your welcome coupon code.';
+      coupon.focus();
+      return;
+    }
+    if(form.reportValidity())requestQuote(true);
+  });
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    requestQuote(false);
+  });
+}
+
+document.addEventListener('submit',async event=>{
   if(event.target.id==='guest-checkout-form'){event.preventDefault();return;}
   if(event.target.id!=='purchase-access-form')return;
   event.preventDefault();
