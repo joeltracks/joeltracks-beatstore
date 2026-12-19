@@ -114,7 +114,7 @@ function renderCatalog() {
   document.dispatchEvent(new CustomEvent('jt:catalog'));
 }
 function trackList(list) {
-  return '<div class="tracks"><div class="list-head" aria-hidden="true"><span>Beat</span><span>Tags</span><span>BPM</span><span>Key</span><span>Time</span><span></span><span>Price / Add</span></div>'+list.map(trackRow).join('')+'</div>';
+  return '<div class="tracks"><div class="list-head" aria-hidden="true"><span>Beat</span><span>Tags</span><span>BPM</span><span>Key</span><span>Time</span><span></span><span><span class="price-label">Price / </span>Add</span></div>'+list.map(trackRow).join('')+'</div>';
 }
 function trackRow(track) {
   const id = escapeHTML(track.id);

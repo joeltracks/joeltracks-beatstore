@@ -34,3 +34,14 @@
 @media (max-width:700px) {
   .player-center {gap:var(--space-1_25)}
 }
+
+@media (max-width:640px) {
+  .tracks .beat-price,.tracks .price-label {display:none}
+  .tracks .list-head,.tracks .track {grid-template-columns:minmax(0,1fr) 34px 44px 44px}
+  .tracks .track-name {flex:1}
+  .tracks .track-name :is(b,a,small) {white-space:normal;overflow-wrap:anywhere}
+}
+@media (max-width:360px) {
+  .tracks .list-head,.tracks .track {grid-template-columns:minmax(0,1fr) 44px 44px}
+  .tracks .list-head>span:nth-child(3),.tracks .col-bpm {display:none}
+}

@@ -184,13 +184,19 @@ function closeBeatActions(restoreFocus = false) {
   beatMenuTrigger = undefined;
 }
 
-document.getElementById('beat-actions').addEventListener('toggle', event => {
-  if (event.newState === 'closed' && !event.currentTarget.matches(':popover-open')) {
-    event.currentTarget.hidden = true;
-    beatMenuTrigger?.setAttribute('aria-expanded','false');
-    beatMenuTrigger = undefined;
+// Native light dismissal ran before the trigger click and reopened the menu.
+// Leave taps on the trigger to openBeatActions so it can toggle the same row.
+document.addEventListener('pointerdown', event => {
+  if (beatMenuTrigger && !beatMenuTrigger.contains(event.target) &&
+      !document.getElementById('beat-actions').contains(event.target)) closeBeatActions();
+}, true);
+document.addEventListener('keydown', event => {
+  if (beatMenuTrigger && event.key === 'Escape') {
+    event.preventDefault();
+    closeBeatActions(true);
   }
 });
+document.addEventListener('jt:dialog', () => closeBeatActions());
 window.addEventListener('scroll',updateBeatActionsPosition,{passive:true});
 window.addEventListener('resize',updateBeatActionsPosition);
 document.addEventListener('jt:render',updateBeatActionsPosition);
