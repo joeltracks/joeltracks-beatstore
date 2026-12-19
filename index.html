@@ -53,8 +53,8 @@
   <script defer src="license-settings.js?v=20261123-file-tiers1"></script>
   <script defer src="beat-details.js?v=20261217-playlist"></script>
   <script defer src="footer.js?v=20261123-access2"></script>
-  <script defer src="cookie-consent.js?v=20261218-welcome-checkout"></script>
-  <script defer src="app.js?v=20261218-welcome-checkout"></script>
+  <script defer src="cookie-consent.js?v=20261219-analytics"></script>
+  <script defer src="app.js?v=20261219-analytics"></script>
   <script defer src="assets/vendor/sha256.umd.min.js"></script>
   <script defer src="assets/vendor/jt-detection.js?v=2"></script>
   <script defer src="assets/vendor/jt-library-analysis.js?v=1"></script>
@@ -62,10 +62,10 @@
   <script defer src="seller-publishing.js?v=20261215-drafts"></script>
   <script defer src="seller-analytics.js?v=20261217-overview"></script>
   <script defer src="seller-workspace.js?v=20261217-overview"></script>
-  <script defer src="store-management.js?v=20261217-offer-backdrop"></script>
+  <script defer src="store-management.js?v=20261219-analytics"></script>
   <script defer src="seller-auth.js?v=20261216-cut-angle"></script>
-  <script defer src="welcome-offer.js?v=20261219-welcome"></script>
-  <script defer src="launch.js?v=20261219-coupon-review"></script>
+  <script defer src="welcome-offer.js?v=20261219-analytics"></script>
+  <script defer src="launch.js?v=20261219-analytics"></script>
   <script type="module" src="motion.js?v=20261219-coupon-review"></script>
   <script type="module" src="store-portal.js?v=2"></script>
 </head>
@@ -88,7 +88,7 @@
     </h2>
     <div class="cookie-settings-panel" id="cookie-settings-panel" aria-hidden="true" inert>
       <div class="cookie-panel-content">
-        <p>Essential cookies keep the site working. Optional cookies and scripts let us count beat activity and enable the letter portal animation.</p>
+        <p>Essential cookies keep the store working. Optional analytics measure listening and purchases, record masked browsing sessions and create heatmaps. Optional features also enable the letter animation.</p>
         <div class="cookie-actions">
           <button class="btn secondary" type="button" data-cookie-choice="denied">Decline optional</button>
           <button class="btn secondary" type="button" data-cookie-choice="granted">Accept optional</button>
@@ -109,7 +109,7 @@
             <p>Your browser stores your cart, favorites and playback volume locally. When you favorite a beat, the store also uses a randomly generated browser key for that beat to count or undo your public favorite.</p>
             <h3>Optional features</h3>
             <p>If you accept, we count preview starts, listening milestones, favorite saves, cart additions, tag selections and short catalog searches, including those with no results. Listening milestones count previews that play 30 seconds of audio or finish after most of the beat has played. Search reporting filters out emails, links and long number strings.</p>
-            <p>We count actions without a persistent browser identifier and use no advertising or social tracking scripts. The optional letter animation can load code from jsDelivr, which receives the network information needed to deliver it.</p>
+            <p>PostHog uses a random identifier in this tab’s session storage to measure visits, referrals, listening and checkout steps. On public browsing pages, it records masked interactions and creates click and scroll heatmaps. Forms, checkout and the seller dashboard are excluded from replay. The optional letter animation can load code from jsDelivr.</p>
             <h3>Managing your choice</h3>
             <p>Use the buttons above to accept or decline optional features. Declining stops future analytics and leaves the letter link usable without the animation. Clearing your browser’s site data also clears your saved cookie choice, cart, favorites and browser sessions.</p>
             <p>For more about how Joel Tracks handles your information, see our <a href="#privacy">Privacy policy</a>.</p>

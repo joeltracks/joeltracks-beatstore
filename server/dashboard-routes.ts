@@ -11,7 +11,7 @@ export function dashboardRepository(env:Bindings,d:DashboardDependencies){return
 async function handled(c:any,work:()=>Promise<unknown>){try{return c.json(await work());}catch(e){if(e instanceof UploadError)return c.json({error:e.message},e.status);throw e;}}
 function hasAnalyticsConsent(c:Context<{Bindings:Bindings}>){
  const cookie=c.env.APP_ORIGIN?.startsWith('https:')?'__Host-jt-cookie-choice':'jt-cookie-choice-local';
- return getCookie(c,cookie)==='v1.granted';
+ return getCookie(c,cookie)==='v2.granted';
 }
 export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:DashboardDependencies){
  app.get('/api/seller/dashboard',c=>guard(c,async hash=>{

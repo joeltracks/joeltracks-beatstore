@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+
+const source=await readFile(new URL('../monitoring/analytics-load.js',import.meta.url),'utf8');
+const sdk=await readFile(new URL('../monitoring/posthog.js',import.meta.url),'utf8');
+
+function setup(){
+  const events=[], storage=new Map(), document=new EventTarget();
+  let config, granted=false, recording=false;
+  document.querySelector=()=>null;
+  document.getElementById=()=>null;
+  const context=vm.createContext({
+    document,window:new EventTarget(),URLSearchParams,URL,cartRows:()=>[{}],
+    location:new URL('https://example.test/#store'),
+    hasOptionalCookieConsent:()=>granted,
+    sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+    JT_PH_ENV:'local',JT_PH_TOKEN:'test',JT_PH_HOST:'https://example.test',
+    posthog:{
+      init(_,options){config=options;},set_config(){},has_opted_out_capturing:()=>false,
+      startSessionRecording(){recording=true;},stopSessionRecording(){recording=false;},opt_out_capturing(){},
+      capture(event,properties){
+        const result=config.before_send({event,properties:{...properties,email:'secret',$current_url:'secret'}});
+        if(result)events.push(result);
+      }
+    }
+  });
+  vm.runInContext(sdk.replace(/^import .*;/,'').replace('export function start','function start'),context);
+  vm.runInContext(source.replace("import('./jt-analytics.js')","Promise.resolve({start})"),context);
+  return {context,events,storage,recording:()=>recording,loaded:()=>!!config,
+    async visit(hash,consent=true){
+      context.location.hash=hash;
+      granted=consent;
+      document.dispatchEvent(new Event('jt:render'));
+      await new Promise(resolve=>setImmediate(resolve));
+    }};
+}
+test('consent gates SDK load and replay stays off private pages',async()=>{
+  const s=setup();
+  await s.visit('store',false);
+  assert.equal(s.loaded(),false);
+  await s.visit('studio');
+  assert.equal(s.loaded(),false);
+  await s.visit('store');
+  assert.equal(s.recording(),true);
+  await s.visit('store');
+  assert.equal(s.events.length,1);
+  await s.visit('checkout');
+  assert.equal(s.recording(),false);
+  await s.visit('offer=secret');
+  s.context.jtEvent('private');
+  await s.visit('store',false);
+  s.context.jtEvent('denied');
+  assert.deepEqual(s.events.map(e=>e.event),['$pageview','$pageview','checkout_started']);
+  assert.ok(!JSON.stringify(s.events).includes('secret'));
+});
+test('only the matching paid return counts a purchase and coupon redemption once',async()=>{
+  const s=setup();
+  await s.visit('checkout');
+  s.context.jtPayment('secret',{items:[{tierId:'basic'}],fx:{welcomeDiscountCents:1250}});
+  s.context.jtPaid('different');
+  assert.equal(s.events.at(-1).event,'payment_started');
+  s.context.jtPaid('secret');
+  s.context.jtPaid('secret');
+  assert.deepEqual(s.events.slice(3).map(e=>e.event),['purchase_completed','welcome_coupon_redeemed']);
+  assert.equal(s.storage.size,0);
+  assert.ok(!JSON.stringify(s.events).includes('secret'));
+});

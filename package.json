@@ -27,7 +27,8 @@
     "hono": "4.13.20",
     "lamejs": "1.2.1",
     "music-metadata": "12.8.1",
-    "pdfkit": "0.21.0"
+    "pdfkit": "0.21.0",
+    "posthog-js": "1.467.2"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.3",

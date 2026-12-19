@@ -62,7 +62,7 @@ test('activity recording requires current consent and accepts only typed UUID ev
   assert.equal((await activity(event,choice)).status,204);
  }
  assert.equal(f.writes.length,0);
- const granted='__Host-jt-cookie-choice=v1.granted';
+ const granted='__Host-jt-cookie-choice=v2.granted';
  assert.equal((await activity(event,granted)).status,204);
  assert.deepEqual(f.writes[0],[id,id,'play']);
  assert.equal((await activity({...event,kind:'sale'},granted)).status,400);
@@ -73,7 +73,7 @@ test('search demand records normalized consented events and filters contact info
  const post=(data:unknown,choice:string,origin=env.APP_ORIGIN)=>f.app.fetch(request('/api/search-demand',data,choice,origin),env);
  for(const choice of ['', '__Host-jt-cookie-choice=v1.denied','__Host-jt-cookie-choice=v0.granted'])assert.equal((await post(event,choice)).status,204);
  assert.equal(f.demand.length,0);
- const granted='__Host-jt-cookie-choice=v1.granted';
+ const granted='__Host-jt-cookie-choice=v2.granted';
  assert.equal((await post(event,granted,'https://outside.example')).status,403);
  for(const term of ['person@example.test','https://example.test','+254 712 345 678','1234 5678','a'.repeat(80)])assert.equal((await post({...event,term},granted)).status,204);
  assert.equal(f.demand.length,0);
@@ -100,7 +100,7 @@ test('listening milestones require consent and beat trend reports require seller
  const post=(data:unknown,choice:string)=>f.app.fetch(request('/api/preview-listening',data,choice),env);
  assert.equal((await post(event,'')).status,204);
  assert.equal((await post(event,'__Host-jt-cookie-choice=v1.denied')).status,204);
- const granted='__Host-jt-cookie-choice=v1.granted';
+ const granted='__Host-jt-cookie-choice=v2.granted';
  assert.equal((await post({...event,completed:'false'},granted)).status,400);
  assert.equal((await post({...event,beatId:'unknown'},granted)).status,400);
  assert.equal(f.demand.length,0);

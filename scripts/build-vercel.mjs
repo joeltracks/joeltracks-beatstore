@@ -29,6 +29,24 @@ if (process.env.JT_SENTRY_BROWSER_DSN) {
   const page = await readFile(entry, 'utf8');
   await writeFile(entry, page.replace('</head>', '  <script defer src="/jt-monitor-load.js"></script>\n</head>'));
 }
+if (process.env.POSTHOG_PROJECT_TOKEN && process.env.POSTHOG_HOST) {
+  const { build } = await import('vite');
+  await build({
+    configFile:false, publicDir:false, envDir:false,
+    define:{
+      JT_PH_TOKEN:JSON.stringify(process.env.POSTHOG_PROJECT_TOKEN),
+      JT_PH_HOST:JSON.stringify(process.env.POSTHOG_HOST),
+      JT_PH_ENV:JSON.stringify(process.env.VERCEL_ENV || 'local')
+    },
+    build:{outDir:output,emptyOutDir:false,
+      lib:{entry:resolve('monitoring/posthog.js'),formats:['es'],fileName:()=> 'jt-analytics.js'}}
+  });
+  await cp('monitoring/analytics-load.js',resolve(output,'jt-analytics-load.js'));
+  const entry=resolve(output,'index.html');
+  const page=await readFile(entry,'utf8');
+  await writeFile(entry,page.replace('<script defer src="app.js',
+    '<script defer src="/jt-analytics-load.js"></script>\n  <script defer src="app.js'));
+}
 console.log('Vercel storefront built to dist/. Backend sources and secrets are excluded.');
 
 if (process.env.VERCEL_ENV === 'production') {

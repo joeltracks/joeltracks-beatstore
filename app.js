@@ -200,6 +200,7 @@ function changeCart(id,tierId) {
   cart=cart.filter(item=>item.beatId!==id);
   cart.push({beatId:id,tierId});
   save('cart',cart);
+  globalThis.jtEvent?.(previous?'license_changed':'beat_added_to_cart',{beat_id:id,tier:tierId,item_count:cartRows().length});
   if(!previous)metric(id,'cart');
   if(!previous&&typeof recordStoreAction==='function')recordStoreAction(id,'cart');
   agreementsReviewed=false;
@@ -512,6 +513,7 @@ function toggleFavorite(id, button) {
   if(exists)favorites.delete(id);
   else favorites.add(id);
   metric(id,'favorites',exists?-1:1);
+  globalThis.jtEvent?.(exists?'beat_unfavorited':'beat_favorited',{beat_id:id});
   save('favorites',[...favorites]);
   syncPublicBeatFavorite(id,!exists);
   if(route()==='favorites') {
@@ -533,6 +535,7 @@ function addCustom(id){
   const cartOrigin=captureCartOrigin(offer.beatId);
   cart=cart.filter(item=>item.beatId!==offer.beatId);
   cart.push({beatId:offer.beatId,tierId:'custom',offerId:id,revision:offer.revision});
+  if(!exists)globalThis.jtEvent?.('beat_added_to_cart',{beat_id:offer.beatId,tier:'custom',item_count:cartRows().length});
   if(!exists)metric(offer.beatId,'cart');
   save('cart',cart);
   agreementsReviewed=false;
@@ -625,6 +628,7 @@ document.addEventListener('click',event=>{
     case 'offer':showOffer(id);break;
     case 'remove':
       cart=cart.filter(item=>item.beatId!==id);save('cart',cart);
+      globalThis.jtEvent?.('beat_removed_from_cart',{beat_id:id,item_count:cartRows().length});
       agreementsReviewed=false;renderRoute();
       ($((button.classList.contains('spotlight-buy')?'.spotlight-buy':'.add-beat')+'[data-id="'+CSS.escape(id)+'"]')||$('[data-beat-cart]')||$('[data-action="remove"]')||$('.page .btn'))?.focus({preventScroll:true});announce('Removed from your cart.');break;
     case 'edit':editBeat(id);break;

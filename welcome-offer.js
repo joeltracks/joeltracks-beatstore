@@ -28,6 +28,7 @@ function maybeShowWelcomeOffer() {
       <p class="form-status" role="status"></p>
     </form>`);
   welcomeOfferSeen = true;
+  globalThis.jtEvent?.('welcome_offer_shown');
   try { localStorage.setItem(welcomeOfferSeenKey, '1'); } catch {}
   // Consume the explicit link so a refresh respects the first-visit preference.
   if (requested) {
@@ -82,6 +83,7 @@ document.addEventListener('submit', async event => {
       email: data.get('email').trim(),
       marketingOptIn: data.has('marketingOptIn')
     });
+    globalThis.jtEvent?.('welcome_coupon_requested');
     status.textContent = 'Check your inbox. If this email is eligible, your code will arrive shortly.';
   } catch (error) {
     status.textContent = error.message;

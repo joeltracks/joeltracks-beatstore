@@ -40,6 +40,7 @@ function startPreviewListening(){
   if(!canRecordListening()){previewListening=undefined;return;}
   if(!previewListening||previewListening.beatId!==activeTrack||previewListening.url!==sourceURL||previewListening.ended){
     previewListening={id:crypto.randomUUID(),beatId:activeTrack,url:sourceURL,ranges:[],reached30:false,completed:false,ended:false};
+    globalThis.jtEvent?.('beat_played',{beat_id:activeTrack,category:beat(activeTrack)?.genre});
     sendPreviewListening(previewListening);
   }
   previewListening.sample={position:audio.currentTime,time:performance.now()};
@@ -58,6 +59,8 @@ function samplePreviewListening(ended=false){
   const listened=run.ranges.reduce((sum,[start,end])=>sum+end-start,0);
   const reached30=listened>=30;
   const completed=ended&&Number.isFinite(audio.duration)&&audio.duration>0&&listened>=audio.duration*.95;
+  run.listened=listened;
+  if(ended)globalThis.jtEvent?.('beat_finished',{beat_id:run.beatId,listened_seconds:Math.round(listened),completed});
   if(reached30!==run.reached30||completed){
     run.reached30=reached30;run.completed=completed;
     sendPreviewListening(run);
@@ -73,6 +76,7 @@ audio.addEventListener('seeked',()=>{
 });
 audio.addEventListener('pause',()=>{
   samplePreviewListening();
+  if(previewListening && !audio.ended)globalThis.jtEvent?.('beat_paused',{beat_id:previewListening.beatId,listened_seconds:Math.round(previewListening.listened||0)});
   if(previewListening)previewListening.sample=undefined;
 });
 audio.addEventListener('ended',()=>samplePreviewListening(true));

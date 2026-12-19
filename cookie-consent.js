@@ -16,7 +16,7 @@ function getCookieChoice() {
     const prefix = cookieChoiceName + '=';
     const entry = document.cookie.split(';').map(cookie => cookie.trim()).find(cookie => cookie.startsWith(prefix));
     const value = entry?.slice(prefix.length);
-    if (value === 'v1.granted') return 'granted';
+    if (value === 'v2.granted') return 'granted';
     if (value === 'v1.denied') return 'denied';
   } catch {
     // Blocked cookie access leaves optional features off.
@@ -81,7 +81,7 @@ function saveCookieChoice(choice) {
   dismissedForPage = false;
   try {
     const secure = location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `${cookieChoiceName}=v1.${choice}; Path=/; Max-Age=${cookieChoiceMaxAge}; SameSite=Lax${secure}`;
+    document.cookie = `${cookieChoiceName}=${choice==='granted'?'v2.granted':'v1.denied'}; Path=/; Max-Age=${cookieChoiceMaxAge}; SameSite=Lax${secure}`;
   } catch {
     // Check below whether the browser accepted the preference.
   }
@@ -184,6 +184,7 @@ function showPrivacyPolicy() {
 
       <section aria-labelledby="privacy-cookies">
         <h2 id="privacy-cookies">Cookies, browser storage and analytics</h2>
+        <p>With your permission, PostHog in the United States uses a random per-tab identifier to measure referral sources, campaigns, listening time, license choices, cart activity, discounts and purchase completion. We use masked session recordings and heatmaps on public browsing pages to improve navigation. We exclude forms, checkout and the seller dashboard from recordings. Decline optional cookies or change your choice in Cookie settings to stop collection.</p>
         <p>We use necessary cookies to remember your choices and secure checkout and purchase access. Your browser stores cart and favorite preferences locally. If you allow optional features, we count actions such as beat plays, listening milestones, favorite saves, cart additions and short catalog searches. Optional animation code may load from jsDelivr. You can change your choice at any time.</p>
         <p>When you favorite a beat, your browser also stores a random key for that beat. We store a hashed version with the beat to count one public favorite per browser and remove it when you unlike it. Public totals show counts only. If you clear your site data, this browser loses the key needed to remove its earlier favorites.</p>
         <p>Your browser remembers whether it has shown the welcome offer so it does not repeat on every visit.</p>

@@ -111,6 +111,7 @@ async function showBuyerOffers(){
       cart=cart.filter(row=>row.beatId!==track.id);
       cart.push({beatId:track.id,tierId:'custom',offerId:offer.id,revision:offer.revision});
       save('cart',cart);stagingQuote=undefined;location.hash='cart';
+      globalThis.jtEvent?.('beat_added_to_cart',{beat_id:track.id,tier:'custom',item_count:cartRows().length});
     }catch(error){status.textContent=error.message;button.disabled=false;}
   });
 }
@@ -227,6 +228,7 @@ function showStagingResult(reference){
     button.disabled=true;
     try{
       const {payment}=await accessAPI(paymentPath+(verify?'/verify':''),verify?{}:undefined);
+      if(payment.status==='paid')globalThis.jtPaid?.(reference);
       const messages={paid:checkoutTest?'Payment verified. Delivery is being prepared.':'Payment verified. Check your email for a secure link to your files and licenses.',failed:'Payment failed.',abandoned:'Payment was abandoned.',review:'Payment needs review.',initializing:'Payment is still being prepared.',pending:'Payment is awaiting confirmation.'};
       status.textContent=(messages[payment.status]??'Payment status is unavailable.')+' Order '+payment.orderReference+'.';
       button.hidden=payment.status==='paid';
@@ -297,6 +299,7 @@ function showStagingReview(quote){
       const {order}=await accessAPI('quotes/'+encodeURIComponent(quote.id)+'/accept',{accepted:true,contentHash:quote.contentHash});
       const {payment}=await accessAPI(stagingPaymentPath(),{orderReference:order.reference});
       if(order.totalCents!==quote.totalCents||order.currency!==quote.currency||payment.totalCents!==quote.totalCents||payment.currency!==quote.currency||payment.orderReference!==order.reference)throw new Error('Payment details changed. Contact Joel Tracks before paying.');
+      globalThis.jtPayment?.(payment.reference,quote);
       if(payment.authorizationUrl){
         const target=new URL(payment.authorizationUrl);
         if(!checkoutTest&&(target.origin!=='https://checkout.paystack.com'||target.username||target.password))throw new Error('Invalid payment link.');
@@ -356,6 +359,8 @@ async function playBeat(id,force=false){
   const url=track.previewUrl;
   if(!force)startBeatPlaylist(id);
   const sequence=++playSequence;
+  if(typeof previewListening!=='undefined' && previewListening && !previewListening.ended && activeTrack!==id)
+    globalThis.jtEvent?.('beat_skipped',{beat_id:activeTrack,listened_seconds:Math.round(previewListening.listened||0)});
   audio.pause();
   if(activeTrack===id&&sourceURL===url&&!audio.error)audio.currentTime=0;
   else{sourceURL=url;activeTrack=id;audio.src=url;}
@@ -441,10 +446,12 @@ function bindQuoteForm(form){
         throw new Error('The welcome coupon was not applied. Check the code and email address before continuing.');
       if(!checkoutTest&&(!quote.fx||quote.currency!=='KES'))throw new Error('Unable to confirm the exchange rate. Please try again.');
       if(previewOnly){
+        globalThis.jtEvent?.('welcome_coupon_applied');
         preview={payload,quote};
         displayDiscount(quote);
         return;
       }
+      globalThis.jtEvent?.('agreement_review_opened',{item_count:items.length,welcome_applied:Boolean(discount),tiers:items.map(i=>i.tierId)});
       stagingQuote=quote;stagingQuoteCoupon=code;stagingCartKey=cartKey;
       showCheckout();
     }catch(error){message.textContent=error.message;}
