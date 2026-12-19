@@ -9,6 +9,7 @@ import { createRepository } from './repository.ts';
 import { keyedHash } from './security.ts';
 import { createPurchasedFileStorage } from './vercel-staging-files.ts';
 import { createWelcomeOffer } from './welcome-offer.ts';
+import { dispatchPurchases } from './purchase-analytics.ts';
 
 const origin = 'https://joeltracks.vercel.app';
 const database = 'https://pihmwsdlbmfffjmqscbo.supabase.co';
@@ -38,13 +39,15 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
   const welcome=welcomeSecret&&welcomeSecret.length>=32
     ?createWelcomeOffer(database,base.SUPABASE_SECRET_KEY,welcomeSecret,submit??(async()=>{throw new Error('Email is unavailable.');}),
       async()=>welcomeEnabled&&await salesReady()):undefined;
+  const token = vars.POSTHOG_HOST === 'https://us.i.posthog.com' && vars.POSTHOG_PROJECT_TOKEN;
+  const analytics = token ? orders.analytics : undefined;
   const dependencies = {
     welcome,
     offerMail: submit,
     sellerRecovery: submit && base.SUPABASE_PUBLISHABLE_KEY
       ? createSellerRecovery(database, base.SUPABASE_PUBLISHABLE_KEY, base.SUPABASE_SECRET_KEY, submit) : undefined,
     repository,
-    checkout: paystack ? { repository: orders, paystack, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady, welcomeCoupons:welcomeEnabled&&Boolean(welcome) } : undefined,
+    checkout: paystack ? { repository: orders, paystack, analytics, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady, welcomeCoupons:welcomeEnabled&&Boolean(welcome) } : undefined,
     purchaseConfirmations: repository,
     gmail: ready && submit ? { queue: repository, submit } : undefined,
     async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
@@ -58,9 +61,17 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
       base.R2_ACCESS_KEY_ID, base.R2_SECRET_ACCESS_KEY)
   };
   const app = createApp(dependencies);
-  async function dispatch() {
+  async function deliverEmails() {
     try { await processAccessEmails(env, dependencies); return true; }
     catch { console.error(JSON.stringify({ event: 'purchase_delivery_failed' })); return false; }
+  }
+
+  async function dispatch() {
+    const [delivered] = await Promise.all([
+      deliverEmails(),
+      token && dispatchPurchases(orders.analytics, token).catch(() => console.warn('purchase_analytics_deferred'))
+    ]);
+    return delivered;
   }
 
   return async (request: Request) => {

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { PurchaseAnalyticsQueue } from './purchase-analytics.ts';
 import { CheckoutError } from './checkout.ts';
 import type { CartItem, CheckoutOrder, PaymentAttempt, PaymentObservation, QuoteSnapshot, QuoteSources, WebhookReceipt } from './checkout.ts';
 import type { PayPalCheckoutRepository } from './paypal-checkout.ts';
@@ -26,7 +27,7 @@ interface ProductionControls {
   salesReady(): Promise<boolean>;
   allowRequest(hash: string): Promise<boolean>;
 }
-export function createCheckoutRepository(url: string, secret: string): CheckoutRepository & PayPalCheckoutRepository & PayPalWebhookRepository & ProductionControls {
+export function createCheckoutRepository(url: string, secret: string): CheckoutRepository & PayPalCheckoutRepository & PayPalWebhookRepository & ProductionControls & { analytics: PurchaseAnalyticsQueue } {
   const client = createClient(url, secret, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
@@ -51,6 +52,13 @@ export function createCheckoutRepository(url: string, secret: string): CheckoutR
     return data as T;
   }
   return {
+    analytics: {
+      attribute: (reference, visitor, session) => rpc('jt_attribute_paystack', {
+        p_reference: reference, p_visitor: visitor, p_session: session
+      }),
+      claim: () => rpc('jt_claim_paystack_analytics', {}),
+      acknowledge: events => rpc('jt_ack_paystack_analytics', { p_events: events })
+    },
     salesReady: () => rpc('jt_checkout_sales_ready', {}),
     allowRequest: hash => rpc('jt_allow_checkout_request', { p_hash: hash }),
     quoteSources: items => rpc('jt_checkout_quote_sources', { p_cart: items }),

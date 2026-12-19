@@ -180,13 +180,24 @@ test('production needs enabled sales, the live database, delivery credentials an
 });
 
 test('a verified production webhook queues and submits one receipt even when sales are paused', async context => {
-  const vars = productionVars;
+  const vars = {...productionVars, POSTHOG_HOST:'https://us.i.posthog.com', POSTHOG_PROJECT_TOKEN:'fixture'};
+  let acknowledged=false, batches=0;
   const reference = 'JT-PS-' + '1'.repeat(32), orderReference = 'JT-' + '2'.repeat(32);
   const quoteId = '10000000-0000-4000-8000-000000000001', email = 'buyer@example.test';
   let paid = false, queued = false, sent = 0, payload = '', claimed = false;
   context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
+    if(url.href==='https://us.i.posthog.com/batch/'){
+      const data=await request.json();
+      assert.ok(paid);
+      assert.deepEqual(data.batch.map((e:{event:string})=>e.event),['purchase_completed','welcome_coupon_redeemed']);
+      assert.equal(data.batch[0].uuid,quoteId);
+      assert.deepEqual(data.batch[0].properties.tiers,['basic']);
+      assert.ok(!JSON.stringify(data).includes(email) && !JSON.stringify(data).includes(reference));
+      batches++;
+      return Response.json({status:1});
+    }
     if (url.origin === 'https://api.paystack.co') {
       assert.equal(url.pathname, '/transaction/verify/' + reference);
       return Response.json({status:true,data:{id:101,domain:'live',reference,status:'success',amount:650300,currency:'KES',
@@ -205,6 +216,12 @@ test('a verified production webhook queues and submits one receipt even when sal
     const args = await request.json();
     switch (url.pathname.split('/').at(-1)) {
       case 'jt_checkout_record_event': return Response.json(paid ? 'processed':'pending');
+      case 'jt_claim_paystack_analytics': return Response.json(paid&&!acknowledged ? [{
+        visitor:crypto.randomUUID(),session:crypto.randomUUID(),purchase:quoteId,coupon:crypto.randomUUID(),
+        welcome:true,tiers:['basic'],timestamp:new Date().toISOString()
+      }]:[]);
+      case 'jt_ack_paystack_analytics':
+        assert.deepEqual(args.p_events,[quoteId]);acknowledged=true;return Response.json(null);
       case 'jt_checkout_provider_attempt': return Response.json({reference,status:'pending',order:{
         reference:orderReference,status:'pending',quoteId,totalCents:650300,currency:'KES',buyerEmail:email}});
       case 'jt_checkout_apply_observation':
@@ -230,6 +247,8 @@ test('a verified production webhook queues and submits one receipt even when sal
   assert.equal((await webhook()).status,200);
   assert.equal((await webhook()).status,200);
   assert.equal(sent,1);
+  assert.equal(batches,1);
+  assert.ok(acknowledged);
   const delivery = vars.APP_ORIGIN + '/api/internal/purchase-delivery';
   assert.equal((await app(new Request(delivery))).status,404);
   assert.equal((await app(new Request(delivery,{headers:{Authorization:'Bearer '+vars.CRON_SECRET}}))).status,204);

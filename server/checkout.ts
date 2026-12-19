@@ -84,6 +84,7 @@ export interface PaymentObservation {
   reason?: string;
 }
 export interface CheckoutDependencies {
+  analytics?: import('./purchase-analytics.ts').PurchaseAnalyticsQueue;
   repository: CheckoutRepository;
   paystack?: PaystackProvider;
   paypal?: PayPalCheckoutDependencies;

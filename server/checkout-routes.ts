@@ -76,6 +76,16 @@ export function registerCheckoutRoutes(
     const input: unknown = await c.req.json();
     if (!isJsonObject(input) || !isOrderReference(input.orderReference)) throw new CheckoutError('Invalid order reference.');
     const attempt = await checkout.initialize(await shopper(c, origin), input.orderReference, origin);
+    const ids = input.analytics;
+    if (dependencies?.analytics && attempt.status === 'pending' &&
+        getCookie(c, '__Host-jt-cookie-choice') === 'v2.granted' &&
+        isJsonObject(ids) && isUUID(ids.visitor) && isUUID(ids.session)) {
+      try {
+        await dependencies.analytics.attribute(attempt.reference, ids.visitor, ids.session);
+      } catch {
+        console.warn('purchase_attribution_unavailable');
+      }
+    }
     return c.json({ payment: publicAttempt(attempt) }, attempt.status === 'initializing' ? 202 : 200);
   }));
   app.post('/api/payment-attempts/paypal', c => run(c, async origin => {

@@ -28,15 +28,21 @@
     if (client) send();
     else load()?.then(send);
   };
-  // Correlate the provider return in this tab only. Never send the reference.
+  globalThis.jtAttribution = () => {
+    try { if (allowed()) return client?.attribution(); } catch {}
+  };
+  // Live Paystack purchases are emitted only from the verified order queue.
   const pending='jt:analytics:pending';
-  globalThis.jtPayment = (reference,quote) => {
+  globalThis.jtPayment = (reference,quote,serverTracked=false) => {
     if(!allowed())return;
     const properties={
       tiers:quote.items.map(i=>i.tierId),item_count:quote.items.length,
       welcome_applied:Boolean((quote.fx??quote).welcomeDiscountCents)
     };
-    try { sessionStorage.setItem(pending,JSON.stringify({reference,properties})); } catch {}
+    try {
+      if(serverTracked)sessionStorage.removeItem(pending);
+      else sessionStorage.setItem(pending,JSON.stringify({reference,properties}));
+    } catch {}
     jtEvent('payment_started',properties);
   };
   globalThis.jtPaid = reference => {

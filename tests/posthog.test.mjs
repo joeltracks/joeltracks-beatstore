@@ -18,6 +18,7 @@ function setup(){
     sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     JT_PH_ENV:'local',JT_PH_TOKEN:'test',JT_PH_HOST:'https://example.test',
     posthog:{
+      get_distinct_id:()=> 'visitor', get_session_id:()=> 'session',
       init(_,options){config=options;},set_config(){},has_opted_out_capturing:()=>false,
       startSessionRecording(){recording=true;},stopSessionRecording(){recording=false;},opt_out_capturing(){},
       capture(event,properties){
@@ -54,6 +55,17 @@ test('consent gates SDK load and replay stays off private pages',async()=>{
   s.context.jtEvent('denied');
   assert.deepEqual(s.events.map(e=>e.event),['$pageview','$pageview','checkout_started']);
   assert.ok(!JSON.stringify(s.events).includes('secret'));
+});
+test('live Paystack returns leave completion and redemption to the server',async()=>{
+  const s=setup();
+  await s.visit('checkout',false);
+  assert.equal(s.context.jtAttribution(),undefined);
+  await s.visit('checkout');
+  assert.equal(s.context.jtAttribution().session,'session');
+  s.context.jtPayment('private',{items:[{tierId:'basic'}],welcomeDiscountCents:1250},true);
+  s.context.jtPaid('private');
+  assert.equal(s.events.at(-1).event,'payment_started');
+  assert.equal(s.storage.size,0);
 });
 test('only the matching paid return counts a purchase and coupon redemption once',async()=>{
   const s=setup();

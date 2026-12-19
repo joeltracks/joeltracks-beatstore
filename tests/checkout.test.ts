@@ -167,7 +167,12 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'li
   const paystack = domain === 'live' ? createProductionPaystackProvider(production, options) : createPaystackProvider({
     ...options, testSecretKey: apiKey, webhook: mode === 'legacy' ? { mode } : { mode, signingSecrets: [signingSecret] }
   });
-  const app = createApp({ welcome, checkout: { repository: db, paystack, quoteLifetimeSeconds: kesRate ? 300 : 900, kesRate, welcomeCoupons:Boolean(welcome), now: () => clock } });
+  const attributed:string[][]=[];
+  const analytics={
+    async attribute(...ids:string[]){attributed.push(ids);},
+    async claim(){return [];}, async acknowledge(){}
+  };
+  const app = createApp({ welcome, checkout: { analytics, repository: db, paystack, quoteLifetimeSeconds: kesRate ? 300 : 900, kesRate, welcomeCoupons:Boolean(welcome), now: () => clock } });
   let cookie = '';
   function send(path: string, data?: unknown, session = cookie) {
     return app.fetch(new Request(env.APP_ORIGIN + path, {
@@ -211,10 +216,31 @@ function fixture(mode: 'legacy' | 'timestamped' = 'legacy', domain: 'test' | 'li
   }
   return {
     app, db, send, quote, order, initialize, outgoing, webhook, verifies: () => verifies,
+    attributed, cookie:()=>cookie,
     override: (data: Record<string, unknown>) => { verificationOverrides = data; },
     loseInitializeResponse: () => { failInitialization = true; }
   };
 }
+
+test('only consented, valid anonymous IDs are attributed before redirect in either settlement order',async()=>{
+  for(const webhookFirst of [true,false]){
+    const f=fixture();
+    const {order}=await f.order();
+    const analytics={visitor:crypto.randomUUID(),session:crypto.randomUUID()};
+    const initialize=(choice:string,session:string=analytics.session)=>f.send('/api/payment-attempts',
+      {orderReference:order.reference,analytics:{...analytics,session}},f.cookie()+'; __Host-jt-cookie-choice='+choice);
+    await initialize('v1.denied');
+    await initialize('v2.granted','invalid');
+    assert.equal(f.attributed.length,0);
+    const {payment}=await (await initialize('v2.granted')).json();
+    assert.deepEqual(f.attributed,[[payment.reference,analytics.visitor,analytics.session]]);
+    const verify=()=>f.send('/api/payment-attempts/'+payment.reference+'/verify',{});
+    const webhook=()=>f.webhook(payment.reference);
+    for(const action of webhookFirst?[webhook,verify]:[verify,webhook])assert.equal((await action()).status,200);
+    assert.equal((await (await verify()).json()).payment.status,'paid');
+    assert.equal(f.attributed.length,1);
+  }
+});
 
 test('a welcome email code stacks after the bulk deal and a verified payment consumes its eligibility', async () => {
   const inbox:TransactionalEmail[]=[];

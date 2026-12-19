@@ -297,9 +297,13 @@ function showStagingReview(quote){
     button.disabled=true;status.textContent=checkoutTest?'Opening the test payment…':'Opening Paystack…';
     try{
       const {order}=await accessAPI('quotes/'+encodeURIComponent(quote.id)+'/accept',{accepted:true,contentHash:quote.contentHash});
-      const {payment}=await accessAPI(stagingPaymentPath(),{orderReference:order.reference});
+      const serverTracked=stagingProvider==='paystack'&&!checkoutTest;
+      const {payment}=await accessAPI(stagingPaymentPath(),{
+        orderReference:order.reference,
+        analytics:serverTracked?globalThis.jtAttribution?.():undefined
+      });
       if(order.totalCents!==quote.totalCents||order.currency!==quote.currency||payment.totalCents!==quote.totalCents||payment.currency!==quote.currency||payment.orderReference!==order.reference)throw new Error('Payment details changed. Contact Joel Tracks before paying.');
-      globalThis.jtPayment?.(payment.reference,quote);
+      globalThis.jtPayment?.(payment.reference,quote,serverTracked);
       if(payment.authorizationUrl){
         const target=new URL(payment.authorizationUrl);
         if(!checkoutTest&&(target.origin!=='https://checkout.paystack.com'||target.username||target.password))throw new Error('Invalid payment link.');

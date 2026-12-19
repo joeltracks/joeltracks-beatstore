@@ -66,6 +66,7 @@ export function start({allowed,visual,page}) {
   }
   sync();
   return {
+    attribution: () => ({visitor:posthog.get_distinct_id(),session:posthog.get_session_id()}),
     sync,
     suspend(revoke){
       recording=false;
