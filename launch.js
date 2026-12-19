@@ -18,7 +18,7 @@ const privacyFormLink = '<a href="/#privacy" target="_blank" rel="noopener noref
 async function accessAPI(path, data) {
   const response = await fetch('/api/' + path, {
     method: data === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: data === undefined ? {} : { 'Content-Type': 'application/json' },
+    headers: data === undefined ? {} : { 'Content-Type': 'application/json', ...await globalThis.jtChallenge?.(path) },
     body: data === undefined ? undefined : JSON.stringify(data)
   });
   let result;

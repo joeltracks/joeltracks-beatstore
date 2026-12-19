@@ -10,6 +10,15 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp(resolve('web/public'), output, { recursive: true });
 await cp(resolve('web/index.html'), resolve(output, 'index.html'));
+const sitekey = process.env.TURNSTILE_SITE_KEY;
+if (sitekey || process.env.TURNSTILE_SECRET || process.env.VERCEL_ENV === 'production') {
+  if (!sitekey || !/^[a-zA-Z0-9_-]+$/.test(sitekey) || !process.env.TURNSTILE_SECRET)
+    throw new Error('Both Turnstile credentials are required.');
+  await cp('monitoring/turnstile.js', resolve(output,'jt-turnstile.js'));
+  const entry = resolve(output,'index.html');
+  const html = await readFile(entry,'utf8');
+  await writeFile(entry,html.replace('</head>',`<script defer src="/jt-turnstile.js" data-sitekey="${sitekey}"></script>\n</head>`));
+}
 if (process.env.JT_SENTRY_BROWSER_DSN) {
   const { build } = await import('vite');
   await build({

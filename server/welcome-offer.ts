@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { securityAlert } from './security-alerts.ts';
 import type { Hono } from 'hono';
 import type { Bindings } from './app.ts';
 import { isCheckoutEmail, isJsonObject } from './checkout.ts';
@@ -54,7 +55,10 @@ export function registerWelcomeOffer(app: Hono<{Bindings:Bindings}>, welcome: We
     }
     const response=()=>c.json({requested:true},202);
     const requester=(c.env.VERCEL_HOSTED?c.req.header('x-vercel-forwarded-for'):c.req.header('CF-Connecting-IP'))||'local';
-    if(!await welcome.allow(email,requester))return response();
+    if(!await welcome.allow(email,requester)){
+      securityAlert('coupon_limit');
+      return response();
+    }
     const code='JT-'+(await keyedHash(welcome.secret,'welcome/code/'+email)).slice(0,20).toUpperCase();
     const eligible=await welcome.issue(email,await hash(code));
     const confirm=randomToken(), unsubscribe=randomToken();

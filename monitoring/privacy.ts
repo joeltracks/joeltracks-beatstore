@@ -10,7 +10,7 @@ function metadata(event: ErrorEvent | TransactionEvent) {
   };
 }
 
-export function filterError(event: ErrorEvent): ErrorEvent | null {
+export function filterError(event: ErrorEvent, securitySignal?: string): ErrorEvent | null {
   const exception = event.exception?.values?.at(-1);
   if (!exception) return null;
   const type = /^(Type|Range|Syntax|Reference|URI|Aggregate)?Error$/.test(exception.type ?? '')
@@ -23,6 +23,11 @@ export function filterError(event: ErrorEvent): ErrorEvent | null {
       in_app: frame.in_app, function: /^[\w.$]{1,80}$/.test(frame.function ?? '') ? frame.function : undefined
     };
   });
+  if (securitySignal && /^[a-z_]{1,40}$/.test(securitySignal)) {
+    return { ...metadata(event), type: undefined, level: 'warning',
+      tags: { jt_security: 'true', signal: securitySignal }, fingerprint:['jt-security', securitySignal],
+      exception:{values:[{type:'SecurityAlert',value:securitySignal.replaceAll('_',' ')}]} };
+  }
   return { ...metadata(event), type: undefined, level: 'error', exception: { values: [{
     type, value: 'Joel Tracks application error', stacktrace: { frames }
   }] } };

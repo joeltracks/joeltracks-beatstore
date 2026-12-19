@@ -1,4 +1,5 @@
 import { convertToKes, type ExchangeRate, type Totals } from './kes.ts';
+import { securityAlert } from './security-alerts.ts';
 import { hash, randomToken } from './security.ts';
 import type { CheckoutRepository } from './checkout-repository.ts';
 import type { PaystackDomain, PaystackProvider, VerifiedTransaction } from './paystack.ts';
@@ -306,7 +307,10 @@ export function createCheckoutService(deps: CheckoutDependencies) {
       if (!attempt) throw new CheckoutError('Payment attempt not found.', 404);
       if (attempt.status === 'paid' || !(await db.claimShopperVerification(shopperHash, reference, now().toISOString()))) return attempt;
       const transaction = await provider.verify(reference);
-      return transaction ? db.applyObservation(reference, paymentObservation(attempt, transaction, now(), provider.domain)) : attempt;
+      if (!transaction) return attempt;
+      const observation = paymentObservation(attempt, transaction, now(), provider.domain);
+      if (observation.status === 'review') securityAlert('payment_review');
+      return db.applyObservation(reference, observation);
     },
     async receive(event: WebhookReceipt) {
       const provider = paystack();
@@ -322,6 +326,7 @@ export function createCheckoutService(deps: CheckoutDependencies) {
         throw new CheckoutError('Provider confirmation is still pending.', 503);
       }
       const observation = paymentObservation(attempt, transaction, now(), provider.domain);
+      if (observation.status === 'review' || transaction.id !== event.transactionId) securityAlert('payment_review');
       if (transaction.id !== event.transactionId) {
         await db.applyObservation(event.reference, {
           providerStatus: observation.providerStatus, providerTransactionId: observation.providerTransactionId,

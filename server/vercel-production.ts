@@ -56,6 +56,7 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
     }
   };
   const env: Bindings = {
+    TURNSTILE_SECRET: vars.TURNSTILE_SECRET || '',
     ...base, VERCEL_HOSTED: true, ACCESS_SECRET: ready ? access : undefined,
     PRIVATE_FILES: createPurchasedFileStorage('1b4bc53beb85cda4d8618ee8a695585f', 'joeltracks-private',
       base.R2_ACCESS_KEY_ID, base.R2_SECRET_ACCESS_KEY)

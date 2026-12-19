@@ -1,4 +1,5 @@
 import { monitorApi } from '../server/monitoring.ts';
+import { responseSignal, securityAlert } from '../server/security-alerts.ts';
 import { createApp, type Bindings } from '../server/app.ts';
 import { createStagingHandler } from '../server/vercel-staging.ts';
 import { createProductionHandler } from '../server/vercel-production.ts';
@@ -16,6 +17,11 @@ const env: Bindings = {
 const handler = createStagingHandler(process.env) ?? createProductionHandler(process.env, env);
 export default {
   fetch(request: Request) {
-    return monitorApi(() => handler ? handler(request) : app.fetch(request, env));
+    return monitorApi(async () => {
+      const response = await (handler ? handler(request) : app.fetch(request, env));
+      const signal = responseSignal(new URL(request.url).pathname, response.status);
+      if (signal) securityAlert(signal);
+      return response;
+    });
   }
 };

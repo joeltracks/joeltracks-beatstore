@@ -1,5 +1,6 @@
 import { filterError, filterTrace } from '../monitoring/privacy.ts';
 import { setErrorReporter } from './report-error.ts';
+import { SecurityAlert } from './security-alerts.ts';
 
 async function connect() {
   const dsn = process.env.JT_SENTRY_SERVER_DSN;
@@ -10,7 +11,8 @@ async function connect() {
     dsn, environment, release: process.env.VERCEL_GIT_COMMIT_SHA || 'local',
     defaultIntegrations: false, traceLifecycle: 'static', tracePropagationTargets: [],
     tracesSampleRate: environment === 'development' ? 1 : 0.05,
-    beforeSend: filterError, beforeSendTransaction: filterTrace
+    beforeSend: (event, hint) => filterError(event, hint.originalException instanceof SecurityAlert
+      ? hint.originalException.signal : undefined), beforeSendTransaction: filterTrace
   });
   setErrorReporter(error => { sdk.captureException(error); });
   return sdk;

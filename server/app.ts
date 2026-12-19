@@ -1,5 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { reportError } from './report-error.ts';
+import { challengeAction, verifyChallenge } from './turnstile.ts';
+import { securityAlert } from './security-alerts.ts';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { registerSellerRoutes, type SellerDependencies } from './seller-routes.ts';
@@ -20,6 +22,7 @@ interface AssetBody {
   httpMetadata?: { contentType?: string };
 }
 export interface Bindings {
+  TURNSTILE_SECRET?: string;
   APP_ORIGIN: string;
   VERCEL_HOSTED?: boolean;
   SUPABASE_URL?: string;
@@ -116,6 +119,16 @@ export async function processAccessEmails(env: Bindings, dependencies: Dependenc
 export function createApp(dependencies: Dependencies = {}) {
   const app = new Hono<{ Bindings: Bindings }>();
   app.use('/api/*', bodyLimit({ maxSize: 65536, onError: c => c.json({ error: 'Request is too large.' }, 413) }));
+  // Browser reports may contain private query strings. Retain only a known directive name.
+  app.post('/api/csp-report', async c => {
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/csp-report') return c.body(null,415);
+    const report = await c.req.json().catch(() => null);
+    const directive = report?.['csp-report']?.['effective-directive'];
+    if (typeof directive === 'string' && /^(script|connect|img|media|style|frame|font|worker)-src(-elem|-attr)?$/.test(directive)) {
+      console.warn(JSON.stringify({event:'csp_violation',directive}));
+    }
+    return c.body(null,204);
+  });
   app.use('*', async (c, next) => {
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'no-referrer');
@@ -133,6 +146,16 @@ export function createApp(dependencies: Dependencies = {}) {
       const body = await c.req.text();
       if (new TextEncoder().encode(body).length > limit) return c.json({ error: 'Request is too large.' }, 413);
       try { JSON.parse(body); } catch { return c.json({ error: 'Invalid request.' }, 400); }
+      const action = challengeAction(c.req.path);
+      if (action && c.env.TURNSTILE_SECRET !== undefined && c.req.method === 'POST') {
+        const result = await verifyChallenge(c.env.TURNSTILE_SECRET, c.req.header('X-JT-Turnstile'),
+          action, new URL(origin(c.env)).hostname);
+        if (result === 'unavailable') {
+          securityAlert('verification_unavailable');
+          return c.json({error:'Verification is temporarily unavailable. Please retry.'},503);
+        }
+        if (result !== 'valid') return c.json({error:'Verification failed. Reload the page and try again.'},403);
+      }
     }
     await next();
   });
