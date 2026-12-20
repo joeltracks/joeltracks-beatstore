@@ -268,6 +268,28 @@ function automaticUploadWorkspace({valid=true}={}){
   return {...workspaceState,form,feedback,status,progressEvents,saves,uploads,choose};
 }
 
+test('seller cover selection and replacement bypass the older editor preview',async()=>{
+  const {ctx,run,form,events,uploads}=automaticUploadWorkspace();
+  const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
+  const preview={innerHTML:''},urls=[];
+  ctx.$=()=>null;
+  ctx.URL={createObjectURL(file){urls.push(file.name);return 'blob:art';},revokeObjectURL(){}};
+  run("let coverPreviewURL='';"+app.match(/^document\.addEventListener\('change',[\s\S]*?^\}\);/m)[0]);
+  const editorChange=events.change.at(-1);
+  for(const name of ['first.jpg','replacement.jpg']){
+    const file=new File(['art'],name,{type:'image/jpeg'});
+    form.files.cover=file;
+    const target={form,type:'file',name:'cover',files:[file],dataset:{},closest:()=>null};
+    editorChange({target});
+    await events.change[0]({target});
+  }
+  assert.deepEqual(urls,[]);
+  assert.deepEqual(uploads.map(u=>[u.kind,u.file.name]),[['cover','first.jpg'],['cover','replacement.jpg']]);
+  const editor={id:'beat-form',querySelector:selector=>selector==='#cover-preview'?preview:null};
+  editorChange({target:{form:editor,type:'file',name:'cover',files:[form.files.cover],closest:()=>null}});
+  assert.match(preview.innerHTML,/replacement.jpg/);
+});
+
 test('Publish saves the latest metadata and waits for all verification before updating the catalog',async()=>{
   const {ctx,events,form,run,progressEvents}=automaticUploadWorkspace();
   vm.runInContext(await readFile(new URL('../seller-publishing.js',import.meta.url),'utf8'),ctx);

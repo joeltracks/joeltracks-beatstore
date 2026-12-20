@@ -500,10 +500,12 @@ document.addEventListener('change',event=>{
   }
   if(el.id==='sort'){sorting=el.value;shown=12;renderCatalog();}
   if(el.id==='reviewed'){agreementsReviewed=el.checked;$('#finish-review').disabled=!el.checked;}
-  if(el.name==='cover' && el.files?.[0]){
+  if(el.form?.id==='beat-form' && el.name==='cover' && el.files?.[0]){
+    const preview=el.form.querySelector('#cover-preview');
+    if(!preview)return;
     if(coverPreviewURL)URL.revokeObjectURL(coverPreviewURL);
     coverPreviewURL=URL.createObjectURL(el.files[0]);
-    $('#cover-preview').innerHTML='<div class="file-preview"><img class="cover large" alt="" src="'+escapeHTML(coverPreviewURL)+'"><span>'+escapeHTML(el.files[0].name)+'</span></div>';
+    preview.innerHTML='<div class="file-preview"><img class="cover large" alt="" src="'+escapeHTML(coverPreviewURL)+'"><span>'+escapeHTML(el.files[0].name)+'</span></div>';
   }
 });
 function updateMute(){
