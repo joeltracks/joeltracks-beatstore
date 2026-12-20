@@ -6,6 +6,7 @@ const tiers = [
   {id:'custom', name:'Custom License', price:null, files:'Negotiated'}
 ];
 const marks = {
+  whatsapp:'<path d="M4.2 17.1a9.4 9.4 0 1 1 3.2 3L2.5 21.5z"/><path stroke="none" fill="currentColor" d="M8 6.8c.4-.4 1.3-.4 1.5.1l1 2.4c.2.4-.5 1-1 1.6a7.8 7.8 0 0 0 3.9 3.5l1.2-1.4c.3-.3 2.9 1 3 1.3.2.6-.2 1.8-.9 2.2-2.4 1.5-6.7-1.3-8.8-4.3-1.3-1.9-1.5-4 .1-5.4Z"/>',
   instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
   mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   check:'<path d="m5 12 4 4L19 6"/>',

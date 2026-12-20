@@ -202,30 +202,44 @@ window.addEventListener('scroll',updateBeatActionsPosition,{passive:true});
 window.addEventListener('resize',updateBeatActionsPosition);
 document.addEventListener('jt:render',updateBeatActionsPosition);
 
+// Base64url keeps all 128 UUID bits, so links survive catalog changes.
+function beatSharePath(id){
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))return '#beat-'+encodeURIComponent(id);
+  const bytes=id.replaceAll('-','').match(/../g).map(pair=>parseInt(pair,16));
+  return '#b/'+btoa(String.fromCharCode(...bytes)).slice(0,22).replaceAll('+','-').replaceAll('/','_');
+}
+function expandBeatId(code){
+  if(!/^[A-Za-z0-9_-]{21}[AQgw]$/.test(code))return '';
+  const bytes=atob(code.replaceAll('-','+').replaceAll('_','/')+'==');
+  const hex=Array.from(bytes,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+
 function shareBeat(id){
   const track=beat(id);
   if(!track)return;
   closeBeatActions(true);
-  const url=location.origin+'/#beat-'+encodeURIComponent(id);
+  const url=location.origin+'/'+beatSharePath(id);
   const title=track.title+' · Joel Tracks';
   showDialog('Share beat',escapeHTML(title),
-    '<div class="beat-share"><a class="btn secondary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(title+' '+url)+'">WhatsApp</a>'+
-    '<button class="btn secondary" type="button" id="instagram-share">Instagram</button>'+
-    '<button class="btn" type="button" id="copy-beat">Copy link</button></div>'+
-    '<input class="share-url" readonly aria-label="Beat link" value="'+escapeHTML(url)+'">'+
-    '<p role="status" class="access-help">For Instagram, choose it in your share menu or paste the link into a message.</p>');
-  const status=modal.querySelector('[role=status]');
+    '<div class="beat-share"><a class="btn secondary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(title+' '+url)+'">'+icon('whatsapp',22)+'WhatsApp</a>'+
+    '<button class="btn secondary" type="button" id="instagram-share">'+icon('instagram',22)+'Instagram</button>'+
+    '<button class="btn" type="button" id="copy-beat" aria-live="polite">Copy link</button></div>'+
+    '<textarea class="share-url" readonly rows="2" aria-label="Beat link">'+escapeHTML(url)+'</textarea>');
+  const link=modal.querySelector('.share-url');
+  const copyButton=modal.querySelector('#copy-beat');
   async function copy(){
-    try{await navigator.clipboard.writeText(url);status.textContent='Link copied. Paste it into your message.';}
-    catch{modal.querySelector('.share-url').select();status.textContent='Copy the selected link.';}
+    try{await navigator.clipboard.writeText(url);copyButton.textContent='Copied';}
+    catch{link.select();copyButton.textContent='Copy manually';}
+    setTimeout(()=>{copyButton.textContent='Copy link';},2000);
   }
-  modal.querySelector('#copy-beat').onclick=copy;
-  modal.querySelector('#instagram-share').onclick=async()=>{
+  copyButton.onclick=copy;
+  modal.querySelector('#instagram-share').onclick=async function(){
     if(navigator.share){
       try{await navigator.share({title,url});return;}catch(e){if(e.name==='AbortError')return;}
     }
     await copy();
-    status.insertAdjacentHTML('beforeend',' <a class="text-link" href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener noreferrer">Open Instagram</a>');
+    this.outerHTML='<a class="btn secondary" href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener noreferrer">'+icon('instagram',22)+'Open Instagram</a>';
   };
 }
 

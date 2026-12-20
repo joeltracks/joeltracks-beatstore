@@ -47,8 +47,22 @@
 }
 
 .beat-share {display:flex;flex-wrap:wrap;gap:10px;margin-block:16px}
-.beat-share > * {flex:1;white-space:nowrap}
-.share-url {width:100%;margin-bottom:10px}
+.beat-share > * {flex:1 1 auto;white-space:nowrap}
+.beat-share svg {flex:none}
+#modal:has(.beat-share) {width:min(540px,calc(100vw - 28px))}
+@media(max-width:520px){
+  #modal .beat-share .btn {padding-inline:8px;gap:6px;font-size:14px}
+  #modal #copy-beat {flex-basis:100%}
+}
+#modal .share-url {
+  display:block;width:100%;min-height:0;height:auto;resize:none;
+  padding:10px 12px;overflow-wrap:anywhere;font-size:14px;line-height:1.5;
+  color:var(--ink);background:var(--color-surface-raised);
+  border:1px solid var(--line);border-radius:var(--radius-md)
+}
+@supports (field-sizing:content) {
+  #modal .share-url {field-sizing:content}
+}
 #player .seek-track.wave-ready {height:100%;background:var(--muted);mask-size:100% 100%;border-radius:0}
 .wave-time {position:absolute;bottom:100%;pointer-events:none;transform:translateX(-50%);background:var(--bg);color:var(--ink);padding:2px 6px;border-radius:4px;font-size:12px}
 .seek-wrap:not(:hover) .wave-time,.wave-time:empty {display:none}
