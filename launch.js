@@ -362,6 +362,7 @@ async function playBeat(id,force=false){
   }
   const url=track.previewUrl;
   if(!force)startBeatPlaylist(id);
+  recordEarlySwitch(id);
   const sequence=++playSequence;
   if(typeof previewListening!=='undefined' && previewListening && !previewListening.ended && activeTrack!==id)
     globalThis.jtEvent?.('beat_skipped',{beat_id:activeTrack,listened_seconds:Math.round(previewListening.listened||0)});
@@ -523,6 +524,7 @@ if(location.pathname==='/access'){
 renderRoute();
 Promise.allSettled([accessAPI('catalog'),accessAPI('access/status')]).then(([catalog,status])=>{
   if(catalog.status==='fulfilled'){
+    cartRemindersEnabled=catalog.value.cartReminders===true;
     welcomeOfferAvailable=catalog.value.welcomeOfferAvailable===true;
     if(catalog.value.settings)applyStoreSettings(catalog.value.settings);
     // No local/demo records are imported into the live catalog. Publication is a future seller API operation.

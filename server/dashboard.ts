@@ -6,7 +6,7 @@ export const featureLabels=['Featured beat','Beat of the month','Top played','To
 export const searchDemandGenres=['all','rnb','afro','trap'] as const;
 export type SearchDemandGenre=typeof searchDemandGenres[number];
 export type SearchDemandEvent={id:string;kind:'search'|'tag';term:string;genre:SearchDemandGenre;noResults:boolean;played?:boolean};
-export type PreviewListeningEvent={id:string;beatId:string;reached30:boolean;completed:boolean;depth?:number};
+export type PreviewListeningEvent={id:string;beatId:string;reached30:boolean;completed:boolean;depth?:number;skip?:boolean};
 export interface DashboardRepository{
   data(hash:string):Promise<unknown>;settings():Promise<unknown>;
   saveSetting(hash:string,key:string,value:unknown,version:number):Promise<unknown>;
@@ -51,7 +51,7 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     event:(id,beatId,kind)=>rpc('jt_record_beat_activity',{p_id:id,p_beat:beatId,p_kind:kind}),
     recordSearchDemand:event=>rpc(event.played===undefined?'jt_record_search_demand':'jt_record_search_outcome',{p_played:event.played,p_id:event.id,p_kind:event.kind,p_term:event.term,p_genre:event.genre,p_no_results:event.noResults}),
     searchDemand:(hash,days,genre)=>rpc('jt_seller_search_demand',{p_hash:hash,p_days:days,p_genre:genre}),
-    previewListening:event=>rpc(event.depth===undefined?'jt_record_preview_listening':'jt_record_preview_depth',{p_depth:event.depth,p_id:event.id,p_beat:event.beatId,p_reached_30:event.reached30,p_completed:event.completed}),
+    previewListening:event=>rpc(event.skip!==undefined?'jt_record_listen':event.depth===undefined?'jt_record_preview_listening':'jt_record_preview_depth',{p_skip:event.skip,p_depth:event.depth,p_id:event.id,p_beat:event.beatId,p_reached_30:event.reached30,p_completed:event.completed}),
     beatTrends:(hash,days,beatId)=>rpc('jt_seller_beat_trends',{p_hash:hash,p_days:days,p_beat:beatId})};
 }
 

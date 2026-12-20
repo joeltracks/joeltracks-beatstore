@@ -6,6 +6,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { registerSellerRoutes, type SellerDependencies } from './seller-routes.ts';
 import { registerPublicCatalogRoutes } from './publication-routes.ts';
+import {registerCarts,type CartService} from './cart-reminders.ts';
 import { registerWelcomeOffer, type WelcomeOffer } from './welcome-offer.ts';
 import {registerPublicManagementRoutes} from './dashboard-routes.ts';
 import { payPalWebhookPath, paystackWebhookPath, registerCheckoutRoutes } from './checkout-routes.ts';
@@ -38,6 +39,7 @@ export interface Bindings {
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 interface Dependencies extends SellerDependencies {
+  carts?: CartService;
   welcome?: WelcomeOffer;
   checkout?: CheckoutDependencies;
   repository?: Repository;
@@ -167,6 +169,7 @@ export function createApp(dependencies: Dependencies = {}) {
   app.get('/api/checkout/config', c => c.json({ open: false }));
   app.get('/api/health', c => c.json({ status: 'ok' }));
   registerPublicCatalogRoutes(app,dependencies,dependencies.welcome?.available);
+  registerCarts(app,dependencies.carts);
   registerWelcomeOffer(app,dependencies.welcome,origin);
   registerPublicManagementRoutes(app,dependencies);
   registerCheckoutRoutes(app, dependencies.checkout, origin);

@@ -112,10 +112,11 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
   if(!hasAnalyticsConsent(c))return c.body(null,204);
   const data=await c.req.json();
   if(!data||!validId(data.id)||!validId(data.beatId)||typeof data.reached30!=='boolean'||typeof data.completed!=='boolean'||
+    (data.skip!==undefined&&(typeof data.skip!=='boolean'||data.depth===undefined||(data.skip&&(data.completed||data.reached30))))||
     (data.depth!==undefined&&(!Number.isInteger(data.depth)||data.depth<0||data.depth>5||(data.depth===5)!==data.completed)))
     return c.json({error:'Invalid listening event.'},400);
   if(!dashboardConfigured(c.env,d))return c.body(null,204);
-  try{await dashboardRepository(c.env,d).previewListening?.({id:data.id,beatId:data.beatId,...(data.depth===undefined?{}:{depth:data.depth}),reached30:data.reached30,completed:data.completed});}
+  try{await dashboardRepository(c.env,d).previewListening?.({id:data.id,beatId:data.beatId,...(data.skip===undefined?{}:{skip:data.skip}),...(data.depth===undefined?{}:{depth:data.depth}),reached30:data.reached30,completed:data.completed});}
   catch(error){if(!(error instanceof UploadError&&error.status===503))throw error;}
   return c.body(null,204);
  });

@@ -1,4 +1,5 @@
 const actions = new Map([
+  ['/api/cart-reminders/request','cart_reminder'],
   ['/api/welcome-offer', 'welcome'],
   ['/api/offers', 'offer'],
   ['/api/access/request', 'purchase_access'],

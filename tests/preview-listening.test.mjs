@@ -16,6 +16,7 @@ function fixture(duration=60){
     hasOptionalCookieConsent:()=>allowed,fetch:async (_url,options)=>events.push(JSON.parse(options.body))});
   vm.runInContext(script,context);
   return {events,
+    change(){vm.runInContext("recordEarlySwitch('other')",context);},
     play(){audio.paused=false;handlers.get('playing')();},
     pause(){audio.paused=true;handlers.get('pause')();},
     advance(seconds){now+=seconds*1000;audio.currentTime+=seconds;handlers.get('timeupdate')();},
@@ -33,14 +34,14 @@ test('listening tracks actual distinct audio with pause, resume and replay',()=>
     ['1',4,true,false],['1',5,true,true]
   ]);
   f.seek(0);f.play();
-  assert.deepEqual(f.events.at(-1),{id:'2',beatId:'beat',depth:0,reached30:false,completed:false});
+  assert.deepEqual(f.events.at(-1),{id:'2',beatId:'beat',skip:false,depth:0,reached30:false,completed:false});
 });
 
 test('skipping near the end and replaying the same section do not inflate milestones',()=>{
   const f=fixture();
   f.play();f.advance(20);f.seek(0);f.advance(20);f.seek(58);f.advance(2);f.finish();
   assert.deepEqual(f.events.map(e=>e.depth),[0,2]); // distinct time only
-  assert.deepEqual(f.events.slice(0,1),[{id:'1',beatId:'beat',depth:0,reached30:false,completed:false}]);
+  assert.deepEqual(f.events.slice(0,1),[{id:'1',beatId:'beat',skip:false,depth:0,reached30:false,completed:false}]);
 });
 
 test('consent starts counting from the current position and withdrawal stops recording',()=>{
@@ -56,7 +57,7 @@ test('consent starts counting from the current position and withdrawal stops rec
 test('a short preview can finish without reaching 30 seconds',()=>{
   const f=fixture(20);
   f.play();f.advance(20);f.finish();
-  assert.deepEqual(f.events.at(-1),{id:'1',beatId:'beat',depth:5,reached30:false,completed:true});
+  assert.deepEqual(f.events.at(-1),{id:'1',beatId:'beat',skip:false,depth:5,reached30:false,completed:true});
 });
 
 test('search conversion requires a result click followed by playback and counts once',()=>{
@@ -85,4 +86,11 @@ test('search conversion requires a result click followed by playback and counts 
   play();ctx.hasOptionalCookieConsent=()=>false;
   handlers['jt:cookie-consent']();handlers.playing();
   assert.equal(events.length,3);
+});
+
+test('early switch counts once, excluding pauses, finishes and ten seconds',()=>{
+  const a=fixture();a.play();a.advance(5);a.pause();assert.equal(a.events.at(-1).skip,false);
+  a.change();a.change();assert.equal(a.events.filter(e=>e.skip).length,1);
+  const b=fixture();b.play();b.advance(10);b.change();assert.equal(b.events.at(-1).skip,false);
+  const c=fixture(6);c.play();c.advance(6);c.finish();c.change();assert.equal(c.events.at(-1).skip,false);
 });

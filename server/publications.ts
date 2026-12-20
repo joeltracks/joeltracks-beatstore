@@ -13,6 +13,7 @@ export interface PublicationRepository {
   states(hash:string):Promise<Record<string,unknown>>;
   candidate(hash:string,id:string):Promise<PublicationCandidate>;
   publish(hash:string,id:string,snapshot:Record<string,unknown>,duration:number,previousVersion:string|null):Promise<unknown>;
+  schedule?(hash:string,id:string,due:string|null,candidate?:PublicationCandidate,duration?:number):Promise<void>;
   unpublish(hash:string,id:string):Promise<unknown>;
   media(id:string,version:string,kind:string):Promise<PublicMedia|null>;
 }
@@ -43,6 +44,8 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
     setFavorite:(id,browserHash,liked)=>rpc('jt_set_beat_favorite',{p_beat:id,p_browser_hash:browserHash,p_liked:liked}),
     candidate:(hash,id)=>rpc('jt_publication_candidate',{p_hash:hash,p_id:id}),
     publish:(hash,id,snapshot,duration,previousVersion)=>rpc('jt_publish_beat',{p_hash:hash,p_id:id,p_snapshot:snapshot,p_duration:duration,p_previous:previousVersion}),
+    schedule:(hash,id,due,candidate,duration)=>rpc('jt_schedule_release',{p_hash:hash,p_id:id,p_due:due,
+      p_snapshot:candidate?.snapshot??null,p_duration:duration??null,p_previous:candidate?.previousVersion??null}),
     unpublish:(hash,id)=>rpc('jt_unpublish_beat',{p_hash:hash,p_id:id}),
     media:(id,version,kind)=>rpc('jt_public_media',{p_id:id,p_version:version,p_kind:kind})
   };

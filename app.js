@@ -17,7 +17,10 @@ function read(key, fallback) {
   try {return JSON.parse(localStorage.getItem('jt:store:'+key)) ?? fallback;} catch {return fallback;}
 }
 function save(key, value) {
-  if(key==='cart')value=value.filter(item=>item.tierId!=='custom');
+  if(key==='cart'){
+    value=value.filter(item=>item.tierId!=='custom');
+    if(typeof updateCartReminder==='function')updateCartReminder(value);
+  }
   try {localStorage.setItem('jt:store:'+key,JSON.stringify(value));}
   catch {announce('Browser storage is unavailable. Changes apply to this session.');}
 }
@@ -129,6 +132,7 @@ function nav(html) {main.innerHTML=html;}
 function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
   if (change) categoryTransition?.skipTransition();
+  if(/^#cart-(restore|unsubscribe)=/.test(location.hash))captureCartLink();
   if(location.hash.startsWith('#offer='))capturePrivateOffer();
   if(/^#welcome-(?:confirm|unsubscribe)=/.test(location.hash))captureWelcomePreference();
   const legacyCookieLink=location.hash==='#cookies';
@@ -138,6 +142,7 @@ function renderRoute(change=false) {
   const current=route();
   renderHeader();
   if (current==='favorites') showFavorites();
+  else if(current==='cart-link')showCartLink();
   else if (current==='cart') showCart();
   else if (current==='checkout') showCheckout();
   else if (current==='licenses') showLicenses();
@@ -574,6 +579,7 @@ document.addEventListener('click',event=>{
     case 'play':playBeat(id);break;
     case 'previous':playAdjacent(-1);break;
     case 'next':playAdjacent(1);break;
+    case 'share-beat':shareBeat(id);break;
     case 'beat-actions':openBeatActions(button,id);break;
     case 'queue-add': {
       if (modal.open) modal.close();

@@ -158,7 +158,7 @@ function updateBeatActionsPosition() {
 function openBeatActions(trigger, id) {
   const menu = document.getElementById('beat-actions');
   if (!menu.showPopover) {
-    showDialog('Beat actions','', '<button type="button" class="btn" data-action="queue-add" data-id="'+escapeHTML(id)+'">Add to queue</button> <button type="button" class="btn secondary" data-action="show-queue">View queue</button>');
+    showDialog('Beat actions','', '<button type="button" class="btn" data-action="queue-add" data-id="'+escapeHTML(id)+'">Add to queue</button> <button type="button" class="btn secondary" data-action="show-queue">View queue</button> <button class="btn secondary" data-action="share-beat" data-id="'+escapeHTML(id)+'">Share</button>');
     return;
   }
   if (menu.matches(':popover-open')) {
@@ -168,6 +168,7 @@ function openBeatActions(trigger, id) {
   }
   beatMenuTrigger = trigger;
   menu.querySelector('[data-action="queue-add"]').dataset.id = id;
+  menu.querySelector('[data-action="share-beat"]').dataset.id = id;
   trigger.setAttribute('aria-expanded','true');
   menu.hidden = false;
   menu.showPopover({source:trigger});
@@ -200,3 +201,94 @@ document.addEventListener('jt:dialog', () => closeBeatActions());
 window.addEventListener('scroll',updateBeatActionsPosition,{passive:true});
 window.addEventListener('resize',updateBeatActionsPosition);
 document.addEventListener('jt:render',updateBeatActionsPosition);
+
+function shareBeat(id){
+  const track=beat(id);
+  if(!track)return;
+  closeBeatActions(true);
+  const url=location.origin+'/#beat-'+encodeURIComponent(id);
+  const title=track.title+' · Joel Tracks';
+  showDialog('Share beat',escapeHTML(title),
+    '<div class="beat-share"><a class="btn secondary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(title+' '+url)+'">WhatsApp</a>'+
+    '<button class="btn secondary" type="button" id="instagram-share">Instagram</button>'+
+    '<button class="btn" type="button" id="copy-beat">Copy link</button></div>'+
+    '<input class="share-url" readonly aria-label="Beat link" value="'+escapeHTML(url)+'">'+
+    '<p role="status" class="access-help">For Instagram, choose it in your share menu or paste the link into a message.</p>');
+  const status=modal.querySelector('[role=status]');
+  async function copy(){
+    try{await navigator.clipboard.writeText(url);status.textContent='Link copied. Paste it into your message.';}
+    catch{modal.querySelector('.share-url').select();status.textContent='Copy the selected link.';}
+  }
+  modal.querySelector('#copy-beat').onclick=copy;
+  modal.querySelector('#instagram-share').onclick=async()=>{
+    if(navigator.share){
+      try{await navigator.share({title,url});return;}catch(e){if(e.name==='AbortError')return;}
+    }
+    await copy();
+    status.insertAdjacentHTML('beforeend',' <a class="text-link" href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener noreferrer">Open Instagram</a>');
+  };
+}
+
+// Decode only the active preview at a low sample rate. Keep peaks, never the audio buffer.
+const waveformCache=new Map();
+let waveformRequest;
+async function drawBeatWaveform(track){
+  const wrap=document.querySelector('#player .seek-wrap');
+  const bar=wrap?.querySelector('.seek-track');
+  if(!bar)return;
+  const key=track.previewUrl;
+  const tooltip=document.createElement('output');
+  tooltip.className='wave-time';
+  tooltip.setAttribute('aria-hidden','true');
+  wrap.append(tooltip);
+  wrap.onpointermove=e=>{
+    const box=wrap.getBoundingClientRect();
+    const ratio=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width));
+    tooltip.textContent=clock(ratio*Number(wrap.querySelector('input').max));
+    tooltip.style.left=(ratio*100)+'%';
+  };
+  if(waveformRequest?.key!==key)waveformRequest?.controller.abort();
+  let peaks=waveformCache.get(key);
+  if(!peaks){
+    if(navigator.connection?.saveData||track.duration>900||!window.OfflineAudioContext)return;
+    if(!waveformRequest||waveformRequest.key!==key){
+      const controller=new AbortController();
+      const promise=decodeWaveform(key,controller.signal).finally(()=>{
+        if(waveformRequest?.controller===controller)waveformRequest=undefined;
+      });
+      waveformRequest={key,controller,promise};
+    }
+    try{peaks=await waveformRequest.promise;}catch{return;}
+  }
+  if(!bar.isConnected)return;
+  const canvas=document.createElement('canvas');
+  const width=Math.max(1,Math.round(bar.clientWidth));
+  canvas.width=width*2;canvas.height=64;
+  const ctx=canvas.getContext('2d');
+  const bars=Math.max(1,Math.floor(width/3));
+  for(let i=0;i<bars;i++){
+    const height=Math.max(4,Math.round(peaks[Math.floor(i*peaks.length/bars)]*62));
+    ctx.fillRect(i*canvas.width/bars,32-height/2,4,height);
+  }
+  bar.style.maskImage='url('+canvas.toDataURL()+')';
+  bar.classList.add('wave-ready');
+}
+async function decodeWaveform(url,signal){
+  const response=await fetch(url,{signal,credentials:'omit',priority:'low'});
+  if(!response.ok||Number(response.headers.get('Content-Length'))>20000000)throw Error();
+  const bytes=await response.arrayBuffer();
+  if(bytes.byteLength>20000000||signal.aborted)throw Error();
+  const decoded=await new OfflineAudioContext(1,1,8000).decodeAudioData(bytes);
+  const samples=decoded.getChannelData(0);
+  const peaks=new Float32Array(480);
+  for(let i=0;i<peaks.length;i++){
+    const end=Math.floor((i+1)*samples.length/peaks.length);
+    for(let j=Math.floor(i*samples.length/peaks.length);j<end;j+=4)
+      peaks[i]=Math.max(peaks[i],Math.abs(samples[j]));
+  }
+  const max=Math.max(.001,...peaks);
+  const values=peaks.map(v=>v/max);
+  if(waveformCache.size>=30)waveformCache.delete(waveformCache.keys().next().value);
+  waveformCache.set(url,values);
+  return values;
+}

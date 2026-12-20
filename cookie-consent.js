@@ -151,7 +151,7 @@ setCookiePanelOpen(false);
 syncCookieNotice();
 
 function showPrivacyPolicy() {
-  nav(page('Privacy policy', 'Last updated December 18, 2026', `
+  nav(page('Privacy policy', 'Last updated December 20, 2026', `
     <div class="privacy-policy">
       <p>Joel Tracks is an independent beat store operated by Erick Gatuna Mbugua in Kenya. This policy explains how we handle personal information when you browse beats, contact us, negotiate a license or use checkout and purchase access.</p>
 
@@ -161,6 +161,7 @@ function showPrivacyPolicy() {
           <li><strong>Purchases and licenses.</strong> When checkout is available, we collect your buyer name, delivery email, beat and license selections, and records of your quote and agreement acceptance. We also receive a payment reference, amount, currency and status from the payment provider.</li>
           <li><strong>Offers and messages.</strong> If you make an offer, we collect your artist or label name, preferred email, proposed price and any splits or terms you choose to share. We also keep the messages you send when you ask for help or discuss an order.</li>
           <li><strong>Purchase access.</strong> To email a secure link, we use your purchase email and order reference. Confirming the link creates a temporary browser session for that order.</li>
+          <li><strong>Saved carts.</strong> If you request a one-time reminder, we store your email and standard license selections to send a cart link after 24 hours. We check for purchases using that email. You can cancel in your cart or unsubscribe through the reminder. We remove reminder records seven days after sending, or after seven days if unsent. We keep a hashed address to honor unsubscribes. This does not sign you up for marketing.</li>
           <li><strong>Welcome coupons and offers.</strong> We use the email you enter to send a requested code and check first-purchase eligibility. Future discount emails require a separate opt-in and confirmation. You can unsubscribe through the link in those emails.</li>
           <li><strong>Technical information.</strong> Hosting and security services process information such as IP addresses, browser information and request logs to deliver the site and protect it from abuse.</li>
         </ul>

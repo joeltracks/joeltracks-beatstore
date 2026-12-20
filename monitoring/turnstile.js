@@ -2,6 +2,7 @@
 (() => {
   const sitekey = document.currentScript.dataset.sitekey;
   const actions = new Map([
+    ['cart-reminders/request','cart_reminder'],
     ['welcome-offer','welcome'], ['offers','offer'], ['access/request','purchase_access'],
     ['seller/login','seller_login'], ['seller/recovery/request','seller_recovery']
   ]);

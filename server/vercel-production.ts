@@ -8,6 +8,7 @@ import { createProductionPaystackProvider } from './paystack.ts';
 import { createRepository } from './repository.ts';
 import { keyedHash } from './security.ts';
 import { createPurchasedFileStorage } from './vercel-staging-files.ts';
+import { cartService } from './cart-reminders.ts';
 import { createWelcomeOffer } from './welcome-offer.ts';
 import { dispatchPurchases } from './purchase-analytics.ts';
 
@@ -43,6 +44,7 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
   const analytics = token ? orders.analytics : undefined;
   const dependencies = {
     welcome,
+    carts: ready && submit && access ? cartService(database,base.SUPABASE_SECRET_KEY,access,submit) : undefined,
     offerMail: submit,
     sellerRecovery: submit && base.SUPABASE_PUBLISHABLE_KEY
       ? createSellerRecovery(database, base.SUPABASE_PUBLISHABLE_KEY, base.SUPABASE_SECRET_KEY, submit) : undefined,

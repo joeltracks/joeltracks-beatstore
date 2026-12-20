@@ -45,3 +45,22 @@
   .tracks .list-head,.tracks .track {grid-template-columns:minmax(0,1fr) 44px 44px}
   .tracks .list-head>span:nth-child(3),.tracks .col-bpm {display:none}
 }
+
+.beat-share {display:flex;flex-wrap:wrap;gap:10px;margin-block:16px}
+.beat-share > * {flex:1;white-space:nowrap}
+.share-url {width:100%;margin-bottom:10px}
+#player .seek-track.wave-ready {height:100%;background:var(--muted);mask-size:100% 100%;border-radius:0}
+.wave-time {position:absolute;bottom:100%;pointer-events:none;transform:translateX(-50%);background:var(--bg);color:var(--ink);padding:2px 6px;border-radius:4px;font-size:12px}
+.seek-wrap:not(:hover) .wave-time,.wave-time:empty {display:none}
+@media(max-width:700px){
+  #player .player-center {flex-wrap:wrap}
+  #player .seek-wrap {order:10;flex:1 0 100%;height:26px}
+  #player #seek {height:100%}
+}
+
+.cart-save,.release-time {margin:16px 0;grid-column:1/-1;font-size:var(--text-small)}
+.cart-save > p:first-child {color:var(--muted);margin-bottom:10px}
+.cart-save input[type=checkbox] {width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
+.cart-save label,.release-time summary {cursor:pointer}
+.cart-save .field,.release-time .field {margin-block:12px}
+.cart-save .btn,.release-time .btn {margin-top:10px}

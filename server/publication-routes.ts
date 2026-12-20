@@ -1,3 +1,4 @@
+import type { CartService } from './cart-reminders.ts';
 import type { Hono } from 'hono';
 import type { Bindings } from './app.ts';
 import type { SellerGuard } from './upload-routes.ts';
@@ -12,12 +13,12 @@ export function publicationStorage(env:Bindings,d:PublicationDependencies){retur
 export function publicationConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
 export function storageConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);}
 
-export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies,welcomeAvailable?:()=>Promise<boolean>){
+export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies&{carts?:CartService},welcomeAvailable?:()=>Promise<boolean>){
   app.get('/api/catalog',async c=>{
     c.header('Cache-Control','no-store');
     const beats=publicationConfigured(c.env,d)?await publicationRepository(c.env,d).catalog():[];
     const settings=dashboardConfigured(c.env,d)?await dashboardRepository(c.env,d).settings():null;
-    return c.json({beats,settings,state:beats.length?'ready':'awaiting-publication',checkoutAvailable:false,
+    return c.json({beats,settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',checkoutAvailable:false,
       ...(welcomeAvailable&&await welcomeAvailable()?{welcomeOfferAvailable:true}:{})});
   });
   app.on(['GET','POST'],'/api/beats/:beatId/favorite',async c=>{
@@ -57,15 +58,26 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
   });
 }
 export function registerSellerPublicationRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:PublicationDependencies){
-  for(const action of ['publish','unpublish'] as const){
+  for(const action of ['publish','unpublish','schedule'] as const){
     app.post('/api/seller/beats/:beatId/'+action,c=>guard(c,async hash=>{
       const id=c.req.param('beatId');if(!validId(id))return c.json({error:'Beat not found.'},404);
       if(!publicationConfigured(c.env,d))return c.json({error:'Storefront publishing is not configured.'},503);
       try{
         const db=publicationRepository(c.env,d);
         if(action==='unpublish')return c.json(await db.unpublish(hash,id));
+        let due:string|null=null;
+        if(action==='schedule'){
+          if(!db.schedule)return c.json({error:'Scheduling unavailable.'},503);
+          const data=await c.req.json();
+          if(data?.due===null){await db.schedule(hash,id,null);return c.json({scheduled:false});}
+          const time=Date.parse(data?.due);
+          if(typeof data?.due!=='string'||!Number.isFinite(time)||time<=Date.now()||time>Date.now()+365*86400000)
+            return c.json({error:'Choose a future date within one year.'},400);
+          due=new Date(time).toISOString();
+        }
         if(!storageConfigured(c.env,d))return c.json({error:'Preview storage is not configured.'},503);
         const candidate=await db.candidate(hash,id),duration=await publicationStorage(c.env,d).inspect(candidate);
+        if(due){await db.schedule!(hash,id,due,candidate,duration);return c.json({scheduled:true,due});}
         // SQL rechecks identity/session, verified file IDs and the exact draft snapshot.
         return c.json(await db.publish(hash,id,candidate.snapshot,duration,candidate.previousVersion));
       }catch(error){if(error instanceof UploadError)return c.json({error:error.message},error.status as 400);throw error;}

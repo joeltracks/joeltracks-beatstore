@@ -126,6 +126,7 @@ const sellerMetricNotes={
   'Tracked plays':'Each playback session starts when audio plays, including autoplay. Pausing and resuming the same beat counts once.',
   '30 seconds played':'Tracked plays with at least 30 distinct seconds heard. Skipped audio and repeated sections add no extra time.',
   'Finished plays':'Tracked plays that reached the end after playing at least 95% of the beat.',
+  'Skip rate':'Share of measured plays that switched to a different beat before 10 distinct seconds played. Pauses and natural endings are excluded.',
   'Listening retention':'Share of measured starts that played each fraction of the beat. Finish requires the end and at least 95% heard. Only plays since retention tracking began qualify.',
   'Searches':'Typing a phrase and pressing Enter, pausing for 1.2 seconds or playing a result records a search. Identical searches with the same category and result status count once per 30 seconds.',
   'Zero-result searches':'Searches with no matching published beats under the active category and tag filters.',
@@ -191,10 +192,13 @@ function sellerListeningMarkup(){
   if(!trendReport)return '';
   const rows=trendReport.rows.slice(-trendPeriod);
   const totals=rows.reduce((sum,row)=>({starts:sum.starts+row.listeningStarts,reached30:sum.reached30+row.reached30,completed:sum.completed+row.completed}),{starts:0,reached30:0,completed:0});
+  const starts=rows.reduce((n,row)=>n+(row.skipStarts||0),0);
+  const skips=rows.reduce((n,row)=>n+(row.skips||0),0);
+  const skipRate='<div><dt>Skip rate'+metricInfo('Skip rate')+'</dt><dd>'+(starts?Math.round(100*skips/starts)+'% <small>'+formatCount(skips)+' of '+formatCount(starts)+'</small>':'—')+'</dd></div>';
   const count= (label,value,rate)=>'<div><dt>'+label+metricInfo(label)+'</dt><dd>'+formatCount(value)+(rate&&totals.starts?' <small>'+Math.round(100*value/totals.starts)+'%</small>':'')+'</dd></div>';
   return '<section class="seller-listening-summary" aria-labelledby="seller-listening-title"><h3 id="seller-listening-title">Listening depth</h3>'+
     '<p class="access-help">Percentages use tracked plays from listeners who opted in.</p><dl class="seller-beat-metrics">'+
-    count('Tracked plays',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished plays',totals.completed,true)+'</dl>'+retentionGraph(rows)+'</section>';
+    count('Tracked plays',totals.starts,false)+count('30 seconds played',totals.reached30,true)+count('Finished plays',totals.completed,true)+skipRate+'</dl>'+retentionGraph(rows)+'</section>';
 }
 
 function selectSellerTrendDay(input) {

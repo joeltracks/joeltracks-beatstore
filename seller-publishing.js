@@ -9,7 +9,14 @@ function sellerPublicationControls(beat){
   const disabled=busy||!canPublish||(live&&!publication.needsUpdate);
   const reason=pending?'Finish or cancel incomplete uploads before publishing.':!beat.fileAvailability.mp3?'A verified MP3 is needed to publish. Upload a WAV to generate it automatically.':live&&publication.needsUpdate?'Your saved draft has changes. Update storefront when they are ready.':live?'The published version is live. Saving further changes keeps them private until you update the storefront.':'Publish makes the saved beat, full-length MP3 preview and artwork visible in the store.';
   const id=escapeHTML(beat.id);
-  return '<section class="seller-publication" aria-label="Storefront visibility for '+escapeHTML(beat.title)+'"><div><span class="status-pill">'+(live?'Published':'Private draft')+'</span><p class="access-help">'+escapeHTML(reason)+'</p></div><div class="publication-actions"><button type="button" class="btn small" data-publication-action="publish" data-id="'+id+'" '+(disabled?'disabled':'')+'>'+(live?'Update storefront':'Publish')+'</button>'+(live?'<button type="button" class="btn secondary small" data-publication-action="unpublish" data-id="'+id+'" '+(busy?'disabled':'')+'>Unpublish</button><a class="text-link" href="#beat-'+id+'">View in store '+icon('external',16)+'</a>':'')+'</div><p id="publication-status-'+id+'" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerPublicationMessages.get(beat.id)||'')+'</p></section>';
+  const scheduled=publication?.scheduledAt;
+  const timing=live?'':'<details class="release-time"'+(scheduled?' open':'')+'><summary>'+
+    (scheduled?(publication.blocked?'Schedule blocked · Review changed draft':'Scheduled · '+escapeHTML(new Date(scheduled).toLocaleString())):'Schedule publishing')+
+    '</summary><label class="field">Release time · '+escapeHTML(Intl.DateTimeFormat().resolvedOptions().timeZone)+
+    '<input type="datetime-local" required data-release-time></label><p class="access-help">Uses the saved draft. Changes before release will pause publishing.</p>'+
+    '<button type="button" class="btn small" data-publication-action="schedule" data-id="'+id+'" '+(disabled?'disabled':'')+'>'+(scheduled?'Reschedule':'Schedule')+'</button> '+
+    (scheduled?'<button type="button" class="btn secondary small" data-publication-action="cancel" data-id="'+id+'">Cancel schedule</button>':'')+'</details>';
+  return '<section class="seller-publication" aria-label="Storefront visibility for '+escapeHTML(beat.title)+'"><div><span class="status-pill">'+(live?'Published':'Private draft')+'</span><p class="access-help">'+escapeHTML(reason)+'</p></div><div class="publication-actions"><button type="button" class="btn small" data-publication-action="publish" data-id="'+id+'" '+(disabled?'disabled':'')+'>'+(live?'Update storefront':'Publish')+'</button>'+(live?'<button type="button" class="btn secondary small" data-publication-action="unpublish" data-id="'+id+'" '+(busy?'disabled':'')+'>Unpublish</button><a class="text-link" href="#beat-'+id+'">View in store '+icon('external',16)+'</a>':'')+'</div>'+timing+'<p id="publication-status-'+id+'" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerPublicationMessages.get(beat.id)||'')+'</p></section>';
 }
 async function refreshPublishedCatalog(){
   const result=await accessAPI('catalog');
@@ -28,7 +35,7 @@ async function changeSellerPublication(id,action){
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-publication-action]');if(!button)return;
   const {id,publicationAction:action}=button.dataset;
-  if(!['publish','unpublish'].includes(action))return;
+  if(!['publish','unpublish','schedule','cancel'].includes(action))return;
   if(sellerPublicationBusy||uploadRun.active||sellerQueuedFiles.size){
     const status=document.getElementById('publication-status-'+id);if(status)status.textContent='Finish the queued uploads before changing storefront visibility.';return;
   }
@@ -38,13 +45,27 @@ document.addEventListener('click',async event=>{
     editor.requestSubmit(editor.querySelector('[data-beat-action="publish"]'));
     return;
   }
+  const scheduling=action==='schedule'||action==='cancel';
+  let due=null;
+  if(action==='schedule'){
+    const input=button.closest('details').querySelector('input');
+    const time=new Date(input.value).getTime();
+    input.setCustomValidity(time>Date.now()&&time<=Date.now()+365*86400000?'':'Choose a future time within one year.');
+    if(!input.reportValidity())return;
+    due=new Date(time).toISOString();
+  }
   sellerPublicationBusy=id;
-  const message=action==='publish'?'Checking verified files and publishing…':'Removing this beat from the storefront…';
+  const message=scheduling?'Updating schedule…':action==='publish'?'Checking verified files and publishing…':'Removing this beat from the storefront…';
   sellerPublicationMessages.set(id,message);
   document.querySelectorAll('[data-publication-action]').forEach(control=>{if(!control.disabled){control.dataset.publicationDisabled='1';control.disabled=true;}});
   const status=document.getElementById('publication-status-'+id);if(status)status.textContent=message;
   try{
-    const done=await changeSellerPublication(id,action);
+    let done;
+    if(scheduling){
+      await sellerAPI('beats/'+id+'/schedule',{due});
+      done=due?'Release scheduled for '+new Date(due).toLocaleString():'Schedule cancelled.';
+      sellerPublicationMessages.set(id,done);
+    }else done=await changeSellerPublication(id,action);
     if(status)status.textContent=done;
   }catch(error){sellerPublicationMessages.set(id,error.message);if(status)status.textContent=error.message;}
   finally{

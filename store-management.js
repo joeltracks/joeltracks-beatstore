@@ -16,8 +16,16 @@ let previewListening;
 function sendPreviewListening(run){
   fetch('/api/preview-listening',{
     method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({id:run.id,beatId:run.beatId,depth:run.depth,reached30:run.reached30,completed:run.completed})
+    body:JSON.stringify({id:run.id,beatId:run.beatId,skip:Boolean(run.skip),depth:run.depth,reached30:run.reached30,completed:run.completed})
   }).catch(()=>{});
+}
+
+function recordEarlySwitch(next){
+  const run=previewListening;
+  if(!run||run.ended||run.beatId===next||!canRecordListening())return;
+  samplePreviewListening();
+  if(run.listened<10){run.skip=true;sendPreviewListening(run);}
+  run.ended=true;
 }
 
 function addListeningRange(ranges,start,end){
