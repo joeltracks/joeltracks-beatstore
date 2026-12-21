@@ -143,7 +143,7 @@ export function createApp(dependencies: Dependencies = {}) {
     if (!signedProviderPost && c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       if (!origin(c.env) || c.req.header('Origin') !== origin(c.env)) return c.json({ error: 'Request not permitted. Reload this page and try again.' }, 403);
       if (!c.req.header('Content-Type')?.startsWith('application/json')) return c.json({ error: 'Use a JSON request.' }, 415);
-      const limit=c.req.path==='/api/seller/settings/license'?49152:['/api/offers'].includes(c.req.path)||/^\/api\/seller\/offers\//.test(c.req.path)?24576:4096;
+      const limit=c.req.path==='/api/seller/settings/license'?49152:['/api/offers','/api/seller/audience/start'].includes(c.req.path)||/^\/api\/seller\/offers\//.test(c.req.path)?24576:4096;
       if (Number(c.req.header('Content-Length') || 0) > limit) return c.json({ error: 'Request is too large.' }, 413);
       const body = await c.req.text();
       if (new TextEncoder().encode(body).length > limit) return c.json({ error: 'Request is too large.' }, 413);

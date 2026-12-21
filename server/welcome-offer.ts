@@ -38,8 +38,8 @@ export function createWelcomeOffer(url: string, key: string, secret: string, sen
     requestSubscription:(email,confirmationHash,unsubscribeHash)=>rpc('jt_request_marketing_opt_in',{
       p_email:email,p_confirmation_hash:confirmationHash,p_unsubscribe_hash:unsubscribeHash
     }),
-    updateSubscription:(action,tokenHash)=>rpc(action==='confirm'?'jt_confirm_marketing_opt_in':'jt_unsubscribe_marketing',
-      action==='confirm'?{p_confirmation_hash:tokenHash}:{p_unsubscribe_hash:tokenHash})
+    updateSubscription:async(action,tokenHash)=>await rpc(action==='confirm'?'jt_confirm_marketing_opt_in':'jt_unsubscribe_marketing',
+      action==='confirm'?{p_confirmation_hash:tokenHash}:{p_unsubscribe_hash:tokenHash}) || (action==='unsubscribe' && await rpc('jt_campaign_unsubscribe',{p_token:tokenHash}))
   };
 }
 

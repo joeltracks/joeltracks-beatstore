@@ -46,6 +46,7 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
     welcome,
     carts: ready && submit && access ? cartService(database,base.SUPABASE_SECRET_KEY,access,submit) : undefined,
     offerMail: submit,
+    campaignMail: welcome ? submit : undefined,
     sellerRecovery: submit && base.SUPABASE_PUBLISHABLE_KEY
       ? createSellerRecovery(database, base.SUPABASE_PUBLISHABLE_KEY, base.SUPABASE_SECRET_KEY, submit) : undefined,
     repository,
