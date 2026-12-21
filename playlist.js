@@ -222,10 +222,10 @@ function shareBeat(id){
   const url=location.origin+'/'+beatSharePath(id);
   const title=track.title+' · Joel Tracks';
   showDialog('Share beat',escapeHTML(title),
-    '<div class="beat-share"><a class="btn secondary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(title+' '+url)+'">'+icon('whatsapp',22)+'WhatsApp</a>'+
-    '<button class="btn secondary" type="button" id="instagram-share">'+icon('instagram',22)+'Instagram</button>'+
-    '<button class="btn" type="button" id="copy-beat" aria-live="polite">Copy link</button></div>'+
-    '<textarea class="share-url" readonly rows="2" aria-label="Beat link">'+escapeHTML(url)+'</textarea>');
+    '<div class="beat-share"><a class="btn secondary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(title+' '+url)+'">'+icon('whatsapp',32)+'WhatsApp</a>'+
+    '<button class="btn secondary" type="button" id="instagram-share">'+icon('instagram',32)+'Instagram</button></div>'+
+    '<textarea class="share-url" readonly rows="2" aria-label="Beat link">'+escapeHTML(url)+'</textarea>'+
+    '<button class="btn" type="button" id="copy-beat" aria-live="polite">Copy link</button>');
   const link=modal.querySelector('.share-url');
   const copyButton=modal.querySelector('#copy-beat');
   async function copy(){
@@ -239,7 +239,7 @@ function shareBeat(id){
       try{await navigator.share({title,url});return;}catch(e){if(e.name==='AbortError')return;}
     }
     await copy();
-    this.outerHTML='<a class="btn secondary" href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener noreferrer">'+icon('instagram',22)+'Open Instagram</a>';
+    this.outerHTML='<a class="btn secondary" href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener noreferrer">'+icon('instagram',32)+'Open Instagram</a>';
   };
 }
 

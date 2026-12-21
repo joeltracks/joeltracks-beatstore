@@ -46,14 +46,17 @@
   .tracks .list-head>span:nth-child(3),.tracks .col-bpm {display:none}
 }
 
-.beat-share {display:flex;flex-wrap:wrap;gap:10px;margin-block:16px}
-.beat-share > * {flex:1 1 auto;white-space:nowrap}
-.beat-share svg {flex:none}
-#modal:has(.beat-share) {width:min(540px,calc(100vw - 28px))}
-@media(max-width:520px){
-  #modal .beat-share .btn {padding-inline:8px;gap:6px;font-size:14px}
-  #modal #copy-beat {flex-basis:100%}
+#modal:has(.beat-share) {
+  width:min(384px,calc(100vw - 28px));padding:clamp(16px,5vw,24px);
+  overflow-wrap:anywhere
 }
+.beat-share {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
+#modal .beat-share .btn {
+  flex-direction:column;gap:8px;min-height:clamp(90px,28vw,112px);
+  padding:12px 6px;white-space:normal;text-align:center;font-size:14px
+}
+#modal .beat-share svg {flex:none;width:32px;height:32px}
+#modal #copy-beat {width:100%;margin-top:12px}
 #modal .share-url {
   display:block;width:100%;min-height:0;height:auto;resize:none;
   padding:10px 12px;overflow-wrap:anywhere;font-size:14px;line-height:1.5;
