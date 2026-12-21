@@ -253,7 +253,7 @@ function syncPlayButtons() {
   const playing=!audio.paused && !!sourceURL;
   const toggle=$('.main-play');
   if(toggle){
-    toggle.innerHTML=icon(playing?'pause':'play',21);
+    toggle.innerHTML=icon(playing?'playerPause':'playerPlay',24);
     toggle.setAttribute('aria-label',playing?'Pause current beat':'Play current beat');
   }
   $$('.track').forEach(row=>{

@@ -25,6 +25,8 @@ const marks = {
   cart:'<path d="M3 4h2l2.4 10.3h11.1L21 7H6"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/>',
   play:'<path fill="currentColor" stroke="none" d="m9 5 11 7-11 7z"/>',
   pause:'<path fill="currentColor" stroke="none" d="M8 5h3v14H8zm6 0h3v14h-3z"/>',
+  playerPlay:'<path fill="currentColor" stroke="none" d="M6 4 18 12 6 20Z"/>',
+  playerPause:'<path fill="currentColor" stroke="none" d="M6 5h4v14H6zm8 0h4v14h-4z"/>',
   prev:'<path d="M5 5v14"/><path fill="currentColor" stroke="none" d="m18 5-11 7 11 7z"/>',
   next:'<path d="M19 5v14"/><path fill="currentColor" stroke="none" d="m6 5 11 7-11 7z"/>',
   dots:'<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>',
