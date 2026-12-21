@@ -38,14 +38,15 @@ async function loadAudience(panel, initial = 'Subscribers', notice = '') {
     const when = Date.parse(row.acquired || row.requested || row.date);
     contacts.set(row.email,Math.min(contacts.get(row.email)??Infinity,when));
   }
-  const growth = months.map((m,i)=>Array.from(contacts.values()).filter(d=>d>=m && d<(months[i+1]||Infinity)).length);
-  const max = Math.max(...growth,1);
+  const growth = months.map((month,i)=>({
+    month, contacts:Array.from(contacts.values()).filter(d=>d>=month && d<(months[i+1]||Infinity)).length
+  }));
   const tabs = ['Subscribers','Customers','Leads','Campaigns'];
   panel.innerHTML = '<div class="dashboard-stats">'+cards.map(([name,n,note])=>
     '<article><span>'+name+'</span><strong>'+n+'</strong><small>'+note+'</small></article>').join('')+
     '</div><section class="panel"><h2>New contacts</h2><p class="access-help">Each email counts once, in its earliest recorded month across leads, subscriptions and paid orders.</p>'+
-    '<div class="audience-growth">'+months.map((m,i)=>'<div><strong>'+growth[i]+'</strong><svg viewBox="0 0 40 80" aria-hidden="true"><rect x="2" width="36" rx="3" y="'+(80-80*growth[i]/max)+'" height="'+80*growth[i]/max+'"/></svg>'+m.toLocaleString('en',{month:'short'})+'</div>').join('')+
-    '</div><p class="access-help">Conversion counts a paid order after coupon issue under the same email, even without redemption.</p></section>'+
+    sellerOverviewPlot(growth,months.length,'contacts')+
+    '<p class="access-help">Conversion counts a paid order after coupon issue under the same email, even without redemption.</p></section>'+
     '<section class="panel"><div class="audience-tabs">'+tabs.map(name=>'<button class="btn secondary small" data-view="'+name+'">'+name+'</button>').join('')+
     '</div><p role="status">'+esc(notice)+'</p><div class="audience-body"></div></section>';
   const body = panel.querySelector('.audience-body');

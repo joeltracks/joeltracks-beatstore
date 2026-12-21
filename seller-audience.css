@@ -1,10 +1,7 @@
 .audience {min-width:0;overflow-wrap:anywhere}
 .audience [hidden] {display:none!important}
 .audience .panel {margin-bottom:var(--space-5)}
-.audience-growth {display:grid;grid-template-columns:repeat(6,1fr);margin-block:var(--space-5);gap:var(--space-2);color:var(--muted);font-size:var(--text-caption)}
-.audience-growth div {display:grid;text-align:center;gap:var(--space-2)}
-.audience-growth strong {color:var(--ink)}
-.audience-growth svg {width:100%;height:80px;fill:var(--accent);border-bottom:1px solid var(--line)}
+.audience .seller-overview-chart {margin-bottom:var(--space-5)}
 .audience-tabs,.audience-tools {display:flex;align-items:end;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-4)}
 .audience-tabs .btn[aria-pressed=true] {background:var(--accent);color:var(--color-primary-foreground);border-color:var(--accent)}
 .audience-tools label {flex:1;min-width:min(100%,200px)}

@@ -14,24 +14,27 @@ function sellerOverviewPlot(activity, period, metric) {
 
   const counts = rows.map(row => Number(row[metric]) || 0);
   const isPlays = metric === 'plays';
-  const display = value => isPlays ? formatCount(value) : managementMoney(value);
+  const monthly = metric === 'contacts';
+  const display = value => isPlays || monthly ? formatCount(value) : managementMoney(value);
   const axisSteps = 4;
-  const stepTarget = Math.max(isPlays ? 1 : 100, Math.max(...counts) / axisSteps);
+  const stepTarget = Math.max(isPlays || monthly ? 1 : 100, Math.max(...counts) / axisSteps);
   const magnitude = 10 ** Math.floor(Math.log10(stepTarget));
   const step = [1, 2, 5, 10].find(value => value * magnitude >= stepTarget) * magnitude;
   const peak = step * axisSteps;
   const points = rows.map((row, index) => {
-    const date = sellerActivityDate.format(new Date(row.day + 'T00:00:00Z'));
+    const date = monthly ? row.month.toLocaleString('en',{month:'long',year:'numeric'})
+      : sellerActivityDate.format(new Date(row.day + 'T00:00:00Z'));
     const count = counts[index];
-    const value = display(count) + (isPlays ? (count === 1 ? ' play' : ' plays') : '');
-    return { day: row.day, date, value, x: rows.length === 1 ? 50 : index / (rows.length - 1) * 100, y: (1 - count / peak) * 100 };
+    const unit = monthly ? 'new contact' : isPlays ? 'play' : '';
+    const value = display(count) + (unit ? ' '+unit+(count === 1 ? '' : 's') : '');
+    return { day: monthly ? date : row.day, date, value, x: rows.length === 1 ? 50 : index / (rows.length - 1) * 100, y: (1 - count / peak) * 100 };
   });
   const previous = points.findIndex(point => point.day === sellerOverviewDay);
   const current = previous < 0 ? points.length - 1 : previous;
   const point = points[current];
-  const label = isPlays ? 'Daily plays in UTC' : 'Daily paid USD revenue in UTC';
+  const label = monthly ? 'Monthly new contacts' : isPlays ? 'Daily plays in UTC' : 'Daily paid USD revenue in UTC';
   const coordinates = points.map(({x,y}) => x+','+y).join(' ');
-  const axisDates = [...new Set([0, Math.round((points.length - 1) / 2), points.length - 1])];
+  const axisDates = monthly ? rows.map((_,i)=>i) : [...new Set([0, Math.round((points.length - 1) / 2), points.length - 1])];
   return `
     <div class="seller-overview-readout" aria-hidden="true"><span data-overview-date>${escapeHTML(point.date)}</span><strong data-overview-value>${escapeHTML(point.value)}</strong></div>
     <div class="seller-overview-chart">
@@ -45,7 +48,7 @@ function sellerOverviewPlot(activity, period, metric) {
         <input type="range" id="seller-overview-scrub" min="0" max="${points.length-1}" value="${current}" aria-label="${label}" aria-valuetext="${escapeHTML(point.date+' · '+point.value)}">
         <div class="seller-overview-points" hidden>${points.map(p=>'<span data-day="'+escapeHTML(p.day)+'" data-date="'+escapeHTML(p.date)+'" data-value="'+escapeHTML(p.value)+'" data-x="'+p.x+'" data-y="'+p.y+'"></span>').join('')}</div>
       </div>
-      <div class="seller-overview-date-axis" aria-hidden="true">${axisDates.map(index=>'<span style="--date-x:'+points[index].x+'%">'+escapeHTML(points[index].date)+'</span>').join('')}</div>
+      <div class="seller-overview-date-axis" aria-hidden="true">${axisDates.map(index=>'<span style="--date-x:'+points[index].x+'%">'+escapeHTML(monthly ? rows[index].month.toLocaleString('en',{month:'short'}) : points[index].date)+'</span>').join('')}</div>
     </div>`;
 }
 
