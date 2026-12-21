@@ -353,27 +353,81 @@ function showCheckout(){
   }
   nav(page('Guest checkout','No account registration required.', '<div class="checkout-grid"><section class="access-panel"><h2>Your purchase details</h2><form id="guest-checkout-form"><label class="field">Buyer name<input name="name" autocomplete="name" required maxlength="100"></label><label class="field">Email for files and agreement<input name="email" type="email" autocomplete="email" required maxlength="254"></label><p>Your email is used for order confirmation and secure purchase access.</p><button class="btn" disabled type="submit">Continue to agreement review</button><p class="form-status" role="status">Checkout is not open yet. Contact JT about licensing.</p><a class="text-link" href="#contacts">Contact JT</a></form></section>'+summary(rows,'','Full agreements and payment must be available before an order can be placed.')+'</div>'));
 }
+// A preview redirect can expire while paused. Renew it once per playback request.
+let previewAttempt;
+function stopPreviewWatch(){
+  clearTimeout(previewAttempt?.timer);
+  previewAttempt=undefined;
+}
+function watchPreview(){
+  const attempt=previewAttempt;
+  if(!attempt||audio.paused||audio.ended)return;
+  clearTimeout(attempt.timer);
+  attempt.timer=setTimeout(()=>{
+    if(previewAttempt===attempt&&!audio.paused&&!audio.ended)recoverPreview(attempt);
+  },10000);
+}
+function recoverPreview(attempt){
+  if(!attempt||previewAttempt!==attempt||route().startsWith('studio'))return;
+  if(attempt.retried||audio.error?.code===3){
+    stopPreviewWatch();
+    audio.pause();
+    syncPlayButtons();
+    announce('Preview interrupted. Check your connection and press Play to retry.');
+    return;
+  }
+  const position=audio.currentTime;
+  const fresh=new URL(sourceURL,location.href);
+  fresh.searchParams.set('retry',String(Date.now()));
+  announce('Reconnecting preview…');
+  stopPreviewWatch();
+  audio.src=fresh.href;
+  if(position>0)audio.currentTime=position;
+  void startPreview(attempt.record,true);
+}
+async function startPreview(record,retried=false){
+  const attempt=previewAttempt={record,retried};
+  try{
+    const playing=audio.play();
+    watchPreview();
+    await playing;
+  }catch(error){
+    if(previewAttempt!==attempt||error.name==='AbortError')return;
+    if(error.name==='NotAllowedError'){
+      stopPreviewWatch();
+      announce('Press Play to resume audio.');
+    }else recoverPreview(attempt);
+    return;
+  }
+  if(previewAttempt!==attempt)return;
+  attempt.record=false;
+  syncPlayButtons();
+  if(record)recordStoreAction(activeTrack,'play');
+}
+audio.addEventListener('waiting',watchPreview);
+audio.addEventListener('playing',()=>clearTimeout(previewAttempt?.timer));
+audio.addEventListener('pause',()=>{if(audio.paused&&!audio.error)stopPreviewWatch();});
+audio.addEventListener('error',()=>{if(audio.error)recoverPreview(previewAttempt);});
+
 async function playBeat(id,force=false){
   const track=beat(id);
   if(!playableBeat(track)){announce('This beat’s preview is unavailable.');return;}
   if(!force&&activeTrack===id&&sourceURL&&!audio.error){
-    if(audio.paused){try{await audio.play();}catch{announce('Audio could not be played. Please try again.');}}else audio.pause();
+    if(audio.paused)await startPreview(false);
+    else {stopPreviewWatch();audio.pause();}
     return;
   }
   const url=track.previewUrl;
   if(!force)startBeatPlaylist(id);
   recordEarlySwitch(id);
-  const sequence=++playSequence;
+  stopPreviewWatch();
   if(typeof previewListening!=='undefined' && previewListening && !previewListening.ended && activeTrack!==id)
     globalThis.jtEvent?.('beat_skipped',{beat_id:activeTrack,listened_seconds:Math.round(previewListening.listened||0)});
   audio.pause();
   if(activeTrack===id&&sourceURL===url&&!audio.error)audio.currentTime=0;
   else{sourceURL=url;activeTrack=id;audio.src=url;}
   renderPlayer();
-  try{
-    await audio.play();
-    if(sequence===playSequence){syncPlayButtons();recordStoreAction(id,'play');}
-  }catch{if(sequence===playSequence)announce('Audio could not be played. Please try again.');}
+  await startPreview(true);
 }
 // Listening analytics finishes the previous beat before the next source is loaded.
 audio.addEventListener('ended',()=>{if(audio.ended)playAdjacent(1,true);});

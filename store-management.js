@@ -90,7 +90,11 @@ audio.addEventListener('pause',()=>{
   if(previewListening)previewListening.sample=undefined;
 });
 audio.addEventListener('ended',()=>samplePreviewListening(true));
-audio.addEventListener('emptied',()=>{previewListening=undefined;});
+audio.addEventListener('emptied',()=>{
+  if(typeof previewAttempt!=='undefined'&&previewAttempt?.retried&&previewListening?.beatId===activeTrack){
+    previewListening.sample=undefined;
+  }else previewListening=undefined;
+});
 document.addEventListener('jt:cookie-consent',()=>{
   if(!hasOptionalCookieConsent())previewListening=undefined;
   else if(!audio.paused&&!audio.seeking)startPreviewListening();
