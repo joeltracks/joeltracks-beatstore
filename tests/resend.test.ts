@@ -1,9 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderAccessEmail, purchaseConfirmationEmail, sendResendEmail } from '../server/resend.ts';
+import { createOrderSender, orderAccessEmail, purchaseConfirmationEmail, sendResendEmail } from '../server/resend.ts';
 
 const job = { id: 'job-1', email: 'buyer@example.test', url: 'https://store.example/access#token=sample' };
 const sender = { apiKey: 're_test_fixture', from: 'Joel Tracks <orders@example.test>', replyTo: 'joeltracks2000@gmail.com' };
+
+test('branded receipts and replacement links direct replies to hello', async () => {
+  const submit=createOrderSender(sender.apiKey,async (url,init)=>{
+    const body=await new Request(url,init).json();
+    assert.equal(body.from,'Joel Tracks <orders@joeltracks.com>');
+    assert.equal(body.reply_to,'hello@joeltracks.com');
+    assert.deepEqual(body.to,[job.email]);
+    assert(body.text.includes(job.url));
+    return Response.json({id:crypto.randomUUID()});
+  });
+  await submit(orderAccessEmail(job));
+  await submit(purchaseConfirmationEmail(job,{reference:'JT-TEST',currency:'USD',totalCents:10000,
+    items:[{title:'Test beat',license:'Premium License'}]}));
+});
 
 test('Resend sends the same idempotency key and message for each retry', async () => {
   const email = purchaseConfirmationEmail(job, {

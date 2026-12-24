@@ -59,6 +59,23 @@ if (process.env.POSTHOG_PROJECT_TOKEN && process.env.POSTHOG_HOST) {
 console.log('Vercel storefront built to dist/. Backend sources and secrets are excluded.');
 
 if (process.env.VERCEL_ENV === 'production') {
+  // Single owner-only smoke test before the production provider switch.
+  if (process.env.VERCEL_PROJECT_ID === 'prj_1Bj5725BEd2wSG5bKOvZuDn02WBd' &&
+      process.env.VERCEL_GIT_COMMIT_REF === 'main' &&
+      process.env.VERCEL_GIT_COMMIT_MESSAGE?.trim() === 'Verify branded order delivery with an owner-only test receipt' &&
+      Date.now() < Date.parse('2026-12-24T13:00:00Z')) {
+    const { createOrderSender, purchaseConfirmationEmail } = await import('../server/resend.ts');
+    if (!process.env.RESEND_API_KEY) throw new Error('Missing Resend configuration');
+    const receipt = purchaseConfirmationEmail({
+      id:'owner-mail-test-20261224', email:'joeltracks2000@gmail.com',
+      url:'https://www.joeltracks.com/#purchases'
+    }, { reference:'JT-TEST-2412', currency:'USD', totalCents:10000,
+      items:[{title:'Test beat',license:'Premium License'}] });
+    receipt.subject='[TEST] '+receipt.subject;
+    receipt.text='Test only. No payment was taken and no files are available.\n\n'+receipt.text;
+    await createOrderSender(process.env.RESEND_API_KEY)(receipt);
+    console.log('Owner-only test receipt accepted');
+  }
   const { verifyWebhook } = await import('./verify-paystack-webhook.mjs');
   const outcome = await verifyWebhook(process.env);
   if (outcome !== 'skipped') console.log('JT_PAYSTACK_CHECK ' + outcome);

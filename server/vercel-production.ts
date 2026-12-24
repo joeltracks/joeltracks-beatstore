@@ -3,6 +3,7 @@ import { createApp, processAccessEmails, type Bindings } from './app.ts';
 import { createCheckoutRepository } from './checkout-repository.ts';
 import { createSellerRecovery } from './seller-recovery.ts';
 import { createGmailSender } from './gmail.ts';
+import { createOrderSender } from './resend.ts';
 import { createKesRateSource } from './kes.ts';
 import { createProductionPaystackProvider } from './paystack.ts';
 import { createRepository } from './repository.ts';
@@ -52,7 +53,11 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
     repository,
     checkout: paystack ? { repository: orders, paystack, analytics, quoteLifetimeSeconds: 300, kesRate: createKesRateSource(), salesReady, welcomeCoupons:welcomeEnabled&&Boolean(welcome) } : undefined,
     purchaseConfirmations: repository,
-    gmail: ready && submit ? { queue: repository, submit } : undefined,
+    gmail: ready && submit ? {
+      queue: repository,
+      submit: vars.JT_ORDER_EMAIL_PROVIDER === 'resend' && vars.RESEND_API_KEY
+        ? createOrderSender(vars.RESEND_API_KEY) : submit
+    } : undefined,
     async renderAgreementPdf(...args: Parameters<typeof import('./order-agreement-pdf.ts').renderPurchasedAgreementPdf>) {
       const { renderPurchasedAgreementPdf } = await import('./order-agreement-pdf.ts');
       return renderPurchasedAgreementPdf(...args);

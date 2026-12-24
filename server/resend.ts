@@ -48,6 +48,14 @@ export function orderAccessEmail(job: { id: string; email: string; url: string }
   };
 }
 
+// The purchase queue calls exactly one provider per job. An ambiguous send
+// must stay in review rather than generate a second access email via Gmail.
+export function createOrderSender(apiKey: string, send: typeof fetch = fetch) {
+  return (email: TransactionalEmail) => sendResendEmail({
+    apiKey, from: 'Joel Tracks <orders@joeltracks.com>', replyTo: 'hello@joeltracks.com'
+  }, email, send);
+}
+
 export async function sendResendEmail(
   config: { apiKey: string; from: string; replyTo?: string },
   email: TransactionalEmail,
