@@ -53,7 +53,7 @@ export function registerCarts(app:Hono<{Bindings:Bindings}>,service:CartService|
     const job=await service.rpc('jt_claim_cart',{p_ticket:ticket,p_link:await hash(token)}) as {email:string;id:string}|null;
     if(!job)return c.body(null,204);
     // Claim before submitting. An uncertain Gmail outcome stays on hold for review.
-    const url=c.env.APP_ORIGIN+'/#cart-';
+    const url=(c.env.STORE_ORIGIN ?? c.env.APP_ORIGIN)+'/#cart-';
     await service.send({to:job.email,subject:'Your Joel Tracks cart',idempotencyKey:'cart/'+job.id,
       text:['You requested a one-time reminder about your saved beats.',
         'Review your cart within seven days\n'+url+'restore='+token,

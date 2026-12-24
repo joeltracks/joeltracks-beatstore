@@ -62,7 +62,7 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
  })));
  app.post('/api/seller/offers/:id',c=>guard(c,async hash=>handled(c,async()=>{
   const id=c.req.param('id'),data=await c.req.json();if(!validId(id))throw new UploadError('Offer not found.',404);
-  return decideOffer(dashboardRepository(c.env,d),d.offerMail,hash,id,data,c.env.APP_ORIGIN!);
+  return decideOffer(dashboardRepository(c.env,d),d.offerMail,hash,id,data,c.env.STORE_ORIGIN ?? c.env.APP_ORIGIN);
  })));
  app.post('/api/seller/seen',c=>guard(c,async hash=>handled(c,async()=>{
   const kind=(await c.req.json())?.kind;if(!['offers','payments'].includes(kind))throw new UploadError('Unknown notification section.');
@@ -85,7 +85,7 @@ export function registerPublicManagementRoutes(app:Hono<{Bindings:Bindings}>,d:D
   if(!('email' in data))throw new UploadError('Enter your email address.');
   const db=dashboardRepository(c.env,d);
   const saved=await db.createOffer(data,await keyedHash(c.env.SELLER_SESSION_SECRET||'isolated-test-only',data.email));
-  if(d.offerMail)await notifySeller(db,d.offerMail,data,saved.reference,c.env.APP_ORIGIN!);
+  if(d.offerMail)await notifySeller(db,d.offerMail,data,saved.reference,c.env.STUDIO_ORIGIN ?? c.env.APP_ORIGIN);
   else if(c.env.VERCEL_HOSTED)console.error(JSON.stringify({event:'offer_sender_unavailable',reference:saved.reference}));
   return saved;
  }));

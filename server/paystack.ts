@@ -125,12 +125,14 @@ export function createPaystackProvider(options: PaystackOptions): PaystackProvid
   return buildProvider('test', options.testSecretKey, options);
 }
 
+import { isStorefront, originalOrigin, storefrontOrigin } from './domains.ts';
+
 // Only the production adapter may construct this provider. Saving keys alone never opens sales.
 export function createProductionPaystackProvider(
   vars: NodeJS.ProcessEnv, transport: Pick<PaystackOptions, 'fetch' | 'now'> = {}
 ): PaystackProvider {
   const key = vars.PAYSTACK_LIVE_SECRET_KEY ?? '';
-  if (vars.VERCEL_ENV !== 'production' || vars.APP_ORIGIN !== 'https://joeltracks.vercel.app' ||
+  if (vars.VERCEL_ENV !== 'production' || !isStorefront(vars.APP_ORIGIN) ||
       vars.SUPABASE_URL !== 'https://pihmwsdlbmfffjmqscbo.supabase.co' ||
       vars.CHECKOUT_STAGING_ENABLED === 'true' || !/^(?:rk|sk)_live_[A-Za-z0-9_-]{24,}$/.test(key)) {
     throw new CheckoutError('Production Paystack configuration is unavailable.', 503);
@@ -168,7 +170,8 @@ function buildProvider(domain: PaystackDomain, key: string, options: Omit<Paysta
   return {
     domain,
     async initialize(attempt, callbackUrl) {
-      if (domain === 'live' && (attempt.order.currency !== 'KES' || callbackUrl !== 'https://joeltracks.vercel.app/api/payment-attempts/callback')) {
+      if (domain === 'live' && (attempt.order.currency !== 'KES' ||
+          ![storefrontOrigin,originalOrigin].some(host=>callbackUrl===host+'/api/payment-attempts/callback'))) {
         throw new CheckoutError('Invalid production callback.', 503);
       }
       const { order, reference } = attempt;

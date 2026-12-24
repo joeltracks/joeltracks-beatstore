@@ -25,6 +25,8 @@ interface AssetBody {
 export interface Bindings {
   TURNSTILE_SECRET?: string;
   APP_ORIGIN: string;
+  STORE_ORIGIN?: string;
+  STUDIO_ORIGIN?: string;
   VERCEL_HOSTED?: boolean;
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;

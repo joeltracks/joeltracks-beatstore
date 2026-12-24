@@ -135,6 +135,17 @@ function metric(id, type, delta=1) {
 function nav(html) {main.innerHTML=html;}
 function editBeat(id) {openBeatEditor(id);}
 function renderRoute(change=false) {
+  const studioHost=location.origin==='https://studio.joeltracks.com';
+  const storeHost=['https://www.joeltracks.com','https://joeltracks.vercel.app'].includes(location.origin);
+  if(studioHost&&!location.hash)history.replaceState(history.state,'','#studio');
+  if(storeHost&&location.hash.startsWith('#studio')){
+    location.replace('https://studio.joeltracks.com/'+location.hash);
+    return;
+  }
+  if(studioHost&&!location.hash.startsWith('#studio')){
+    location.replace('https://www.joeltracks.com/'+location.hash);
+    return;
+  }
   if (change) categoryTransition?.skipTransition();
   if(/^#cart-(restore|unsubscribe)=/.test(location.hash))captureCartLink();
   if(location.hash.startsWith('#offer='))capturePrivateOffer();

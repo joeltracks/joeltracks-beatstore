@@ -46,7 +46,7 @@ export function registerAudience(app:Hono<{Bindings:Bindings}>,guard:SellerGuard
     if(typeof body?.id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.id))
       return c.json({error:'Invalid campaign.'},400);
     const rpc=database(c.env);
-    if(action==='next') return c.json(await sendNext(rpc,send,new URL(c.env.APP_ORIGIN).origin,session,body.id));
+    if(action==='next') return c.json(await sendNext(rpc,send,new URL(c.env.STORE_ORIGIN ?? c.env.APP_ORIGIN).origin,session,body.id));
     const {subject,message,count}=body;
     if(action!=='start'||!Number.isSafeInteger(count)||count<1||typeof subject!=='string'||!subject.trim()||
       subject.length>120||/[\x00-\x1f\x7f]/.test(subject)||typeof message!=='string'||!message.trim()||message.length>1800)

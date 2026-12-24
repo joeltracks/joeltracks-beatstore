@@ -12,7 +12,7 @@ import { cartService } from './cart-reminders.ts';
 import { createWelcomeOffer } from './welcome-offer.ts';
 import { dispatchPurchases } from './purchase-analytics.ts';
 
-const origin = 'https://joeltracks.vercel.app';
+import { isStorefront, studioOrigin, storefrontOrigin } from './domains.ts';
 const database = 'https://pihmwsdlbmfffjmqscbo.supabase.co';
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const reply = (status: number, data?: object) => new Response(data ? JSON.stringify(data) : null, {
@@ -20,7 +20,7 @@ const reply = (status: number, data?: object) => new Response(data ? JSON.string
 });
 
 export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings) {
-  if (vars.VERCEL_ENV !== 'production' || base.APP_ORIGIN !== origin || base.SUPABASE_URL !== database ||
+  if (vars.VERCEL_ENV !== 'production' || !isStorefront(base.APP_ORIGIN) || base.APP_ORIGIN !== vars.APP_ORIGIN || base.SUPABASE_URL !== database ||
       !base.SUPABASE_SECRET_KEY || !base.R2_ACCESS_KEY_ID || !base.R2_SECRET_ACCESS_KEY ||
       vars.CHECKOUT_STAGING_ENABLED === 'true') return;
   const access = vars.ACCESS_SECRET, cron = vars.CRON_SECRET;
@@ -61,6 +61,7 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
   const env: Bindings = {
     TURNSTILE_SECRET: vars.TURNSTILE_SECRET || '',
     ...base, VERCEL_HOSTED: true, ACCESS_SECRET: ready ? access : undefined,
+    STORE_ORIGIN: storefrontOrigin, STUDIO_ORIGIN: studioOrigin,
     PRIVATE_FILES: createPurchasedFileStorage('1b4bc53beb85cda4d8618ee8a695585f', 'joeltracks-private',
       base.R2_ACCESS_KEY_ID, base.R2_SECRET_ACCESS_KEY)
   };
@@ -81,7 +82,13 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
   return async (request: Request) => {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (url.origin !== origin) return reply(404);
+    const origin = url.origin;
+    if (!isStorefront(origin) && origin !== studioOrigin) return reply(404);
+    if (path === '/studio' || path.startsWith('/studio/')) return Response.redirect(studioOrigin+'/#studio',303);
+    if (origin === studioOrigin) {
+      if (!path.startsWith('/api/seller/') && !path.startsWith('/api/media/') &&
+          !['/api/catalog','/api/access/status','/api/csp-report'].includes(path)) return reply(404);
+    } else if (path.startsWith('/api/seller/')) return reply(404);
     if (path === '/api/internal/purchase-delivery') {
       if (!ready || request.method !== 'GET' ||
           !timingSafeEqual(digest(request.headers.get('Authorization') ?? ''), digest('Bearer ' + cron))) return reply(404);
@@ -101,7 +108,8 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
         }
       } catch { return reply(503, { error: 'Checkout is temporarily unavailable.' }); }
     }
-    const response = await app.fetch(request, env);
+    // Keep cookies, challenge checks and payment returns on the exact requesting host.
+    const response = await app.fetch(request, { ...env, APP_ORIGIN: origin });
     // Settlement is durable before Gmail runs. Retrying a webhook never creates another entitlement or email job.
     if (ready && request.method === 'POST' && response.ok &&
         (path === '/api/webhooks/paystack' || path === '/api/access/request' ||

@@ -154,6 +154,23 @@ const productionVars = {
   CRON_SECRET: randomToken(), GMAIL_CLIENT_ID: 'fixture', GMAIL_CLIENT_SECRET: randomToken(), GMAIL_REFRESH_TOKEN: randomToken()
 };
 
+test('production accepts the named hosts only and isolates seller access from buyers',async()=>{
+  const store='https://www.joeltracks.com', studio='https://studio.joeltracks.com';
+  const vars={...productionVars,APP_ORIGIN:store,SUPABASE_PUBLISHABLE_KEY:'fixture',SELLER_SESSION_SECRET:randomToken()};
+  const request=createProductionHandler(vars,vars)!;
+  for(const host of [store,productionVars.APP_ORIGIN]){
+    assert.equal((await request(new Request(host+'/api/access/status'))).status,200);
+    assert.equal((await request(new Request(host+'/api/seller/session'))).status,404);
+    assert.equal((await request(new Request(host+'/studio'))).headers.get('location'),studio+'/#studio');
+  }
+  assert.equal((await request(new Request('https://www.joeltracks.com.example/api/catalog'))).status,404);
+  assert.equal((await request(new Request(studio+'/api/checkout/config'))).status,404);
+  assert.equal((await request(new Request(studio+'/api/seller/session'))).status,200);
+  assert.equal((await request(new Request(studio+'/api/seller/dashboard'))).status,401);
+  assert.equal((await request(new Request(studio+'/api/seller/login',{method:'POST',headers:{
+    Origin:store,'Content-Type':'application/json'},body:'{}'}))).status,403);
+});
+
 test('production needs enabled sales, the live database, delivery credentials and approved prices', async context => {
   let ready = false;
   context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
@@ -180,7 +197,7 @@ test('production needs enabled sales, the live database, delivery credentials an
 });
 
 test('a verified production webhook queues and submits one receipt even when sales are paused', async context => {
-  const vars = {...productionVars, POSTHOG_HOST:'https://us.i.posthog.com', POSTHOG_PROJECT_TOKEN:'fixture'};
+  const vars = {...productionVars, APP_ORIGIN:'https://www.joeltracks.com', POSTHOG_HOST:'https://us.i.posthog.com', POSTHOG_PROJECT_TOKEN:'fixture'};
   let acknowledged=false, batches=0;
   const reference = 'JT-PS-' + '1'.repeat(32), orderReference = 'JT-' + '2'.repeat(32);
   const quoteId = '10000000-0000-4000-8000-000000000001', email = 'buyer@example.test';
@@ -238,7 +255,7 @@ test('a verified production webhook queues and submits one receipt even when sal
     }
   });
   const app = createProductionHandler(vars,vars)!;
-  const path = vars.APP_ORIGIN + '/api/webhooks/paystack';
+  const path = productionVars.APP_ORIGIN + '/api/webhooks/paystack';
   const body = JSON.stringify({event:'charge.success',data:{id:101,reference,domain:'live'}});
   const time = Math.floor(Date.now()/1000);
   const mac = createHmac('sha512',vars.PAYSTACK_LIVE_WEBHOOK_SECRET).update(time+'.'+body).digest('hex');
