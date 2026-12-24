@@ -56,6 +56,14 @@ export function createOrderSender(apiKey: string, send: typeof fetch = fetch) {
   }, email, send);
 }
 
+export class ResendMailError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super('EMAIL_UNAVAILABLE');
+    this.status = status;
+  }
+}
+
 export async function sendResendEmail(
   config: { apiKey: string; from: string; replyTo?: string },
   email: TransactionalEmail,
@@ -75,7 +83,7 @@ export async function sendResendEmail(
     }),
     signal: AbortSignal.timeout(12000)
   });
-  if (!response.ok) throw new Error('EMAIL_UNAVAILABLE');
+  if (!response.ok) throw new ResendMailError(response.status);
   const result: unknown = await response.json().catch(() => null);
   if (!result || typeof result !== 'object' || !('id' in result) || typeof result.id !== 'string' ||
       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.id)) {

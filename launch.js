@@ -10,7 +10,7 @@ let checkoutOpen = false;
 let stagingQuote;
 let stagingQuoteCoupon='';
 let stagingCartKey;
-const contactEmail = 'joeltracks2000@gmail.com';
+const contactEmail = 'hello@joeltracks.com';
 const instagramURL = 'https://www.instagram.com/prodbyjo_el/';
 const emailLink = (subject='') => 'mailto:' + contactEmail + (subject ? '?subject=' + encodeURIComponent(subject) : '');
 const privacyFormLink = '<a href="/#privacy" target="_blank" rel="noopener noreferrer">Privacy policy<span class="sr-only"> (opens in a new tab)</span></a>';

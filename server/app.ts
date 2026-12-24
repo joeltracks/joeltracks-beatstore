@@ -13,7 +13,7 @@ import { payPalWebhookPath, paystackWebhookPath, registerCheckoutRoutes } from '
 import type { CheckoutDependencies } from './checkout.ts';
 import { createRepository, type AccessAgreement, type AccessOrder, type GmailDeliveryQueue, type PurchaseConfirmationQueue, type Repository } from './repository.ts';
 import { hash, keyedHash, randomToken, seal, unseal, validToken, safeFilename } from './security.ts';
-import { orderAccessEmail, purchaseConfirmationEmail, sendResendEmail, type TransactionalEmail } from './resend.ts';
+import { orderAccessEmail, purchaseConfirmationEmail, sendResendEmail, ResendMailError, type TransactionalEmail } from './resend.ts';
 import { GmailMailError } from './gmail.ts';
 import { preparePurchaseConfirmations, renderPurchasedAgreement } from './order-delivery.ts';
 
@@ -51,7 +51,7 @@ interface Dependencies extends SellerDependencies {
   renderAgreementPdf?: (order: AccessOrder, agreement: AccessAgreement) => Promise<Uint8Array<ArrayBuffer>>;
 }
 const genericMessage = 'If these details match a paid order, weÃ¢â‚¬â„¢ll email an access link. Check your inbox and spam folder.';
-const customerReplyTo = 'joeltracks2000@gmail.com';
+const customerReplyTo = 'hello@joeltracks.com';
 function origin(env: Bindings) {
   try {
     const url = new URL(env.APP_ORIGIN);
@@ -93,9 +93,11 @@ async function processGmailQueue(secret: string, { queue, submit }: NonNullable<
     try {
       messageId = await submit(email);
     } catch (error) {
-      const outcome = error instanceof GmailMailError ? error.outcome : 'uncertain';
+      const outcome = error instanceof GmailMailError ? error.outcome :
+        error instanceof ResendMailError && error.status === 429 ? 'retry' :
+        error instanceof ResendMailError && [401,403].includes(error.status) ? 'authorization_required' : 'uncertain';
       await queue.finishGmailMail(job, outcome);
-      console.error(JSON.stringify({ event: 'gmail_submission_failed', outcome, jobId: job.id }));
+      console.error(JSON.stringify({ event: error instanceof ResendMailError ? 'resend_submission_failed' : 'gmail_submission_failed', outcome, jobId: job.id }));
       if (outcome === 'authorization_required') return;
       continue;
     }
