@@ -4,6 +4,8 @@
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/robots.txt", "destination": "/api" },
+    { "source": "/sitemap.xml", "destination": "/api" },
     { "source": "/api/:path*", "destination": "/api" },
     { "source": "/access", "destination": "/index.html" },
     { "source": "/studio", "destination": "/api" },
@@ -21,8 +23,13 @@
       ]
     },
     {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "studio.joeltracks.com" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/access",
-      "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
+      "headers": [{ "key": "Cache-Control", "value": "private, no-store" }, { "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ],
   "functions": { "api/index.ts": { "maxDuration": 300 } }

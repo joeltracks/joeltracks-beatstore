@@ -7,6 +7,7 @@ import { createPublicationRepository,createPublicationStorage,type PublicationDe
 import {dashboardConfigured,dashboardRepository} from './dashboard-routes.ts';
 import type {DashboardDependencies} from './dashboard.ts';
 import { hash, validToken } from './security.ts';
+import { storefrontOrigin } from './domains.ts';
 
 export function publicationRepository(env:Bindings,d:PublicationDependencies){return d.publicationRepository||createPublicationRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
 export function publicationStorage(env:Bindings,d:PublicationDependencies){return d.publicationStorage||createPublicationStorage('1b4bc53beb85cda4d8618ee8a695585f',env.R2_ACCESS_KEY_ID!,env.R2_SECRET_ACCESS_KEY!);}
@@ -14,6 +15,30 @@ export function publicationConfigured(env:Bindings,d:PublicationDependencies){re
 export function storageConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);}
 
 export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies&{carts?:CartService},welcomeAvailable?:()=>Promise<boolean>){
+  app.get('/robots.txt',c=>{
+    if(new URL(c.req.url).origin!==storefrontOrigin)return c.text('User-agent: *\nDisallow: /\n');
+    // Google needs the public catalog to render beat pages.
+    return c.text(['User-agent: *','Allow: /api/catalog$','Allow: /api/media/','Disallow: /api/',
+      'Disallow: /access','Disallow: /studio','Disallow: /*?paymentReference=','',
+      'Sitemap: '+storefrontOrigin+'/sitemap.xml',''].join('\n'));
+  });
+  app.get('/sitemap.xml',async c=>{
+    if(new URL(c.req.url).origin!==storefrontOrigin)return c.notFound();
+    if(!publicationConfigured(c.env,d))return c.text('Catalog unavailable',503);
+    const beats=await publicationRepository(c.env,d).catalog();
+    const paths=new Set(['','?page=licenses','?page=faqs','?page=blog','?page=contacts','?page=privacy','?page=terms']);
+    for(const item of beats){
+      if(!item||typeof item!=='object')continue;
+      const row=item as Record<string,unknown>;
+      if(row.status==='Published'&&!row.demo&&validId(row.id))paths.add('?beat='+row.id);
+    }
+    // Only fixed paths and UUIDs enter the XML. No titles, signed media URLs or draft data.
+    const urls=Array.from(paths,path=>'  <url><loc>'+storefrontOrigin+'/'+path+'</loc></url>');
+    c.header('Content-Type','application/xml; charset=utf-8');
+    c.header('Cache-Control','public, max-age=0, s-maxage=60');
+    return c.body(['<?xml version="1.0" encoding="UTF-8"?>','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls,'</urlset>',''].join('\n'));
+  });
   app.get('/api/catalog',async c=>{
     c.header('Cache-Control','no-store');
     const beats=publicationConfigured(c.env,d)?await publicationRepository(c.env,d).catalog():[];

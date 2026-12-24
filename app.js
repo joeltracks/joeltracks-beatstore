@@ -48,8 +48,19 @@ const compactCatalog=matchMedia('(max-width:900px)');
 let catalogFiltersOpen=false;
 let agreementsReviewed = false;
 const offerStatuses = ['Offer received','Counter offered','Terms agreed','Declined'];
+const publicPageTitles = new Map([
+  ['licenses','Beat licenses'],['faqs','Frequently asked questions'],['blog','Blog'],
+  ['contacts','Contact'],['privacy','Privacy policy'],['terms','Terms and conditions']
+]);
+const storeTitle=document.title;
 const route = () => {
   const path=location.hash.slice(1);
+  if(!path&&location.pathname==='/'){
+    const params=new URLSearchParams(location.search);
+    const id=params.get('beat'),page=params.get('page');
+    if(id&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id))return 'beat-'+id.toLowerCase();
+    if(publicPageTitles.has(page))return page;
+  }
   if(path.startsWith('b/'))return 'beat-'+expandBeatId(path.slice(2));
   return path==='beat-catalog'?'store':path||'store';
 };
@@ -155,6 +166,20 @@ function renderRoute(change=false) {
   const beatTransition=prepareBeatTransition(route());
   pendingSellerRefresh=false;
   const current=route();
+  if(storeHost){
+    const track=current.startsWith('beat-')?beat(current.slice(5)):null;
+    const title=track?track.title+' — '+track.genre:publicPageTitles.get(current);
+    document.title=title?title+' | Joel Tracks':storeTitle;
+    let canonical=document.querySelector('link[rel="canonical"]');
+    if(current==='store'||title){
+      if(!canonical){
+        canonical=document.createElement('link');
+        canonical.rel='canonical';
+        document.head.append(canonical);
+      }
+      canonical.href='https://www.joeltracks.com/'+(track?'?beat='+track.id:title?'?page='+current:'');
+    }else canonical?.remove();
+  }
   renderHeader();
   if (current==='favorites') showFavorites();
   else if(current==='cart-link')showCartLink();
@@ -678,6 +703,9 @@ window.addEventListener('hashchange',()=>{
     history.replaceState(null,'',oldRoute);
     main.focus();
     return;
+  }
+  if(location.hash&&location.pathname==='/'&&/^\?(beat|page)=[^&]+$/.test(location.search)){
+    history.replaceState(history.state,'','/'+location.hash);
   }
   oldRoute=location.hash||'#store';
   closeBeatActions();

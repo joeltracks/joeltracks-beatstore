@@ -7,6 +7,7 @@ import type {SellerAuth,SellerRepository} from '../server/seller-auth.ts';
 import type {PublicationRepository,PublicationStorage,PublicationCandidate} from '../server/publications.ts';
 const beatId='10000000-0000-4000-8000-000000000001',mp3Id='10000000-0000-4000-8000-000000000002',coverId='10000000-0000-4000-8000-000000000003';
 const env:Bindings={APP_ORIGIN:'https://store.example',SELLER_SESSION_SECRET:'publication-test-only-secret'.repeat(3)};
+
 const token='c'.repeat(64),cookie='__Host-jt-seller='+token,ownerHash=await hash(token),payload=await seal(env.SELLER_SESSION_SECRET!,{accessToken:'test',refreshToken:'test'});
 function asset(id:string,kind:'mp3'|'cover'):Asset{return {id,beat_id:beatId,kind,filename:kind==='mp3'?'private-original.mp3':'private-original.png',content_type:kind==='mp3'?'audio/mpeg':'image/png',byte_size:2048,sha256:'a'.repeat(64),staging_key:'staging/'+id,final_key:'beats/'+beatId+'/'+id,multipart_id:null,status:'ready',is_current:true,expires_at:new Date(Date.now()+86400000).toISOString()};}
 class Publications implements PublicationRepository{
@@ -112,4 +113,26 @@ test('unpublish removes catalog/media access without deleting source assets or a
 test('changed drafts or revoked access during file inspection cannot be published',async()=>{
   const changed=fixture();changed.setInspect(()=>{changed.db.draft.title='Changed while checking';});assert.equal((await publish(changed)).status,409);assert.deepEqual(await changed.db.catalog(),[]);
   const revoked=fixture();revoked.setInspect(()=>{revoked.db.active=false;});assert.equal((await publish(revoked)).status,401);assert.deepEqual(await revoked.db.catalog(),[]);
+});
+
+test('sitemap follows publication state and robots separates public catalog from studio',async()=>{
+  const db=new Publications();
+  const app=createApp({publicationRepository:db});
+  const store='https://www.joeltracks.com',studio='https://studio.joeltracks.com';
+  const get=(url:string)=>app.request(url,{}, {...env,APP_ORIGIN:new URL(url).origin});
+  const sitemap=()=>get(store+'/sitemap.xml');
+  assert.doesNotMatch(await (await sitemap()).text(),/beat=/);
+  await db.publish('',beatId,db.draft,125,null);
+  const res=await sitemap();
+  assert.match(res.headers.get('content-type')!,/application\/xml/);
+  const xml=await res.text();
+  assert(xml.includes('<loc>'+store+'/?beat='+beatId+'</loc>'));
+  assert.doesNotMatch(xml,/studio|access|checkout|#|api\/media|private-original/);
+  await db.unpublish();
+  assert.doesNotMatch(await (await sitemap()).text(),/beat=/);
+  assert.equal((await get(studio+'/sitemap.xml')).status,404);
+  assert.equal(await (await get(studio+'/robots.txt')).text(),'User-agent: *\nDisallow: /\n');
+  const robots=await (await get(store+'/robots.txt')).text();
+  assert(robots.includes('Sitemap: '+store+'/sitemap.xml'));
+  assert(robots.includes('Allow: /api/catalog$'));
 });

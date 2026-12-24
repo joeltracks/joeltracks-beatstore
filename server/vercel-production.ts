@@ -87,7 +87,7 @@ export function createProductionHandler(vars: NodeJS.ProcessEnv, base: Bindings)
     if (path === '/studio' || path.startsWith('/studio/')) return Response.redirect(studioOrigin+'/#studio',303);
     if (origin === studioOrigin) {
       if (!path.startsWith('/api/seller/') && !path.startsWith('/api/media/') &&
-          !['/api/catalog','/api/access/status','/api/csp-report'].includes(path)) return reply(404);
+          !['/robots.txt','/api/catalog','/api/access/status','/api/csp-report'].includes(path)) return reply(404);
     } else if (path.startsWith('/api/seller/')) return reply(404);
     if (path === '/api/internal/purchase-delivery') {
       if (!ready || request.method !== 'GET' ||
