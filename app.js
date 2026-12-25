@@ -533,6 +533,20 @@ document.addEventListener('submit',event=>{
   if(form.id==='beat-form')submitBeat(form,data);
   else saveOffer(form,data,form.id==='negotiate-form');
 });
+// Native range controls can drop :active during a touch drag.
+let seekRelease;
+function showTouchSeek(event){
+  const slider=event.target;
+  if(slider.id!=='seek')return;
+  clearTimeout(seekRelease);
+  slider.classList.add('touch-seeking');
+  if(event.type!=='touchstart'){
+    seekRelease=setTimeout(()=>slider.classList.remove('touch-seeking'),450);
+  }
+}
+for(const type of ['touchstart','touchend','touchcancel']){
+  document.addEventListener(type,showTouchSeek,{passive:true});
+}
 document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='studio-search'){studioQuery=el.value;$('#studio-library-results').innerHTML=libraryTable();}
