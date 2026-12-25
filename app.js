@@ -65,6 +65,22 @@ const route = () => {
   return path==='beat-catalog'?'store':path||'store';
 };
 const beat = id => tracks.find(item=>item.id===id);
+function licenseBenefit(item){
+  if(item.id==='custom')return 'Agree on files, price and rights.';
+  if(item.delivery.includes('stems'))return 'Mix individual instruments.';
+  if(item.delivery.includes('wav'))return 'Record with lossless audio.';
+  return 'Start writing and recording.';
+}
+let openPicker;
+function finishPicker(outcome){
+  if(!openPicker)return;
+  if(outcome==='dismissed')globalThis.jtEvent?.('license_picker_dismissed',openPicker);
+  openPicker=undefined;
+}
+function trackBulkUnlock(before){
+  const {rate,count}=cartPricing();
+  if(rate>before)globalThis.jtEvent?.('bulk_discount_unlocked',{discount_rate:rate,item_count:count});
+}
 const tier = id => tiers.find(item=>item.id===id);
 function cartLicense(item) {
   const license=tier(item.tierId);
@@ -241,11 +257,14 @@ function changeCart(id,tierId) {
   const track=beat(id);
   if(!track||!tier(tierId)?.price||!available(track,tierId))return;
   const previous=cart.find(item=>item.beatId===id);
+  const priorRate=cartPricing().rate;
   const cartOrigin=captureCartOrigin(id);
   cart=cart.filter(item=>item.beatId!==id);
   cart.push({beatId:id,tierId});
   save('cart',cart);
   globalThis.jtEvent?.(previous?'license_changed':'beat_added_to_cart',{beat_id:id,tier:tierId,item_count:cartRows().length});
+  finishPicker('added');
+  trackBulkUnlock(priorRate);
   if(!previous)metric(id,'cart');
   if(!previous&&typeof recordStoreAction==='function')recordStoreAction(id,'cart');
   agreementsReviewed=false;
@@ -444,6 +463,7 @@ async function submitBeat(form, data) {
 }
 let coverPreviewURL='';
 modal.addEventListener('close',()=>{
+  if(!modal.open)finishPicker('dismissed');
   modal.classList.remove('beat-editor-dialog');
   if(focusedBeforeDialog?.isConnected)focusedBeforeDialog.focus();
   if(coverPreviewURL)URL.revokeObjectURL(coverPreviewURL);
@@ -535,6 +555,10 @@ document.addEventListener('change',event=>{
   if(el.id==='studio-status'){studioStatus=el.value;$('#studio-library-results').innerHTML=libraryTable();}
   if(el.id==='dashboard-range'){dashboardRange=el.value;showStudio(route());afterRender();}
   if(el.name==='selected-license'){
+    if(openPicker){
+      openPicker.tier=el.value;
+      globalThis.jtEvent?.('license_tier_selected',{...openPicker});
+    }
     $('#license-price').textContent=cash(tier(el.value).price);
     $('#license-add').dataset.tier=el.value;
   }
@@ -668,12 +692,22 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'clear':clearFilters();break;
-    case 'choose':case 'change':showOptions(id,action==='change');break;
+    case 'choose':case 'change': {
+      const source=button.closest('#player')?'player':action==='change'?'cart':'catalog';
+      if(source==='player')globalThis.jtEvent?.('player_license_clicked',{beat_id:id});
+      showOptions(id,source);
+      break;
+    }
     case 'close':modal.close();break;
     case 'close-beat':closeBeatPage();break;
     case 'add':changeCart(id,tierId);break;
     case 'add-custom':addCustom(id);break;
-    case 'offer':showOffer(id);break;
+    case 'offer':
+      if(openPicker){
+        globalThis.jtEvent?.('license_tier_selected',{...openPicker,tier:'custom'});
+        finishPicker('offer');
+      }
+      showOffer(id);break;
     case 'remove':
       cart=cart.filter(item=>item.beatId!==id);save('cart',cart);
       globalThis.jtEvent?.('beat_removed_from_cart',{beat_id:id,item_count:cartRows().length});

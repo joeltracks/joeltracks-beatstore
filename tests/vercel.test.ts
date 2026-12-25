@@ -211,6 +211,9 @@ test('a verified production webhook queues and submits one receipt even when sal
       assert.deepEqual(data.batch.map((e:{event:string})=>e.event),['purchase_completed','welcome_coupon_redeemed']);
       assert.equal(data.batch[0].uuid,quoteId);
       assert.deepEqual(data.batch[0].properties.tiers,['basic']);
+      assert.equal(data.batch[0].properties.amount_cents,650300);
+      assert.equal(data.batch[0].properties.total_usd_cents,5000);
+      assert.equal(data.batch[0].properties.currency,'KES');
       assert.ok(!JSON.stringify(data).includes(email) && !JSON.stringify(data).includes(reference));
       batches++;
       return Response.json({status:1});
@@ -233,7 +236,8 @@ test('a verified production webhook queues and submits one receipt even when sal
     const args = await request.json();
     switch (url.pathname.split('/').at(-1)) {
       case 'jt_checkout_record_event': return Response.json(paid ? 'processed':'pending');
-      case 'jt_claim_paystack_analytics': return Response.json(paid&&!acknowledged ? [{
+      case 'jt_claim_paystack_analytics_v2': return Response.json(paid&&!acknowledged ? [{
+        outcome:'paid',totalKes:650300,totalUsd:5000,bulkUsd:0,welcomeUsd:0,beatIds:[quoteId],lineKes:[650300],
         visitor:crypto.randomUUID(),session:crypto.randomUUID(),purchase:quoteId,coupon:crypto.randomUUID(),
         welcome:true,tiers:['basic'],timestamp:new Date().toISOString()
       }]:[]);

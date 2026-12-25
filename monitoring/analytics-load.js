@@ -8,7 +8,16 @@
     if (hash === 'beat-catalog') return 'store';
     return ['store','favorites','licenses','cart','checkout','blog','faqs','contacts','terms','privacy'].includes(hash) ? hash : '';
   };
-  const allowed = () => Boolean(page() && hasOptionalCookieConsent());
+  // An explicit QA link opts this tab out, including server payment attribution.
+  const internal = (() => {
+    const flag = new URLSearchParams(location.search).get('jt_internal');
+    try {
+      if (flag === '1') sessionStorage.setItem('jt:internal','1');
+      if (flag === '0') sessionStorage.removeItem('jt:internal');
+      return sessionStorage.getItem('jt:internal') === '1';
+    } catch { return flag === '1'; }
+  })();
+  const allowed = () => Boolean(!internal && page() && hasOptionalCookieConsent());
   const visual = () => allowed() && ['store','beat','licenses','blog','faqs'].includes(page()) &&
     !location.search && !document.querySelector('dialog[open]');
   function load() {

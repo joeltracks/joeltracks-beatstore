@@ -6,14 +6,14 @@ import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../monitoring/analytics-load.js',import.meta.url),'utf8');
 const sdk=await readFile(new URL('../monitoring/posthog.js',import.meta.url),'utf8');
 
-function setup(){
+function setup(search=''){
   const events=[], storage=new Map(), document=new EventTarget();
   let config, granted=false, recording=false;
   document.querySelector=()=>null;
   document.getElementById=()=>null;
   const context=vm.createContext({
     document,window:new EventTarget(),URLSearchParams,URL,cartRows:()=>[{}],
-    location:new URL('https://example.test/#store'),
+    location:new URL('https://example.test/'+search+'#store'),
     hasOptionalCookieConsent:()=>granted,
     sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     JT_PH_ENV:'local',JT_PH_TOKEN:'test',JT_PH_HOST:'https://example.test',
@@ -78,4 +78,23 @@ test('only the matching paid return counts a purchase and coupon redemption once
   assert.deepEqual(s.events.slice(3).map(e=>e.event),['purchase_completed','welcome_coupon_redeemed']);
   assert.equal(s.storage.size,0);
   assert.ok(!JSON.stringify(s.events).includes('secret'));
+});
+
+test('internal QA tabs never load PostHog or attribute checkout',async()=>{
+  const s=setup('?jt_internal=1');
+  await s.visit('store');
+  await s.visit('checkout');
+  s.context.jtEvent('player_license_clicked');
+  assert.equal(s.loaded(),false);
+  assert.equal(s.context.jtAttribution(),undefined);
+  assert.equal(s.events.length,0);
+});
+test('license and bulk analytics allow safe product fields only',async()=>{
+  const s=setup();
+  await s.visit('store');
+  s.context.jtEvent('license_tier_selected',{tier:'premium',source:'player',couponCode:'private'});
+  s.context.jtEvent('bulk_discount_unlocked',{discount_rate:15,item_count:2});
+  assert.equal(s.events.at(-2).properties.source,'player');
+  assert.equal(s.events.at(-1).properties.discount_rate,15);
+  assert.equal(s.events.at(-2).properties.couponCode,undefined);
 });

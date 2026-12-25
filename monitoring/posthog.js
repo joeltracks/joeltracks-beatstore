@@ -20,7 +20,7 @@ const fields = new Set(['token','distinct_id','$device_id','$session_id','$windo
   '$browser','$os','$device_type','$viewport_width','$viewport_height','$screen_width','$screen_height',
   '$insert_id','$time','$process_person_profile','$heatmap_data','$snapshot_data','$snapshot_bytes',
   '$snapshot_source','$snapshot_items','$snapshot_chunk','$snapshot_chunk_count','$snapshot_chunk_id',
-  'view','entry','beat_id','category','tier','item_count','listened_seconds','completed','welcome_applied','tiers']);
+  'view','entry','beat_id','category','tier','item_count','listened_seconds','completed','welcome_applied','tiers','source','discount_rate']);
 
 export function start({allowed,visual,page}) {
   let recording=false;

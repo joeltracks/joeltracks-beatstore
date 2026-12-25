@@ -90,7 +90,7 @@ function beatLicensePicker(track){
         (item.id===selected?' checked':'')+(enabled?'':' disabled')+'>'+
       '<span class="beat-tier-name">'+escapeHTML(item.name)+'</span>'+
       '<strong>'+escapeHTML(custom?'By offer':cash(item.price))+'</strong>'+
-      '<span class="beat-tier-files">'+escapeHTML(custom?'Negotiated files':item.files)+'</span>'+
+      '<span class="beat-tier-files">'+escapeHTML((custom?'By agreement':item.files)+(enabled?' · '+licenseBenefit(item):''))+'</span>'+
       (enabled?'':'<span class="beat-tier-files">Unavailable · missing '+escapeHTML(missingLicenseFiles(track,item))+'</span>')+
       '</label>';
   }).join('');
@@ -108,6 +108,7 @@ document.addEventListener('change',event=>{
   const picker=input.closest('.beat-purchase-panel');
   const button=picker.querySelector('[data-beat-cart]');
   const action=beatLicenseAction(input.value,picker.dataset.cartTier);
+  globalThis.jtEvent?.('license_tier_selected',{beat_id:button.dataset.id,tier:input.value,source:'beat'});
   button.dataset.action=action.action;
   button.dataset.tier=input.value;
   button.firstElementChild.innerHTML=icon(action.symbol,18)+action.label;
@@ -139,6 +140,8 @@ function showBeatPage(encodedId){
     nav(page('Beat unavailable','',empty('This beat is not available','Return to the store to find another beat.','<a class="btn" href="#store">Browse beats</a>')));
     return;
   }
+  if(!document.querySelector('.beat-page [data-beat-cart][data-id="'+CSS.escape(id)+'"]'))
+    globalThis.jtEvent?.('license_picker_opened',{beat_id:id,source:'beat'});
   nav('<section class="shell page beat-page" aria-labelledby="beat-title">'+
     '<div class="beat-page-top"><a href="'+escapeHTML(beatReturn.hash)+'" class="text-link" data-action="close-beat">'+icon('back',17)+' Back to beats</a>'+
     '<button type="button" class="icon-btn beat-page-close" data-action="close-beat" aria-label="Close beat details" title="Close beat details">'+icon('x',23)+'</button></div>'+

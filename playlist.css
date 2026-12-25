@@ -99,6 +99,36 @@
 @supports (field-sizing:content) {
   #modal .share-url {field-sizing:content}
 }
+/* Keep the purchase action next to the playing title at every width. */
+#player .player-buy {
+  flex:none; min-height:44px; padding:0 12px; border-radius:var(--radius-md);
+  color:var(--color-primary-foreground); background:var(--accent);
+  font-weight:600; transition:filter .16s ease;
+}
+#player .player-buy span {display:inline}
+#player .player-buy:hover {filter:brightness(1.1)}
+@media(min-width:901px) {
+  #player .player-inner {grid-template-columns:minmax(305px,1fr) minmax(398px,1.45fr) auto;gap:16px}
+}
+@media(min-width:701px) and (max-width:900px) {
+  #player .player-inner {grid-template-columns:minmax(200px,1fr) minmax(398px,1.55fr);gap:12px}
+
+  #player .player-track,#player .player-center {gap:6px}
+}
+@media(min-width:901px) and (max-width:1050px) {
+  #player .player-inner {gap:8px}
+  #player .player-track,#player .player-center {gap:6px}
+}
+@media(max-width:380px),(min-width:701px) and (max-width:1050px) {
+  #player .player-buy {padding:0 8px;font-size:13px}
+  #player .player-buy svg {display:none}
+}
+.bulk-progress {margin:0 0 var(--space-4);font-size:var(--text-small)}
+.bulk-progress div {display:flex;gap:6px;margin-top:10px}
+.bulk-progress i {flex:1;height:4px;background:var(--line);border-radius:4px}
+.bulk-progress .earned {background:var(--accent)}
+.license-benefit {font-size:var(--text-small);color:var(--muted)}
+
 .cart-save,.release-time {margin:16px 0;grid-column:1/-1;font-size:var(--text-small)}
 .cart-save > p:first-child {color:var(--muted);margin-bottom:10px}
 .cart-save input[type=checkbox] {width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}

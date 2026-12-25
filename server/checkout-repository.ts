@@ -56,7 +56,7 @@ export function createCheckoutRepository(url: string, secret: string): CheckoutR
       attribute: (reference, visitor, session) => rpc('jt_attribute_paystack', {
         p_reference: reference, p_visitor: visitor, p_session: session
       }),
-      claim: () => rpc('jt_claim_paystack_analytics', {}),
+      claim: () => rpc('jt_claim_paystack_analytics_v2', {}),
       acknowledge: events => rpc('jt_ack_paystack_analytics', { p_events: events })
     },
     salesReady: () => rpc('jt_checkout_sales_ready', {}),

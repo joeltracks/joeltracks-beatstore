@@ -107,10 +107,11 @@ async function showBuyerOffers(){
       if(!agreed.acceptedAt||agreed.ordered||agreed.agreement!==proposal.agreement)throw new Error('Reopen the latest offer email to check its status.');
       privateReview=Promise.resolve(agreed);
       const offer={...agreed,token,id:agreed.reference,revision:agreed.licenseVersion,price:agreed.priceCents/100,status:'Terms agreed'};
+      const priorRate=cartPricing().rate;
       offers=offers.filter(o=>o.beatId!==track.id).concat(offer);
       cart=cart.filter(row=>row.beatId!==track.id);
       cart.push({beatId:track.id,tierId:'custom',offerId:offer.id,revision:offer.revision});
-      save('cart',cart);stagingQuote=undefined;location.hash='cart';
+      save('cart',cart);trackBulkUnlock(priorRate);stagingQuote=undefined;location.hash='cart';
       globalThis.jtEvent?.('beat_added_to_cart',{beat_id:track.id,tier:'custom',item_count:cartRows().length});
     }catch(error){status.textContent=error.message;button.disabled=false;}
   });
@@ -198,7 +199,7 @@ function referenceLicenseCards(id=''){
     const missing=id&&!custom&&!enabled?missingLicenseFiles(track,item):'';
     const reason=missing?'Unavailable: missing '+missing+'.':'';
     const action=id?'<button type="button" class="btn secondary" data-action="'+(custom?'offer':selected?'remove':'add')+'" data-id="'+escapeHTML(id)+'" data-tier="'+item.id+'"'+(!enabled?' disabled aria-describedby="license-files-'+item.id+'"':'')+'>'+(custom?'Discuss custom license':!enabled?'Unavailable':selected?'Remove from cart':'Add '+escapeHTML(item.name.replace(' License',''))+' to cart')+'</button>':custom?'<button class="text-link" type="button" data-action="offer">Make an offer '+icon('arrow',16)+'</button>':'<a class="text-link" href="#contacts">License enquiries '+icon('arrow',16)+'</a>';
-    const badge=!id&&item.id==='basic'?'<span class="license-popular"><span aria-hidden="true">★</span> Most popular</span>':'';
+    const badge=!id&&item.id==='premium'?'<span class="license-popular"><span aria-hidden="true">★</span> Recommended</span>':'';
     const files=['mp3','wav','stems'].map(file=>{
       const included=item.delivery.includes(file);
       return '<li class="'+(included?'included':'not-included')+'">'+icon(custom?'right':included?'check':'x',16)+
@@ -206,7 +207,7 @@ function referenceLicenseCards(id=''){
     }).join('');
     return '<article class="reference-license-card"><header><h3>'+escapeHTML(item.name)+'</h3><div class="license-card-meta"><p>'+escapeHTML(item.files)+'</p>'+badge+'</div></header>'+
       '<div class="license-card-body"><div class="license-fee">'+(item.price?'<span>USD</span><strong>'+cash(item.price)+'</strong>':'<strong>Let’s talk</strong>')+'</div>'+
-      '<ul class="license-file-list">'+files+'</ul>'+(reason?'<p class="license-availability-note" id="license-files-'+item.id+'">'+escapeHTML(reason)+'</p>':'')+action+'</div></article>';
+      '<p class="license-benefit">'+licenseBenefit(item)+'</p><ul class="license-file-list">'+files+'</ul>'+(reason?'<p class="license-availability-note" id="license-files-'+item.id+'">'+escapeHTML(reason)+'</p>':'')+action+'</div></article>';
   }).join('')+'</div>';
 }
 function renderReferenceLicenses(){nav(page('Compare licenses','Choose the files your release needs.',referenceLicenseCards()+'<div class="license-notes"><section><h2>Review before purchase</h2><p>The complete license agreement will be available for review before checkout opens. File packages do not by themselves define usage permissions.</p></section><section><h2>Need different terms?</h2><p>Discuss price, deliverables and royalty splits directly with JT.</p><a class="text-link" href="#contacts">Discuss custom licensing '+icon('arrow',18)+'</a></section></div>'));}
@@ -270,6 +271,7 @@ function showStagingReview(quote){
     const button=event.target.closest('button[data-agreement-index]');
     if(!button)return;
     const item=quote.items[Number(button.dataset.agreementIndex)];
+    globalThis.jtEvent?.('agreement_expanded',{beat_id:item.beatId,tier:item.tierId});
     button.focus({preventScroll:true});
     showDialog('License agreement',escapeHTML(item.title)+' · '+escapeHTML(item.licenseName),
       '<p class="staging-agreement-text">'+escapeHTML(item.agreement)+'</p>');
@@ -513,7 +515,11 @@ function bindQuoteForm(form){
       globalThis.jtEvent?.('agreement_review_opened',{item_count:items.length,welcome_applied:Boolean(discount),tiers:items.map(i=>i.tierId)});
       stagingQuote=quote;stagingQuoteCoupon=code;stagingCartKey=cartKey;
       showCheckout();
-    }catch(error){message.textContent=error.message;}
+    }catch(error){
+      if(code&&/welcome coupon is (unavailable|no longer available)/i.test(error.message))
+        globalThis.jtEvent?.('coupon_rejected');
+      message.textContent=error.message;
+    }
     finally{controls.forEach(control=>control.disabled=false);}
   }
 
