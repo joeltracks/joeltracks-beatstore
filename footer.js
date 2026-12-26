@@ -3,7 +3,7 @@ document.addEventListener('click',event=>{
   if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   event.preventDefault();
   const category=link.dataset.footerCategory;
-  if(category){genre=category;query='';tag='';shown=12;}
+  if(category){genre=category;setCollectionURL(category);query='';tag='';shown=12;}
   const target=link.dataset.footerTarget||'beat-catalog';
   const jump=()=>requestAnimationFrame(()=>{
     const destination=document.getElementById(target);

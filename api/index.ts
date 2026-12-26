@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { monitorApi } from '../server/monitoring.ts';
 import { responseSignal, securityAlert } from '../server/security-alerts.ts';
 import { createApp, type Bindings } from '../server/app.ts';
@@ -5,7 +6,9 @@ import { createStagingHandler } from '../server/vercel-staging.ts';
 import { createProductionHandler } from '../server/vercel-production.ts';
 
 const app = createApp();
+let template:Promise<string>|undefined;
 const env: Bindings = {
+  storefrontTemplate:()=>template??=readFile('dist/index.html','utf8'),
   APP_ORIGIN: process.env.APP_ORIGIN || '',
   SUPABASE_URL: process.env.SUPABASE_URL,
   SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,

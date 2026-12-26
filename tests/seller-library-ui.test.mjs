@@ -129,7 +129,7 @@ test('delayed public catalog responses never redraw the active private editor', 
   const start=source.indexOf("Promise.allSettled([accessAPI('catalog')"),end=source.indexOf('\n});',start)+4;
   assert(start>0&&end>start);
   const pending=[];let replacements=0;
-  const ctx=vm.createContext({accessAPI:()=>new Promise(resolve=>pending.push(resolve)),route:()=> 'studio-catalog',renderRoute:()=>replacements++,removeUnavailableCartItems(){}});
+  const ctx=vm.createContext({accessAPI:()=>new Promise(resolve=>pending.push(resolve)),route:()=> 'studio-catalog',loadPublicCatalog:data=>assert.deepEqual(data.beats,[]),renderRoute:()=>replacements++,removeUnavailableCartItems(){}});
   vm.runInContext(source.slice(start,end),ctx);
   pending[0]({beats:[]});pending[1]({available:false});
   await new Promise(resolve=>setImmediate(resolve));

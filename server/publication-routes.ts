@@ -1,3 +1,4 @@
+import {beatPath,publicCollections,published,searchCard,renderPublicPage} from './store-seo.ts';
 import type { CartService } from './cart-reminders.ts';
 import type { Hono } from 'hono';
 import type { Bindings } from './app.ts';
@@ -27,24 +28,44 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
     if(!publicationConfigured(c.env,d))return c.text('Catalog unavailable',503);
     const beats=await publicationRepository(c.env,d).catalog();
     const paths=new Set(['','?page=licenses','?page=faqs','?page=blog','?page=contacts','?page=privacy','?page=terms']);
-    for(const item of beats){
-      if(!item||typeof item!=='object')continue;
-      const row=item as Record<string,unknown>;
-      if(row.status==='Published'&&!row.demo&&validId(row.id))paths.add('?beat='+row.id);
-    }
-    // Only fixed paths and UUIDs enter the XML. No titles, signed media URLs or draft data.
+    for(const path of publicCollections)paths.add(path.slice(1));
+    for(const track of published(beats))paths.add(beatPath(track).slice(1));
     const urls=Array.from(paths,path=>'  <url><loc>'+storefrontOrigin+'/'+path+'</loc></url>');
     c.header('Content-Type','application/xml; charset=utf-8');
     c.header('Cache-Control','public, max-age=0, s-maxage=60');
     return c.body(['<?xml version="1.0" encoding="UTF-8"?>','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       ...urls,'</urlset>',''].join('\n'));
   });
+  // Use the same public payload for HTML and the catalog API. Never serialize request or session data.
+  async function catalog(env:Bindings){
+    const [rows,settings,welcome]=await Promise.all([
+      publicationConfigured(env,d)?publicationRepository(env,d).catalog():[],
+      dashboardConfigured(env,d)?dashboardRepository(env,d).settings():null,
+      welcomeAvailable?.()
+    ]);
+    const beats=published(rows).map(track=>({...track,seo:searchCard(track)}));
+    return {beats,settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',
+      checkoutAvailable:false,...(welcome?{welcomeOfferAvailable:true}:{})};
+  }
+  app.on('GET',[...publicCollections,'/beats/:slug'],async c=>{
+    const url=new URL(c.req.url);
+    const local=!c.env.VERCEL_HOSTED&&['localhost','127.0.0.1'].includes(url.hostname);
+    if((url.origin!==storefrontOrigin&&!local)||!c.env.storefrontTemplate)return c.notFound();
+    if(!publicationConfigured(c.env,d)&&!local)return c.text('Catalog unavailable',503);
+    const [template,data]=await Promise.all([c.env.storefrontTemplate(),catalog(c.env)]);
+    const html=renderPublicPage(template,c.req.path,data.beats,data.settings);
+    if(!html){
+      const renamed=data.beats.find(track=>c.req.path.endsWith(track.seo.path.slice(-23)));
+      if(renamed)return c.redirect(renamed.seo.path,301);
+      return c.notFound();
+    }
+    const snapshot=JSON.stringify(data).replaceAll('<','\\u003c');
+    c.header('Cache-Control','public, max-age=0, s-maxage=60');
+    return c.html(html.replace('</head>',()=>'<script type="application/json" id="public-catalog">'+snapshot+'</script></head>'));
+  });
   app.get('/api/catalog',async c=>{
     c.header('Cache-Control','no-store');
-    const beats=publicationConfigured(c.env,d)?await publicationRepository(c.env,d).catalog():[];
-    const settings=dashboardConfigured(c.env,d)?await dashboardRepository(c.env,d).settings():null;
-    return c.json({beats,settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',checkoutAvailable:false,
-      ...(welcomeAvailable&&await welcomeAvailable()?{welcomeOfferAvailable:true}:{})});
+    return c.json(await catalog(c.env));
   });
   app.on(['GET','POST'],'/api/beats/:beatId/favorite',async c=>{
     const param=c.req.param('beatId');

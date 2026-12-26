@@ -28,6 +28,7 @@ export interface Bindings {
   STORE_ORIGIN?: string;
   STUDIO_ORIGIN?: string;
   VERCEL_HOSTED?: boolean;
+  storefrontTemplate?: () => Promise<string>;
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;

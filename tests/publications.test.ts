@@ -32,7 +32,7 @@ class Publications implements PublicationRepository{
     this.published={snapshot:structuredClone(snapshot) as typeof this.draft,version:crypto.randomUUID(),duration};return {isPublished:true,version:this.published.version};
   }
   async unpublish(){this.published=undefined;return {isPublished:false};}
-  async catalog(){return this.published?[{id:beatId,title:this.published.snapshot.title,status:'Published',duration:this.published.duration,fileAvailability:{mp3:true,wav:false,stems:false},previewUrl:`/api/media/${beatId}/${this.published.version}/preview`,artworkUrl:`/api/media/${beatId}/${this.published.version}/artwork`}]:[];}
+  async catalog(){return this.published?[{id:beatId,title:this.published.snapshot.title,genre:this.published.snapshot.genre,bpm:this.published.snapshot.bpm,status:'Published',duration:this.published.duration,fileAvailability:{mp3:true,wav:false,stems:false},previewUrl:`/api/media/${beatId}/${this.published.version}/preview`,artworkUrl:`/api/media/${beatId}/${this.published.version}/artwork`}]:[];}
   async media(id:string,version:string,kind:string){if(id!==beatId||version!==this.published?.version||!['preview','artwork'].includes(kind))return null;const a=asset(kind==='preview'?mp3Id:coverId,kind==='preview'?'mp3':'cover');return {key:a.final_key!,contentType:a.content_type,size:a.byte_size};}
 }
 function fixture(){
@@ -126,13 +126,51 @@ test('sitemap follows publication state and robots separates public catalog from
   const res=await sitemap();
   assert.match(res.headers.get('content-type')!,/application\/xml/);
   const xml=await res.text();
-  assert(xml.includes('<loc>'+store+'/?beat='+beatId+'</loc>'));
+  const canonical=(await (await get(store+'/api/catalog')).json()).beats[0].seo.path;
+  assert.match(canonical,/^\/beats\/real-saved-beat-rnb-beats-[A-Za-z0-9_-]{22}$/);
+  assert(xml.includes('<loc>'+store+canonical+'</loc>'));
+  for(const path of ['beats','rnb-beats','afro-beats','trap-beats'])assert(xml.includes('<loc>'+store+'/'+path+'</loc>'));
   assert.doesNotMatch(xml,/studio|access|checkout|#|api\/media|private-original/);
   await db.unpublish();
-  assert.doesNotMatch(await (await sitemap()).text(),/beat=/);
+  assert(!(await (await sitemap()).text()).includes(canonical));
   assert.equal((await get(studio+'/sitemap.xml')).status,404);
   assert.equal(await (await get(studio+'/robots.txt')).text(),'User-agent: *\nDisallow: /\n');
   const robots=await (await get(store+'/robots.txt')).text();
   assert(robots.includes('Sitemap: '+store+'/sitemap.xml'));
   assert(robots.includes('Allow: /api/catalog$'));
+});
+
+test('public landing pages include real HTML, canonical links and only deliverable licenses',async()=>{
+  const db=new Publications();
+  const app=createApp({publicationRepository:db});
+  const store='https://www.joeltracks.com';
+  const template=await (await import('node:fs/promises')).readFile('index.html','utf8');
+  const get=(path:string,origin=store)=>app.request(origin+path,{}, {...env,APP_ORIGIN:origin,storefrontTemplate:async()=>template});
+  await db.publish('',beatId,db.draft,125,null);
+  const path=(await (await get('/api/catalog')).json()).beats[0].seo.path;
+  const response=await get(path);
+  assert.equal(response.status,200);
+  const html=await response.text();
+  assert.match(html,/<h1>Real saved beat<\/h1>/);
+  assert.match(html,/src="\/app.js/);
+  assert.match(html,/R&amp;B Beats · 88 BPM/);
+  assert.equal(html.match(/rel="canonical"/g)?.length,1);
+  assert(html.includes('href="'+store+path+'"'));
+  const schema=JSON.parse(html.match(/id="page-schema">(.+?)<\/script>/)![1]);
+  assert.equal(schema['@type'],'Product');
+  assert.deepEqual(schema.offers.map((o:{price:number})=>o.price),[50]);
+  assert(!html.includes('private-original'));
+  assert((await (await get('/rnb-beats')).text()).includes('href="'+path+'"'));
+  assert(!(await (await get('/trap-beats')).text()).includes('href="'+path+'"'));
+  assert.equal((await get(path,'https://studio.joeltracks.com')).status,404);
+  assert.equal((await get('/beats/not-a-beat')).status,404);
+  db.draft.title='New name </script><script>alert(1)</script> $&';
+  await db.publish('',beatId,db.draft,125,db.published!.version);
+  const moved=await get(path);
+  assert.equal(moved.status,301);
+  const updated=await (await get(moved.headers.get('location')!)).text();
+  assert(!updated.includes('<script>alert(1)'));
+  assert(updated.includes('New name &lt;/script&gt;'));
+  await db.unpublish();
+  assert.equal((await get(path)).status,404);
 });

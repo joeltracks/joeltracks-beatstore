@@ -8,7 +8,7 @@ function storePortalIntro(){
   const pause=covers.length>1?'<button type="button" class="hero-rotation" data-hero-pause aria-label="Pause artwork rotation">'+icon('pause',16)+'</button>':'';
   return '<div class="shell store-portal-host" data-fx="portal"><section class="store-intro store-portal" aria-labelledby="hero-title" data-fx-stage data-fx-portal-backdrop>'
     +'<div class="store-portal-backdrop" aria-hidden="true">'+artwork+'</div>'+pause
-    +'<div class="store-hero-brand"><img class="store-hero-mark" src="assets/branding/cut-angle/monogram.svg" alt="" width="64" height="64">'
+    +'<div class="store-hero-brand"><img class="store-hero-mark" src="/assets/branding/cut-angle/monogram.svg" alt="" width="64" height="64">'
     +'<p class="store-hero-offer"><strong>R&amp;B, Afro &amp; Trap beats</strong></p></div>'
     +'<p class="store-hero-clearance">Hassle-free licensing and clearance</p>'
     +'<div class="intro-copy" data-enter>'

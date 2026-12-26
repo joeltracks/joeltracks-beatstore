@@ -4,6 +4,11 @@
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/beats/:slug", "destination": "/api" },
+    { "source": "/beats", "destination": "/api" },
+    { "source": "/rnb-beats", "destination": "/api" },
+    { "source": "/afro-beats", "destination": "/api" },
+    { "source": "/trap-beats", "destination": "/api" },
     { "source": "/robots.txt", "destination": "/api" },
     { "source": "/sitemap.xml", "destination": "/api" },
     { "source": "/api/:path*", "destination": "/api" },
@@ -32,5 +37,5 @@
       "headers": [{ "key": "Cache-Control", "value": "private, no-store" }, { "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ],
-  "functions": { "api/index.ts": { "maxDuration": 300 } }
+  "functions": { "api/index.ts": { "maxDuration": 300, "includeFiles": "dist/index.html" } }
 }

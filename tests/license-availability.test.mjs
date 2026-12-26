@@ -9,7 +9,7 @@ function fixture(){
   let markup='';
   const saved=[];
   const notices=[];
-  const context=vm.createContext({Blob,URL,Intl,document:{querySelector:()=>({})},matchMedia:()=>({matches:false}),localStorage:{getItem:()=>null,setItem:(key,value)=>saved.push([key,value])},announce:text=>notices.push(text),showDialog:(_title,_subtitle,body)=>{markup=body;}});
+  const context=vm.createContext({Blob,URL,Intl,location:{pathname:'/'},document:{querySelector:()=>({})},matchMedia:()=>({matches:false}),localStorage:{getItem:()=>null,setItem:(key,value)=>saved.push([key,value])},announce:text=>notices.push(text),showDialog:(_title,_subtitle,body)=>{markup=body;}});
   for(const file of ['catalog.js','license-proposals.js','license-settings.js'])vm.runInContext(sources[file],context);
   vm.runInContext(section('bulk-deals.js','function calculateBulkDeal','let bulkDockObserver'),context);
   vm.runInContext(sources['app.js'].slice(0,sources['app.js'].indexOf('audio.volume')),context);

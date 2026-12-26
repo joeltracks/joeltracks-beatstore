@@ -11,7 +11,7 @@ const pendingFavoritePrefix='jt:store:favorite-pending:';
 const prefersQuietMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function beatPageLink(track){
-  return '<a href="#beat-'+encodeURIComponent(track.id)+'" data-beat-link="'+escapeHTML(track.id)+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a>';
+  return '<a href="'+escapeHTML(track.seo?.path||'#beat-'+encodeURIComponent(track.id))+'" data-beat-link="'+escapeHTML(track.id)+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a>';
 }
 function showBeatFavoriteCount(id,count){
   const counter=main.querySelector('[data-beat-favorite-count="'+CSS.escape(id)+'"]');
@@ -169,6 +169,10 @@ function showBeatPage(encodedId){
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');
   if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  if(link.pathname.startsWith('/beats/')){
+    event.preventDefault();
+    location.hash='beat-'+link.dataset.beatLink;
+  }
   clickedArtwork=link.closest('.track,.showcase-slide,.related-beat')?.querySelector('img');
   if(!route().startsWith('beat-'))beatReturn={hash:location.hash||'#store',scroll:window.scrollY,id:link.dataset.beatLink,fromRow:!!link.closest(".track")};
 });

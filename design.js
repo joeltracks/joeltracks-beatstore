@@ -1,6 +1,6 @@
 // Presentation helpers for the JT storefront and local seller workspace.
-const logo = '<img class="jt-logo-lockup" src="assets/branding/cut-angle/wordmark.svg" width="768" height="144" alt="">';
-const sellerMark = '<img src="assets/branding/cut-angle/monogram.svg" width="28" height="28" alt="">';
+const logo = '<img class="jt-logo-lockup" src="/assets/branding/cut-angle/wordmark.svg" width="768" height="144" alt="">';
+const sellerMark = '<img src="/assets/branding/cut-angle/monogram.svg" width="28" height="28" alt="">';
 const navigation = [['store','Beats'],['licenses','Licenses'],['favorites','Favorites'],['contacts','Contacts'],['blog','Blog'],['faqs','FAQs'],['purchases','Purchases']];
 let studioQuery = '';
 let studioStatus = 'All';
@@ -103,6 +103,8 @@ function renderCatalog() {
   if(!results)return;
   applyCategoryTheme();
   const list = matchingTracks();
+  const heading=$('#catalog-title');
+  if(heading)heading.textContent=genre==='All beats'?'Beat library':genre;
   const filterSummary=$('#filter-summary');
   if(filterSummary)filterSummary.textContent=tag?'#'+tag:sorting==='title'?'Title A–Z':sorting==='bpm'?'BPM ↑':'';
   $('#catalog-count').textContent = list.length+' '+(list.length===1?'beat':'beats')+(query||tag||genre!=='All beats'?' matching your filters':' to make your own');
@@ -124,7 +126,7 @@ function trackRow(track) {
   const cartLabel=escapeHTML((selected?'Remove ':'Add ')+track.title+(selected?' from cart':' to cart'));
   const purchasable=tiers.filter(item=>item.price&&available(track,item.id));
   const price = selected?cash(cartLicense(selected).price):purchasable.length?cash(Math.min(...purchasable.map(item=>item.price))):'Offer';
-  return '<article class="track'+(current?' active':'')+'" data-track="'+id+'"><div class="track-title"><button type="button" class="cover-play play-row" data-action="play" data-id="'+id+'" aria-label="'+(playing?'Pause ':'Play ')+escapeHTML(track.title)+'">'+cover(track)+'<span class="cover-play-overlay">'+icon(playing?'pause':'play',18)+'</span></button><div class="track-name"><b><a href="#beat-'+encodeURIComponent(track.id)+'" data-beat-link="'+id+'" aria-label="View '+escapeHTML(track.title)+' beat details">'+escapeHTML(track.title)+'</a></b><small>'+escapeHTML(track.genre)+'</small></div>'+beatActionsButton(track)+'</div><span class="track-tags col-tags">'+track.tags.slice(0,2).map(tagButton).join('')+'</span><span class="meta col-bpm" aria-label="'+track.bpm+' BPM">'+track.bpm+'</span><span class="meta col-key">'+escapeHTML(track.key||'—')+'</span><span class="meta col-time">'+clock(track.duration)+'</span>'+
+  return '<article class="track'+(current?' active':'')+'" data-track="'+id+'"><div class="track-title"><button type="button" class="cover-play play-row" data-action="play" data-id="'+id+'" aria-label="'+(playing?'Pause ':'Play ')+escapeHTML(track.title)+'">'+cover(track)+'<span class="cover-play-overlay">'+icon(playing?'pause':'play',18)+'</span></button><div class="track-name"><b>'+beatPageLink(track)+'</b><small>'+escapeHTML(track.genre)+'</small></div>'+beatActionsButton(track)+'</div><span class="track-tags col-tags">'+track.tags.slice(0,2).map(tagButton).join('')+'</span><span class="meta col-bpm" aria-label="'+track.bpm+' BPM">'+track.bpm+'</span><span class="meta col-key">'+escapeHTML(track.key||'—')+'</span><span class="meta col-time">'+clock(track.duration)+'</span>'+
     buttonIcon('heart',(favorites.has(track.id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',track.id,favorites.has(track.id))+
     '<div class="beat-purchase"><span class="beat-price">'+price+'</span><button class="add-beat'+(selected?' in-cart':'')+'" data-action="'+(selected?'remove':'choose')+'" data-id="'+id+'" aria-label="'+cartLabel+'" title="'+cartLabel+'" aria-pressed="'+Boolean(selected)+'">'+icon(selected?'x':'plus',20)+'</button></div></article>';
 }
@@ -212,7 +214,7 @@ function updateProgress() {
 
 const journalEntries = [];
 function showBlog() {
-  nav(page('The writing room.','Notes on beats, sessions and getting a record ready.', '<div class="journal-grid">'+journalEntries.map(entry=>'<a class="journal-card" href="#article-'+entry.id+'"><div class="journal-image"><img src="assets/cover-'+entry.cover+'.jpg" alt="" width="360" height="260" loading="lazy">'+icon('external',22)+'</div><span class="subtle-label">'+entry.category+'</span><h2>'+entry.title+'</h2><p>'+entry.intro+'</p><span class="text-link">Read article '+icon('arrow',16)+'</span></a>').join('')+'</div><p class="demo-note">Original draft articles for the prototype. Editorial copy awaits your review.</p>'));
+  nav(page('The writing room.','Notes on beats, sessions and getting a record ready.', '<div class="journal-grid">'+journalEntries.map(entry=>'<a class="journal-card" href="#article-'+entry.id+'"><div class="journal-image"><img src="/assets/cover-'+entry.cover+'.jpg" alt="" width="360" height="260" loading="lazy">'+icon('external',22)+'</div><span class="subtle-label">'+entry.category+'</span><h2>'+entry.title+'</h2><p>'+entry.intro+'</p><span class="text-link">Read article '+icon('arrow',16)+'</span></a>').join('')+'</div><p class="demo-note">Original draft articles for the prototype. Editorial copy awaits your review.</p>'));
 }
 function showArticle(id) {
   const entry=journalEntries.find(entry=>entry.id===id);

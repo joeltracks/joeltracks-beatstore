@@ -443,10 +443,10 @@ function releasePlatformLogos(){
     ['Deezer','deezer.svg','https://www.deezer.com/'],
     ['TIDAL','tidal.png','https://tidal.com/']
   ];
-  return platforms.map(([name,file,url])=>'<li><a class="release-platform-link" href="'+url+'" target="_blank" rel="noopener noreferrer" aria-label="Visit '+name+' (opens in a new tab)"><img class="platform-logo'+(name==='Amazon Music'?' platform-logo-wordmark':'')+'" src="assets/graphics/footer/platforms/'+file+'" alt="" aria-hidden="true" width="'+(name==='Amazon Music'?132:28)+'" height="28" loading="lazy" decoding="async"><span'+(name==='Amazon Music'?' class="sr-only"':'')+'>'+name+'</span></a></li>').join('');
+  return platforms.map(([name,file,url])=>'<li><a class="release-platform-link" href="'+url+'" target="_blank" rel="noopener noreferrer" aria-label="Visit '+name+' (opens in a new tab)"><img class="platform-logo'+(name==='Amazon Music'?' platform-logo-wordmark':'')+'" src="/assets/graphics/footer/platforms/'+file+'" alt="" aria-hidden="true" width="'+(name==='Amazon Music'?132:28)+'" height="28" loading="lazy" decoding="async"><span'+(name==='Amazon Music'?' class="sr-only"':'')+'>'+name+'</span></a></li>').join('');
 }
 function customerFooter(){
-  return '<section class="release-band" aria-labelledby="release-title"><div class="shell"><div class="release-heading"><div><p class="section-label">Beyond the studio</p><h2 id="release-title">Your song. Your next release</h2><p>Your selected license defines the permitted uses and limits.</p></div><a class="text-link" href="#licenses">Explore licenses '+icon('arrow',18)+'</a></div><ul class="release-platforms" aria-label="Examples of release platforms">'+releasePlatformLogos()+'</ul><div class="release-uses">'+[['footerAudio','Audio releases','Streaming services and digital downloads, within your license terms.'],['footerVideo','Music videos','Share your finished video as permitted by your agreement.'],['footerLive','Live performances','Take your song to the stage within your license permissions.']].map(([graphic,title,text])=>'<article class="release-use">'+jtGraphics[graphic]+'<h3>'+title+'</h3><p>'+text+'</p></article>').join('')+'</div><p class="release-footnote">Distribution and platform requirements also apply. For radio, TV, film, advertising or games, <a href="#contacts">discuss your release with JT</a>.</p></div></section><div class="site-footer-main"><div class="shell site-footer-grid"><section class="site-footer-column footer-about">'+brandLink()+'<p>R&B, Afro and Trap beats by Joel Tracks.</p><a class="text-link" href="'+instagramURL+'" target="_blank" rel="noopener noreferrer">'+icon('instagram',18)+' Instagram</a></section><nav class="site-footer-column" aria-label="Browse"><h2>Find your sound</h2>'+['All beats',...categories].map(category=>'<a href="#store" data-footer-category="'+escapeHTML(category)+'">'+escapeHTML(category)+'</a>').join('')+'<a href="#favorites">Favorites</a></nav><nav class="site-footer-column" aria-label="Help"><h2>Here to help</h2><a href="#licenses">Licenses</a><a href="#contacts">Custom licensing</a><a href="#contacts">Contact JT</a><a href="#blog">The blog</a><a href="#faqs">FAQs</a></nav><section class="site-footer-column"><h2>Your purchases</h2><p>Request secure access to your order’s files and agreement.</p><a class="text-link" href="#purchases">Access your purchase '+icon('arrow',18)+'</a><a class="text-link" href="'+emailLink('Help with my purchase')+'">'+icon('mail',18)+' Email JT</a></section></div><div class="shell site-footer-bottom"><p>© '+new Date().getFullYear()+' Joel Tracks</p><nav aria-label="Contact and privacy"><a href="'+emailLink()+'">'+contactEmail+'</a><a href="#privacy">Privacy policy</a><a href="#terms">Terms and conditions</a><button class="text-link" type="button" data-cookie-settings>Cookie settings</button></nav></div></div>';
+  return '<section class="release-band" aria-labelledby="release-title"><div class="shell"><div class="release-heading"><div><p class="section-label">Beyond the studio</p><h2 id="release-title">Your song. Your next release</h2><p>Your selected license defines the permitted uses and limits.</p></div><a class="text-link" href="#licenses">Explore licenses '+icon('arrow',18)+'</a></div><ul class="release-platforms" aria-label="Examples of release platforms">'+releasePlatformLogos()+'</ul><div class="release-uses">'+[['footerAudio','Audio releases','Streaming services and digital downloads, within your license terms.'],['footerVideo','Music videos','Share your finished video as permitted by your agreement.'],['footerLive','Live performances','Take your song to the stage within your license permissions.']].map(([graphic,title,text])=>'<article class="release-use">'+jtGraphics[graphic]+'<h3>'+title+'</h3><p>'+text+'</p></article>').join('')+'</div><p class="release-footnote">Distribution and platform requirements also apply. For radio, TV, film, advertising or games, <a href="#contacts">discuss your release with JT</a>.</p></div></section><div class="site-footer-main"><div class="shell site-footer-grid"><section class="site-footer-column footer-about">'+brandLink()+'<p>R&B, Afro and Trap beats by Joel Tracks.</p><a class="text-link" href="'+instagramURL+'" target="_blank" rel="noopener noreferrer">'+icon('instagram',18)+' Instagram</a></section><nav class="site-footer-column" aria-label="Browse"><h2>Find your sound</h2>'+['All beats',...categories].map(category=>'<a href="'+collectionPaths.get(category)+'" data-footer-category="'+escapeHTML(category)+'">'+escapeHTML(category)+'</a>').join('')+'<a href="#favorites">Favorites</a></nav><nav class="site-footer-column" aria-label="Help"><h2>Here to help</h2><a href="#licenses">Licenses</a><a href="#contacts">Custom licensing</a><a href="#contacts">Contact JT</a><a href="#blog">The blog</a><a href="#faqs">FAQs</a></nav><section class="site-footer-column"><h2>Your purchases</h2><p>Request secure access to your order’s files and agreement.</p><a class="text-link" href="#purchases">Access your purchase '+icon('arrow',18)+'</a><a class="text-link" href="'+emailLink('Help with my purchase')+'">'+icon('mail',18)+' Email JT</a></section></div><div class="shell site-footer-bottom"><p>© '+new Date().getFullYear()+' Joel Tracks</p><nav aria-label="Contact and privacy"><a href="'+emailLink()+'">'+contactEmail+'</a><a href="#privacy">Privacy policy</a><a href="#terms">Terms and conditions</a><button class="text-link" type="button" data-cookie-settings>Cookie settings</button></nav></div></div>';
 }
 function bindQuoteForm(form){
   const next=form.querySelector('[type="submit"]');
@@ -589,20 +589,34 @@ if(location.pathname==='/access'){
   history.replaceState(null,'','/access#'+(accessToken?'purchases-confirm':'purchases'));
   oldRoute=location.hash;
 }
+// Render server-supplied public data immediately. Access checks must not delay playback.
+function loadPublicCatalog(data){
+  cartRemindersEnabled=data.cartReminders===true;
+  welcomeOfferAvailable=data.welcomeOfferAvailable===true;
+  if(data.settings)applyStoreSettings(data.settings);
+  tracks=Array.isArray(data.beats)?data.beats.filter(track=>track.status==='Published'&&!track.demo):[];
+  catalogStatus=tracks.length?'ready':'empty';
+  removeUnavailableCartItems();
+}
+const embeddedCatalog=document.getElementById('public-catalog');
+if(embeddedCatalog){
+  loadPublicCatalog(JSON.parse(embeddedCatalog.textContent));
+  embeddedCatalog.remove();
+}
 renderRoute();
+if(embeddedCatalog){
+  accessAPI('access/status').then(status=>{
+    purchaseServiceAvailable=status.available===true;
+    if(route()==='purchases')renderRoute();
+  }).catch(()=>{purchaseServiceAvailable=false;});
+}else{
 Promise.allSettled([accessAPI('catalog'),accessAPI('access/status')]).then(([catalog,status])=>{
-  if(catalog.status==='fulfilled'){
-    cartRemindersEnabled=catalog.value.cartReminders===true;
-    welcomeOfferAvailable=catalog.value.welcomeOfferAvailable===true;
-    if(catalog.value.settings)applyStoreSettings(catalog.value.settings);
-    // No local/demo records are imported into the live catalog. Publication is a future seller API operation.
-    tracks=Array.isArray(catalog.value.beats)?catalog.value.beats.filter(track=>track.status==='Published'&&!track.demo):[];
-    catalogStatus=tracks.length?'ready':'empty';
-    removeUnavailableCartItems();
-  }else catalogStatus='error';
+  if(catalog.status==='fulfilled')loadPublicCatalog(catalog.value);
+  else catalogStatus='error';
   purchaseServiceAvailable=status.status==='fulfilled'&&status.value.available===true;
   // Public startup requests must not replace a seller's active editor/file inputs.
   if(!route().startsWith('studio'))renderRoute();
 });
+}
 // Keep the announcement and the measured dock in sync when the catalog changes.
 document.addEventListener('jt:catalog',syncBulkVisibility);
