@@ -116,28 +116,39 @@ function animateCharts() {
     {strokeDasharray:1,strokeDashoffset:0}
   ],{duration:650,easing:'cubic-bezier(.22,1,.36,1)'});
 }
+let lastTotals=[],hadStats=false;
 function animateStats() {
   if(reducedMotion.matches)return;
   for(const badge of document.querySelectorAll('.side-count'))badge.animate([{opacity:.5},{opacity:1}],{duration:220,easing:'cubic-bezier(.22,1,.36,1)'});
-  const elements=[...document.querySelectorAll('[data-count]')];
-  if(elements.length){
-    const start=performance.now();
-    const finals=elements.map(element=>element.textContent);
-    elements.forEach(element=>element.textContent=element.dataset.money==='true'?'$0':'0');
-    function count(time){
-      const progress=Math.min(1,(time-start)/900);
-      const eased=1-Math.pow(1-progress,3);
-      elements.forEach((element,index)=>{
-        if(!element.isConnected)return;
-        if(progress===1||reducedMotion.matches){element.textContent=finals[index];return;}
-        const target=Number(element.dataset.count);
-        const value=Math.round(target*eased*100)/100;
-        element.textContent=element.dataset.money==='true'?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:target%1?2:0}).format(value):Math.round(value).toLocaleString('en-US');
-      });
-      if(progress<1&&!reducedMotion.matches&&elements.some(element=>element.isConnected))requestAnimationFrame(count);
-    }
-    requestAnimationFrame(count);
-  }
+  const stats=document.querySelector('.dashboard-stats');
+  if(stats && !stats.dataset.entered){
+    stats.dataset.entered='true';
+    const values=[...stats.querySelectorAll('strong[data-count]')];
+    values.forEach((node,index)=>{
+      const final=node.textContent;
+      if(lastTotals[index]===final)return;
+      revealChange(node.parentElement,45*index);
+      node.setAttribute('aria-label',final);
+      const digits=document.createDocumentFragment();
+      for(const ch of final){
+        if(!/\d/.test(ch)){digits.append(ch);continue;}
+        const slot=document.createElement('span');
+        slot.className='rolling-digit';
+        slot.setAttribute('aria-hidden','true');
+        const strip=document.createElement('span');
+        strip.textContent='0123456789'.slice(0,Number(ch)+1).split('').join('\n');
+        slot.append(strip);
+        digits.append(slot);
+        strip.style.transform='translateY(-'+(Number(ch)*1.15)+'em)';
+        feedbackMotion(strip,[{transform:'translateY(0)'},{transform:strip.style.transform}],520,45*index);
+      }
+      node.replaceChildren(digits);
+      setTimeout(()=>{node.textContent=final;node.removeAttribute('aria-label')},700);
+    });
+    lastTotals=values.map(node=>node.getAttribute('aria-label')||node.textContent);
+    if(!hadStats)revealChange(document.querySelector('.seller-analytics-panel'),130);
+    hadStats=true;
+  }else if(!stats){hadStats=false;lastTotals=[];}
   for(const arc of document.querySelectorAll('.payment-arc')){
     const end=arc.getAttribute('stroke-dasharray');
     arc.animate([{strokeDasharray:'0 100'},{strokeDasharray:end}],{duration:650,easing:'cubic-bezier(.22,1,.36,1)'});

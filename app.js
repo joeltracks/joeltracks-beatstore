@@ -38,7 +38,7 @@ let sourceURL = '';
 let activeTrack = '';
 let playSequence = 0;
 let focusedBeforeDialog;
-let noticeTimer;
+
 let query = '';
 let genre = 'All beats';
 let tag = '';
@@ -151,9 +151,7 @@ function buttonIcon(name,label,action,id='',pressed) {
   return '<button class="icon-btn" type="button" data-action="'+action+'" data-id="'+escapeHTML(id)+'" aria-label="'+escapeHTML(label)+'" title="'+escapeHTML(label)+'"'+(pressed===undefined?'':' aria-pressed="'+pressed+'"')+'>'+icon(name)+'</button>';
 }
 function announce(text) {
-  clearTimeout(noticeTimer);
-  $('#notice').textContent = text;
-  noticeTimer=setTimeout(()=>$('#notice').textContent='',3500);
+  storeNotice(text);
 }
 function metric(id, type, delta=1) {
   metrics[id] ||= {};
@@ -734,11 +732,13 @@ document.addEventListener('click',event=>{
         finishPicker('offer');
       }
       showOffer(id);break;
-    case 'remove':
+    case 'remove': {
+      const removal=rememberRemoval(id);
       cart=cart.filter(item=>item.beatId!==id);save('cart',cart);
       globalThis.jtEvent?.('beat_removed_from_cart',{beat_id:id,item_count:cartRows().length});
       agreementsReviewed=false;renderRoute();
-      ($((button.classList.contains('spotlight-buy')?'.spotlight-buy':'.add-beat')+'[data-id="'+CSS.escape(id)+'"]')||$('[data-beat-cart]')||$('[data-action="remove"]')||$('.page .btn'))?.focus({preventScroll:true});announce('Removed from your cart.');break;
+      ($((button.classList.contains('spotlight-buy')?'.spotlight-buy':'.add-beat')+'[data-id="'+CSS.escape(id)+'"]')||$('[data-beat-cart]')||$('[data-action="remove"]')||$('.page .btn'))?.focus({preventScroll:true});removal();break;
+    }
     case 'edit':editBeat(id);break;
     case 'negotiate':negotiate(id);break;
     case 'finish':

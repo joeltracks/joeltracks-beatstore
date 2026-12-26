@@ -198,6 +198,7 @@ function uploadFeedback(){
     el.insertAdjacentHTML('beforeend','<button type="button" class="text-link" data-upload-action="open-duplicate">Open existing beat '+icon('arrow',16)+'</button>');
   }
   const status=el.querySelector('[data-upload-status]'),message=uploadRun.message+(sellerBeatError?' The saved-beat list could not refresh. Reload it to see the latest file status.':'');if(status.textContent!==message)status.textContent=message;
+  status.className=uploadRun.outcome==='success'?'confirmed':'';
   const progress=el.querySelector('progress');if(progress){
     const determinate=['hash','convert','upload'].includes(uploadRun.phase),percent=Math.min(100,Math.floor(uploadRun.loaded/Math.max(1,uploadRun.total)*100));
     const label={save:'Saving draft',prepare:'Preparing files',convert:'Converting WAV to MP3',hash:'Checking file',upload:'Uploading file',verify:'Verifying uploaded file',publish:'Publishing',refresh:'Refreshing library'}[uploadRun.phase]||'Preparing files';

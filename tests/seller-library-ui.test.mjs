@@ -158,6 +158,11 @@ test('upload progress distinguishes real byte progress from indeterminate server
   run("uploadRun.phase='verify';uploadFeedback();");
   assert.equal(progress.value,undefined,'Verification must not falsely show 100% completion');
   assert.match(nodes['[data-upload-detail]'].textContent,/not ready until verification finishes/);
+  assert.equal(nodes['[data-upload-status]'].className,'');
+  run("Object.assign(uploadRun,{active:false,outcome:'success',message:'Verified'});uploadFeedback();");
+  assert.equal(nodes['[data-upload-status]'].className,'confirmed');
+  run("uploadRun.outcome='error';uploadFeedback();");
+  assert.equal(nodes['[data-upload-status]'].className,'');
 });
 
 test('overview exposes uploads before orders and the library exposes all file inputs and explicit editing', () => {

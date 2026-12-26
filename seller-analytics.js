@@ -120,6 +120,8 @@ function sellerTrendPanel() {
 }
 
 const sellerMetricNotes={
+  'License revenue':'Paid USD orders after discounts. Other currencies are shown separately in Payments.',
+  'Licenses sold':'Total paid purchases across beats, including repeat sales.',
   'Plays':'Playback starts in the storefront. Repeats on the same beat within 30 seconds are suppressed.',
   'Favorite saves':'Times a listener saved a beat. Removing a favorite does not subtract a save. Repeats within 30 seconds are suppressed.',
   'Cart adds':'Times a beat was added to a cart. Changing tiers does not count. Repeats within 30 seconds are suppressed.',
@@ -161,19 +163,24 @@ document.addEventListener('click',event=>{
   document.body.append(tip);
   button.setAttribute('aria-expanded','true');
   const dismiss=()=>tip.hidePopover();
+  function place(){
+    const box=button.getBoundingClientRect();
+    if(!button.isConnected||box.bottom<=0||box.top>=innerHeight)return dismiss();
+    tip.style.left=Math.max(12,Math.min(innerWidth-tip.offsetWidth-12,box.left-tip.offsetWidth/2))+'px';
+    tip.style.top=(box.bottom+tip.offsetHeight+16<innerHeight?box.bottom+6:Math.max(8,box.top-tip.offsetHeight-6))+'px';
+  }
   tip.addEventListener('beforetoggle',e=>{
     if(e.newState!=='closed')return;
     button.setAttribute('aria-expanded','false');
-    window.removeEventListener('scroll',dismiss,true);
+    window.removeEventListener('scroll',place,true);
     window.removeEventListener('resize',dismiss);
     metricTip=undefined;
     queueMicrotask(()=>tip.remove());
   });
   tip.showPopover({source:button});
-  const box=button.getBoundingClientRect();
-  tip.style.left=Math.max(12,Math.min(innerWidth-tip.offsetWidth-12,box.left-tip.offsetWidth/2))+'px';
-  tip.style.top=(box.bottom+tip.offsetHeight+16<innerHeight?box.bottom+6:Math.max(8,box.top-tip.offsetHeight-6))+'px';
-  window.addEventListener('scroll',dismiss,true);
+  place();
+  revealChange(tip);
+  window.addEventListener('scroll',place,true);
   window.addEventListener('resize',dismiss);
 });
 

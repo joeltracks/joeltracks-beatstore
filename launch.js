@@ -233,6 +233,7 @@ function showStagingResult(reference){
       const messages={paid:checkoutTest?'Payment verified. Delivery is being prepared.':'Payment verified. Check your email for a secure link to your files and licenses.',failed:'Payment failed.',abandoned:'Payment was abandoned.',review:'Payment needs review.',initializing:'Payment is still being prepared.',pending:'Payment is awaiting confirmation.'};
       status.textContent=(messages[payment.status]??'Payment status is unavailable.')+' Order '+payment.orderReference+'.';
       button.hidden=payment.status==='paid';
+      if(button.hidden)confirmAction(status);
     }catch(error){status.textContent=error.message;}
     finally{button.disabled=false;}
   }
@@ -462,7 +463,7 @@ function bindQuoteForm(form){
     preview=undefined;
     discountRow?.remove();
     total.querySelector('strong').textContent=original;
-    if(feedback)feedback.textContent='';
+    if(feedback){feedback.textContent='';feedback.classList.remove('confirmed','coupon-error');coupon.removeAttribute('aria-invalid');}
     status.textContent='';
     if(apply)apply.textContent='Apply coupon';
   }
@@ -479,6 +480,10 @@ function bindQuoteForm(form){
     total.querySelector('strong').textContent=format(prices.totalCents);
     feedback.textContent='Coupon applied. You saved '+format(prices.welcomeDiscountCents)+'. New total: '+format(prices.totalCents)+'.';
     apply.textContent='Remove coupon';
+    confirmAction(feedback);
+    feedback.classList.remove('coupon-error');
+    coupon.removeAttribute('aria-invalid');
+    revealChange(total.querySelector('strong'));
   }
 
   async function requestQuote(previewOnly){
@@ -494,6 +499,7 @@ function bindQuoteForm(form){
     }
     if(intent?.payload!==payload)intent={payload,id:crypto.randomUUID()};
     const message=previewOnly?feedback:status;
+    feedback?.classList.remove('confirmed','coupon-error');
     message.textContent=previewOnly?'Checking coupon…':'Preparing your agreements…';
     const controls=[...form.elements].filter(control=>!control.disabled);
     controls.forEach(control=>control.disabled=true);
@@ -519,6 +525,7 @@ function bindQuoteForm(form){
       if(code&&/welcome coupon is (unavailable|no longer available)/i.test(error.message))
         globalThis.jtEvent?.('coupon_rejected');
       message.textContent=error.message;
+      if(code&&/coupon|welcome code/i.test(error.message))couponError(coupon,message);
     }
     finally{controls.forEach(control=>control.disabled=false);}
   }
@@ -539,6 +546,7 @@ function bindQuoteForm(form){
     }
     if(!coupon.value.trim()){
       feedback.textContent='Enter your welcome coupon code.';
+      couponError(coupon,feedback);
       coupon.focus();
       return;
     }

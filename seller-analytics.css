@@ -87,7 +87,7 @@
   .seller-beat-rank > svg,.seller-trend-bar > span {transition:none}
 }
 
-.seller-analytics-panel .metric-info {
+.dashboard-stats .metric-info, .seller-analytics-panel .metric-info {
   display:inline-grid; place-items:center; width:28px; height:28px; vertical-align:middle;
   background:none; color:var(--muted); border:0; padding:0; cursor:help;
 }

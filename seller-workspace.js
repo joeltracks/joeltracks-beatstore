@@ -6,7 +6,7 @@ function managementNavigation(){return managementNav.map(([id,label,mark])=>'<a 
 function managementBadge(kind){const count=sellerManagement?.unread?.[kind]||0;return count?'<span class="side-count" aria-label="'+count+' unread">'+count+'</span>':'';}
 function managementMoney(cents,currency='USD'){return new Intl.NumberFormat('en-US',{style:'currency',currency}).format(Number(cents||0)/100);}
 function managementTable(headings,rows){return rows.length?'<div class="table-wrap"><table><thead><tr>'+headings.map(v=>'<th>'+escapeHTML(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':empty('No records yet','Real records will appear here as activity is recorded.');}
-function managementStat(label,value,detail,money=false){return '<article><span>'+escapeHTML(label)+'</span><strong data-count="'+Number(value||0)+'"'+(money?' data-money="true"':'')+'>'+(money?cash(value||0):formatCount(value||0))+'</strong><small>'+escapeHTML(detail)+'</small></article>';}
+function managementStat(label,value,detail,money=false){return '<article><span>'+escapeHTML(label)+metricInfo(label)+'</span><strong data-count="'+Number(value||0)+'"'+(money?' data-money="true"':'')+'>'+(money?cash(value||0):formatCount(value||0))+'</strong><small>'+escapeHTML(detail)+'</small></article>';}
 function managementStats(){const d=sellerManagement,usd=(d.paymentGroups||[]).find(p=>p.currency==='USD'&&p.status==='paid');return '<div class="dashboard-stats">'+managementStat('License revenue',(usd?.cents||0)/100,'Paid USD orders',true)+managementStat('Plays',d.totals?.plays,'Recorded playback starts')+managementStat('Licenses sold',(d.salesByBeat||[]).reduce((n,b)=>n+Number(b.count),0),'Paid purchases only')+managementStat('Favorite saves',d.totals?.favorites,'Recorded save actions')+'</div>';}
 function managementChart(){
  const label=sellerMetric==='plays'?'Plays':'Paid USD revenue';
@@ -75,7 +75,7 @@ document.addEventListener('change',event=>{
 function managementFeature(){
   const settings=sellerManagement.settings.feature;
   const catalog=sellerManagement.catalog||[];
-  const selectBeat=(field,label,placeholder)=>'<label class="field">'+label+'<select name="'+field+'">'+
+  const selectBeat=(field,label,placeholder)=>'<label class="field" data-slot>'+label+'<select name="'+field+'">'+
     '<option value="">'+placeholder+'</option>'+catalog.map(beat=>'<option value="'+escapeHTML(beat.id)+'"'+
     (beat.id===settings[field]?' selected':'')+'>'+escapeHTML(beat.title)+'</option>').join('')+'</select></label>';
   return '<section class="panel"><h2>Storefront spotlights</h2><form id="seller-feature-form" data-version="'+settings.version+'">'+
@@ -110,7 +110,14 @@ function sellerWorkspaceContent(){
 }
 async function loadSellerManagement({render=false}={}){
  if(sellerManagementLoading||sellerView.stage!=='ready')return;sellerManagementLoading=true;
- try{const data=await sellerAPI('dashboard'),changed=JSON.stringify(data)!==JSON.stringify(sellerManagement);sellerManagement=data;sellerManagementError='';if(data.settings&&typeof applyStoreSettings==='function')applyStoreSettings(data.settings);
+ try{const data=await sellerAPI('dashboard'),changed=JSON.stringify(data)!==JSON.stringify(sellerManagement);
+  if(sellerManagement&&route().startsWith('studio')){
+    for(const [key,label] of [['payments','payment'],['offers','offer']]){
+      const delta=(data.unread?.[key]||0)-(sellerManagement.unread?.[key]||0);
+      if(delta>0)announce(delta+' new '+label+(delta===1?'':'s'));
+    }
+  }
+  sellerManagement=data;sellerManagementError='';if(data.settings&&typeof applyStoreSettings==='function')applyStoreSettings(data.settings);
   if(route()==='studio-stats'&&(render||changed)&&refreshSellerAnalytics()){
     const status=document.getElementById('seller-management-status');if(status)status.textContent='';
   }
@@ -147,7 +154,7 @@ document.addEventListener('click',async event=>{
 document.addEventListener('change',event=>{const el=event.target;if(el.id==='seller-currency'){sellerCurrency=el.value;renderSellerWorkspace();afterRender();}if(el.id==='seller-chart-range'){sellerRange=Number(el.value);renderSellerWorkspace();afterRender();document.getElementById(el.id)?.focus({preventScroll:true});}});
 document.addEventListener('input',event=>{if(event.target.id==='seller-purchase-search'){sellerPurchaseSearch=event.target.value;const report=document.getElementById('seller-live-report');if(report){const start=event.target.selectionStart;report.innerHTML=managementPayments();const input=document.getElementById('seller-purchase-search');input?.focus({preventScroll:true});input?.setSelectionRange(start,start);}}});
 document.addEventListener('submit',async event=>{
- const form=event.target;if(!['seller-feature-form','seller-license-form','seller-offer-form'].includes(form.id))return;event.preventDefault();const data=new FormData(form),button=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');button.disabled=true;status.textContent='Saving…';
+ const form=event.target;if(!['seller-feature-form','seller-license-form','seller-offer-form'].includes(form.id))return;event.preventDefault();const data=new FormData(form),button=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');button.disabled=true;status.classList.remove('confirmed');status.textContent='Saving…';
  try{const number=k=>Number(data.get(k)),optional=k=>data.get(k)===''?null:number(k);let path,body;
   if(form.id==='seller-feature-form'){path='settings/feature';body={beatId:data.get('beatId'),topPlayedId:data.get('topPlayedId'),bestSellerId:data.get('bestSellerId'),label:data.get('label'),version:Number(form.dataset.version)};}
   else if(form.id==='seller-license-form'){path='settings/license';body={id:form.dataset.id,version:Number(form.dataset.version),price:number('price'),publishing:number('publishing'),major:number('major'),indie:number('indie'),delivery:data.getAll('delivery'),grant:data.get('grant'),limits:data.get('limits'),terms:data.get('terms')};}
@@ -170,7 +177,7 @@ document.addEventListener('submit',async event=>{
     }
     await loadSellerManagement();return;
   }
-  await loadSellerManagement();status.textContent='Saved.';if(typeof refreshPublishedCatalog==='function'&&form.id!=='seller-offer-form')await refreshPublishedCatalog();
+  await loadSellerManagement();status.textContent='Saved.';if(form.id==='seller-feature-form'){confirmAction(status);announce('Spotlights saved.');}if(typeof refreshPublishedCatalog==='function'&&form.id!=='seller-offer-form')await refreshPublishedCatalog();
  }catch(error){status.textContent=error.message;}finally{button.disabled=false;if(form.id==='seller-offer-form')form.querySelectorAll('[data-sending]').forEach(el=>{delete el.dataset.sending;el.disabled=false;});}
 });
 // Only changed reporting panels refresh. Upload, license and negotiation forms are never polled/redrawn.
