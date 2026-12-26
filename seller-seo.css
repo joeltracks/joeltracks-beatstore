@@ -1,0 +1,25 @@
+seller-seo, seller-seo .panel, .seo-columns, .seo-metrics, .seo-preview {
+  display:grid;
+  gap:1rem;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+seller-seo .panel {padding:clamp(1rem,3vw,2rem);container-type:inline-size}
+seller-seo :is(h2,h3,p){margin:0}
+seller-seo :is(p,[data-report],.seo-metrics,small){color:var(--muted);font-size:.9rem}
+seller-seo :is(p,.field,h3){margin-block:.8rem}
+seller-seo [hidden]{display:none}
+seller-seo select,seller-seo textarea,seller-seo input {min-width:0;max-width:100%;width:100%;font:inherit}
+.seo-row{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.seo-row select{width:auto;margin-left:auto}
+.seo-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin-block:1.3rem}
+.seo-metrics strong{display:block;font-size:1.55rem;color:var(--ink,white);font-variant-numeric:tabular-nums}
+.seo-query{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.6rem;text-align:right;font-variant-numeric:tabular-nums;font-size:.85rem}
+.seo-query :nth-child(3n+1){text-align:left}
+.seo-preview{padding:1rem;border:1px solid var(--line,#444);border-radius:.6rem;gap:.35rem}
+.seo-preview strong{font-size:1.15rem;color:var(--accent,#6edfd2)}
+.seo-columns>div{min-width:0}
+@container (min-width:620px) {
+  .seo-columns{grid-template-columns:1fr 1fr;gap:2rem}
+  .seo-metrics{grid-template-columns:repeat(4,1fr)}
+}

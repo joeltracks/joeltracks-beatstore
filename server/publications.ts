@@ -39,7 +39,7 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
     return data as T;
   }
   return {
-    catalog:()=>rpc('jt_public_catalog'),states:hash=>rpc('jt_publication_states',{p_hash:hash}),
+    catalog:()=>rpc('jt_search_catalog'),states:hash=>rpc('jt_publication_states',{p_hash:hash}),
     favoriteCount:id=>rpc('jt_beat_favorite_count',{p_beat:id}),
     setFavorite:(id,browserHash,liked)=>rpc('jt_set_beat_favorite',{p_beat:id,p_browser_hash:browserHash,p_liked:liked}),
     candidate:(hash,id)=>rpc('jt_publication_candidate',{p_hash:hash,p_id:id}),

@@ -1,7 +1,7 @@
 // Real seller management. Archived prototype sales/data are never loaded.
 let sellerManagement=null,sellerManagementError='',sellerManagementLoading=false;
 let sellerMetric='plays',sellerRange=30,sellerCurrency='USD',sellerLicenseEditing='basic',sellerOfferEditing='',sellerPurchaseSearch='';
-const managementNav=[['studio','Overview','overview'],['studio-catalog','Beat library & files','disc'],['studio-stats','Analytics','chart'],['studio-audience','Audience','mail'],['studio-payments','Payments','wallet'],['studio-offers','Custom offers','inbox'],['studio-feature','Featured beat','disc'],['studio-licenses','Licenses','file']];
+const managementNav=[['studio','Overview','overview'],['studio-catalog','Beat library & files','disc'],['studio-stats','Analytics','chart'],['studio-seo','SEO','search'],['studio-audience','Audience','mail'],['studio-payments','Payments','wallet'],['studio-offers','Custom offers','inbox'],['studio-feature','Featured beat','disc'],['studio-licenses','Licenses','file']];
 function managementNavigation(){return managementNav.map(([id,label,mark])=>'<a href="#'+id+'" '+(route()===id?'aria-current="page"':'')+'>'+icon(mark,18)+'<span>'+label+'</span>'+(['studio-payments','studio-offers'].includes(id)?'<span data-admin-badge="'+(id==='studio-payments'?'payments':'offers')+'">'+managementBadge(id==='studio-payments'?'payments':'offers')+'</span>':'')+'</a>').join('')+'<a href="#store">'+icon('external',18)+' View storefront</a>';}
 function managementBadge(kind){const count=sellerManagement?.unread?.[kind]||0;return count?'<span class="side-count" aria-label="'+count+' unread">'+count+'</span>':'';}
 function managementMoney(cents,currency='USD'){return new Intl.NumberFormat('en-US',{style:'currency',currency}).format(Number(cents||0)/100);}
@@ -101,6 +101,7 @@ function managementLiveContent(){
 function sellerWorkspaceContent(){
  const routeId=route(),title=managementNav.find(([id])=>id===routeId)?.[1]||'Overview';
  const heading='<div class="seller-page-heading"><div class="page-title"><p class="section-label">Your workspace</p><h1>'+title+'</h1><p>Private seller tools · saved records</p></div>'+(routeId==='studio'?'<a class="btn" href="#studio-catalog" data-upload-action="open-new">'+icon('upload',18)+' Upload a beat</a>':'<button class="btn secondary" data-admin-action="refresh" type="button">Refresh records</button>')+'</div>';
+ if(routeId==='studio-seo')return heading+'<seller-seo></seller-seo>';
  if(routeId==='studio-audience')return heading+sellerAudiencePanel();
  if(!sellerManagement)return heading+'<section class="panel"><p role="status">'+escapeHTML(sellerManagementError||'Loading management tools…')+'</p><button class="btn secondary" type="button" data-admin-action="refresh">Retry</button></section>';
  if(routeId==='studio-feature')return heading+managementFeature();

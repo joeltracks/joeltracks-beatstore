@@ -1,3 +1,5 @@
+import {googleSearch,validateSeo} from './search-console.ts';
+import {published,searchCard,beatPath} from './store-seo.ts';
 import type {Context,Hono} from 'hono';
 import {getCookie} from 'hono/cookie';
 import type {Bindings} from './app.ts';
@@ -14,6 +16,27 @@ function hasAnalyticsConsent(c:Context<{Bindings:Bindings}>){
  return getCookie(c,cookie)==='v2.granted';
 }
 export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:DashboardDependencies){
+ app.get('/api/seller/seo',c=>guard(c,async()=>handled(c,async()=>{
+  const db=dashboardRepository(c.env,d);
+  if(!db.seoCatalog)throw new UploadError('Catalog unavailable.',503);
+  return {beats:published(await db.seoCatalog()).map(t=>({
+    id:t.id,title:t.title,art:t.artworkUrl,hasTags:Boolean(t.tags?.length),
+    defaults:searchCard({...t,searchOverrides:null}),saved:t.searchOverrides
+  }))};
+ })));
+ app.post('/api/seller/seo',c=>guard(c,async hash=>handled(c,async()=>{
+  const data=await c.req.json(),fields=validateSeo(data),db=dashboardRepository(c.env,d);
+  if(!db.saveSeo)throw new UploadError('Editor unavailable.',503);
+  return db.saveSeo(hash,data.id,fields);
+ })));
+ app.get('/api/seller/seo/google',c=>guard(c,async()=>handled(c,async()=>{
+  const id=c.req.query('beat'),days=Number(c.req.query('days')??28);
+  if(![7,28,90].includes(days))throw new UploadError('Choose a valid period.');
+  if(!id)return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days);
+  const track=published(await dashboardRepository(c.env,d).seoCatalog?.()??[]).find(t=>t.id===id);
+  if(!track)throw new UploadError('Choose a published beat.');
+  return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days,beatPath(track));
+ })));
  app.get('/api/seller/dashboard',c=>guard(c,async hash=>{
   if(!dashboardConfigured(c.env,d))return c.json({error:'Seller management is not configured.'},503);
   return handled(c,()=>dashboardRepository(c.env,d).data(hash));

@@ -9,7 +9,8 @@ const sections = [
   ['/trap-beats','Trap Beats','Preview Trap instrumentals by Joel Tracks. Find a tempo and key for your flow and compare beat licenses.']
 ] as const;
 export const publicCollections=sections.map(([path])=>path);
-type Track={id:string;title:string;genre:string;bpm:number;key:string;tags:string[];duration:number;
+export type SearchOverrides={title:string;description:string;slug:string;version:number};
+type Track={searchOverrides?:SearchOverrides|null;id:string;title:string;genre:string;bpm:number;key:string;tags:string[];duration:number;
   artworkUrl:string;fileAvailability:Record<string,boolean>;status:string;demo?:boolean};
 export function published(rows:unknown[]){
   return rows.filter((item):item is Track=>{
@@ -25,15 +26,15 @@ export function beatPath(track:Track){
   // Same lossless UUID encoding as short share links. Titles may change.
   const bytes=track.id.replaceAll('-','').match(/../g)!.map(hex=>parseInt(hex,16));
   const identity=btoa(String.fromCharCode(...bytes)).slice(0,22).replaceAll('+','-').replaceAll('/','_');
-  return '/beats/'+(slug(track.title+' '+(track.genre||''))||'instrumental')+'-'+identity;
+  return '/beats/'+ (track.searchOverrides?.slug||slug(track.title+' '+(track.genre||''))||'instrumental')+'-'+identity;
 }
 const esc=(s:unknown)=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 function details(t:Track){
   return [t.genre,t.bpm&&t.bpm+' BPM',t.key].filter(Boolean).join(' · ');
 }
 export function searchCard(track:Track){
-  return {path:beatPath(track),title:track.title+' – '+(track.genre||'Instrumental')+' | Joel Tracks',
-    description:'Listen to '+track.title+' by Joel Tracks. '+details(track)+'. Preview the full beat and compare licenses.'+
+  return {path:beatPath(track),title:track.searchOverrides?.title||track.title+' – '+(track.genre||'Instrumental')+' | Joel Tracks',
+    description:track.searchOverrides?.description||'Listen to '+track.title+' by Joel Tracks. '+details(track)+'. Preview the full beat and compare licenses.'+
       (track.tags?.length?' Tags: '+track.tags.slice(0,3).join(', ').slice(0,60)+'.':'')};
 }
 function licenseOffers(track:Track,settings:unknown){

@@ -29,6 +29,7 @@ export interface Bindings {
   STUDIO_ORIGIN?: string;
   VERCEL_HOSTED?: boolean;
   storefrontTemplate?: () => Promise<string>;
+  GSC_SERVICE_ACCOUNT_JSON?: string;
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;

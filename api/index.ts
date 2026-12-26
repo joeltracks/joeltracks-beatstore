@@ -10,6 +10,7 @@ let template:Promise<string>|undefined;
 const env: Bindings = {
   storefrontTemplate:()=>template??=readFile('dist/index.html','utf8'),
   APP_ORIGIN: process.env.APP_ORIGIN || '',
+  GSC_SERVICE_ACCOUNT_JSON: process.env.VERCEL_ENV==='production'?process.env.GSC_SERVICE_ACCOUNT_JSON:undefined,
   SUPABASE_URL: process.env.SUPABASE_URL,
   SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
   SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
