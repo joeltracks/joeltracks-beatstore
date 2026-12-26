@@ -2,7 +2,8 @@
 let previousBeatRoute='';
 let beatReturn={hash:'#store',scroll:0,id:''};
 let beatReturnPending=false;
-let beatTransitionTimer;
+let clickedArtwork;
+
 let cartFlight;
 let cartFlightAnimation;
 const favoriteCountRequests=new Map();
@@ -16,6 +17,7 @@ function showBeatFavoriteCount(id,count){
   const counter=main.querySelector('[data-beat-favorite-count="'+CSS.escape(id)+'"]');
   if(!counter)return;
   const available=Number.isSafeInteger(count)&&count>=0;
+  counter.dataset.count=available?String(count):'';
   const number=available?formatCount(count):'—';
   counter.firstElementChild.textContent=number;
   counter.lastElementChild.textContent=available?number+(count===1?' favorite':' favorites'):'Favorite count unavailable';
@@ -59,6 +61,10 @@ function sendPendingBeatFavorite(id){
 }
 
 function syncPublicBeatFavorite(id,liked){
+  const counter=main.querySelector('[data-beat-favorite-count="'+CSS.escape(id)+'"]');
+  if(counter?.dataset.count){
+    showBeatFavoriteCount(id,Math.max(0,Number(counter.dataset.count)+(liked?1:-1)));
+  }
   try{
     localStorage.setItem(pendingFavoritePrefix+id,String(liked));
     sendPendingBeatFavorite(id);
@@ -163,7 +169,8 @@ function showBeatPage(encodedId){
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');
   if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-  if(!route().startsWith('beat-'))beatReturn={hash:location.hash||'#store',scroll:window.scrollY,id:link.dataset.beatLink};
+  clickedArtwork=link.closest('.track,.showcase-slide,.related-beat')?.querySelector('img');
+  if(!route().startsWith('beat-'))beatReturn={hash:location.hash||'#store',scroll:window.scrollY,id:link.dataset.beatLink,fromRow:!!link.closest(".track")};
 });
 function closeBeatPage(){
   beatReturnPending=true;
@@ -175,48 +182,58 @@ document.addEventListener('click',event=>{
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&route().startsWith('beat-')&&!modal.open){event.preventDefault();closeBeatPage();}
 });
-function clearBeatTransition(){
-  clearTimeout(beatTransitionTimer);
-  const live=main.querySelector(':scope > .t-page.is-current');
-  if(live){
-    const focused=live.contains(document.activeElement)?document.activeElement:null;
-    main.replaceChildren(...live.childNodes);
-    focused?.focus({preventScroll:true});
-  }
-  main.classList.remove('t-page-slide');
-  main.removeAttribute('data-page');
+// Only animate a visible, decoded cover. Never copy the catalog or the audio element.
+let artworkFlight;
+function catalogBeatLink(id){
+  const selector='[data-beat-link="'+CSS.escape(id)+'"]';
+  return (!beatReturn.fromRow && main.querySelector('.showcase-slide:not([inert]) '+selector)) ||
+    main.querySelector('.track '+selector) || main.querySelector(selector);
+}
+function beatArtwork(id,detail){
+  if(detail)return main.querySelector('.beat-artwork img');
+  const link=catalogBeatLink(id);
+  return link?.closest('.track,.showcase-slide,.related-beat')?.querySelector('img');
 }
 function prepareBeatTransition(next){
-  clearBeatTransition();
+  artworkFlight?.remove();
   const before=previousBeatRoute;
   previousBeatRoute=next;
   const from=before.startsWith('beat-')?'2':'1';
   const to=next.startsWith('beat-')?'2':'1';
+  if(from==='2' && beatReturn.id && next===beatReturn.hash.slice(1))beatReturnPending=true;
   if(!before||from===to||prefersQuietMotion())return null;
-  const outgoing=document.createElement('section');
-  outgoing.className='t-page';outgoing.dataset.pageId=from;
-  outgoing.setAttribute('aria-hidden','true');outgoing.inert=true;
-  for(const child of main.children)outgoing.append(child.cloneNode(true));
-  outgoing.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
-  return {outgoing,from,to};
+  const id=(to==='2'?next:before).slice(5);
+  const origin=to==='2'&&clickedArtwork?.isConnected?clickedArtwork:beatArtwork(id,from==='2');
+  clickedArtwork=null;
+  if(!origin?.naturalWidth)return;
+  const rect=origin.getBoundingClientRect();
+  if(!rect.width||rect.bottom<0||rect.top>innerHeight)return;
+  return {id,rect,origin,opening:to==='2'};
 }
 function finishBeatTransition(state){
-  if(state){
-    const incoming=document.createElement('section');
-    incoming.className='t-page is-current';incoming.dataset.pageId=state.to;
-    incoming.append(...main.childNodes);
-    main.classList.add('t-page-slide');main.dataset.page=state.from;
-    main.append(state.outgoing,incoming);
-    void main.offsetWidth;
-    main.dataset.page=state.to;
-    const duration=parseFloat(getComputedStyle(main).getPropertyValue('--page-slide-dur'))||250;
-    beatTransitionTimer=setTimeout(clearBeatTransition,duration+30);
-  }
   if(beatReturnPending){
     beatReturnPending=false;
     window.scrollTo({top:beatReturn.scroll,behavior:'instant'});
-    (main.querySelector(':scope > .t-page.is-current')||main).querySelector('[data-beat-link="'+CSS.escape(beatReturn.id)+'"]')?.focus({preventScroll:true});
+    catalogBeatLink(beatReturn.id)?.focus({preventScroll:true});
   }
+  if(!state)return;
+  const {id,rect,origin,opening}=state;
+  const target=beatArtwork(id,opening);
+  if(!target||target.src!==origin.src)return;
+  const end=target.getBoundingClientRect();
+  if(!end.width||end.bottom<0||end.top>innerHeight)return;
+  const image=origin.cloneNode();
+  image.className='artwork-flight';
+  image.alt='';
+  Object.assign(image.style,{top:end.top+'px',left:end.left+'px',width:end.width+'px',height:end.height+'px'});
+  document.body.append(image);
+  artworkFlight=image;
+  const timing={duration:340,easing:'cubic-bezier(.2,.76,.22,1)'};
+  target.animate([{opacity:0},{opacity:0,offset:.86},{opacity:1}],timing);
+  const moving=image.animate([{transform:'translate('+(rect.left-end.left)+'px,'+(rect.top-end.top)+'px) scale('+
+    rect.width/end.width+','+rect.height/end.height+')'},{transform:'none'}],timing);
+  moving.finished.catch(()=>{}).finally(()=>{image.remove();if(artworkFlight===image)artworkFlight=null;});
+  if(opening)main.querySelector('.beat-purchase-panel')?.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],timing);
 }
 function captureCartOrigin(id){
   const track=beat(id);

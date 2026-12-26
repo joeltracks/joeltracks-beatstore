@@ -87,3 +87,20 @@ test('shuffle plays unplayed beats once and keeps explicit queue order',()=>{
   }
   assert.deepEqual(cycle,new Set(['a','b','c','d']));
 });
+
+test('manual order and play next survive shuffle without duplicating tracks',()=>{
+  const list=vm.runInContext('createBeatPlaylist()',context);
+  list.start(['a','b','c','d'],'a');
+  for(const id of ['b','c','d'])list.add(id);
+  assert.equal(list.move('d',0),true);
+  assert.equal(list.move('missing',1),false);
+  assert.equal(list.move('b',-1),false);
+  assert.equal(list.move('c',3),false);
+  assert.deepEqual([...list.queue()],['d','b','c']);
+  list.playNext('c');
+  list.toggleShuffle('a');
+  assert.deepEqual([...list.queue()],['c','d','b']);
+  for (const [current,next] of [['a','c'],['c','d'],['d','b']])
+    assert.equal(list.next(current,()=>true,true),next);
+  assert.equal(list.next('b',()=>true,true),undefined);
+});

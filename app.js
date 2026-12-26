@@ -307,7 +307,8 @@ function agreementList() {
 function syncPlayButtons() {
   const playing=!audio.paused && !!sourceURL;
   const toggle=$('.main-play');
-  if(toggle){
+  if(toggle && toggle.dataset.playing!==String(playing)){
+    toggle.dataset.playing=String(playing);
     toggle.innerHTML=icon(playing?'playerPause':'playerPlay',24);
     toggle.setAttribute('aria-label',playing?'Pause current beat':'Play current beat');
   }
@@ -315,12 +316,16 @@ function syncPlayButtons() {
     const current=row.dataset.track===activeTrack && Boolean(sourceURL);
     row.classList.toggle('active',current);
     const control=$('.play-row',row);
+    if(control.dataset.playing===String(current&&playing))return;
+    control.dataset.playing=String(current&&playing);
     const title=beat(row.dataset.track)?.title||'beat';
     $('.cover-play-overlay',control).innerHTML=icon(current&&playing?'pause':'play',18);
     control.setAttribute('aria-label',(current&&playing?'Pause ':'Play ')+title);
   });
   for(const preview of $$('.feature-play,.showcase-play,.related-beat-art [data-action="play"]')){
     const isPlaying=preview.dataset.id===activeTrack&&playing;
+    if(preview.dataset.playing===String(isPlaying))continue;
+    preview.dataset.playing=String(isPlaying);
     preview.innerHTML=icon(isPlaying?'pause':'play',24);
     const label=(isPlaying?'Pause ':'Play ')+beat(preview.dataset.id).title;
     preview.setAttribute('aria-label',label);
@@ -661,11 +666,18 @@ document.addEventListener('click',event=>{
     case 'next':playAdjacent(1);break;
     case 'share-beat':shareBeat(id);break;
     case 'beat-actions':openBeatActions(button,id);break;
+    case 'queue-next':
     case 'queue-add': {
       if (modal.open) modal.close();
       closeBeatActions(true);
       const track=beat(id);
       if(!playableBeat(track)){announce('This beat’s preview is unavailable.');break;}
+      if(action==='queue-next'){
+        beatPlaylist.playNext(id);
+        renderPlayer();
+        announce(track.title+' will play next.');
+        break;
+      }
       const added=beatPlaylist.add(id);
       renderPlayer();
       announce(added?track.title+' added to the queue.':track.title+' is already in the queue.');

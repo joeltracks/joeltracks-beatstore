@@ -1,0 +1,82 @@
+/* Motion belongs to small controls, not to the audio element or the full page. */
+.listening-tip {
+  position:fixed; z-index:150; pointer-events:none; opacity:0; translate:0 3px;
+  padding:7px 12px; max-width:min(250px,80vw); overflow-wrap:anywhere;
+  background:var(--color-heading);color:var(--color-background);
+  border-radius:var(--radius-md);font-size:13px;font-weight:600;
+}
+.listening-tip.visible {opacity:1;translate:0}
+.artwork-flight {position:fixed;z-index:39;transform-origin:top left;object-fit:cover;pointer-events:none;border-radius:var(--radius-md)}
+#categories .category-pill {background:var(--color-primary);box-shadow:none}
+body[data-view="store"] #categories .tab[aria-pressed="true"] {color:var(--color-primary-foreground)}
+#categories .tab {position:relative}
+#player button svg {transform-origin:center}
+@media(prefers-reduced-motion:no-preference){
+  #categories .category-pill {transition-duration:255ms}
+  .listening-tip {transition:opacity 110ms ease-out,translate 130ms ease-out}
+  #player button {transition:scale 105ms ease-out,background-color 160ms}
+  #player button:active {scale:.93}
+  #modal[open]:has(.license-options) {animation:picker-focus 180ms cubic-bezier(.2,.78,.22,1)}
+  #modal:has(.license-options)::backdrop {animation:picker-shade 155ms ease-out}
+  .manual-queue.sorting .queued-track:not(.lifted) {transition:transform 175ms cubic-bezier(.2,.78,.22,1)}
+  .swipe-open > :not(.swipe-actions) {transition:translate 145ms ease-out}
+}
+@keyframes picker-focus {from {opacity:.3;transform:translateY(6px) scale(.965)}}
+@keyframes picker-shade {from {opacity:0}to{opacity:1}}
+
+/* Keep side covers visible without adding focusable duplicates. */
+.showcase-stage.has-depth {
+  --peek:clamp(26px,8%,110px);
+  background:transparent;border:0;overflow:clip;
+}
+.has-depth .showcase-slide {
+  inset:0 var(--peek);border:1px solid var(--color-border);
+  border-radius:var(--radius-lg);overflow:hidden;
+}
+.has-depth .showcase-slide:not([inert]) {inset:auto;margin-inline:var(--peek)}
+.has-depth .showcase-slide[inert] {opacity:.42;pointer-events:none}
+.has-depth [data-side=left] {transform:translateX(-99%) scale(.90)}
+.has-depth [data-side=right] {transform:translateX(99%) scale(.90)}
+.has-depth .showcase-copy {padding-inline:var(--space-6)}
+.has-depth .showcase-arrow {background:transparent}
+@media(max-width:650px){
+  .showcase-stage.has-depth {--peek:25px}
+  .has-depth .showcase-copy {padding-inline:28px}
+  .has-depth .showcase-prev {left:0}
+  .has-depth .showcase-next {right:0}
+  .has-depth .showcase-actions {gap:6px}
+  .has-depth .showcase-actions .spotlight-buy {padding-inline:8px;font-size:13px}
+}
+
+#queue-instructions {font-size:var(--text-small);margin-bottom:10px}
+.manual-queue {padding:0;list-style:none}
+.manual-queue li.queued-track {
+  position:relative;display:flex;align-items:center;gap:8px;height:68px;
+  padding:8px 2px;background:var(--color-surface);
+}
+.queued-track .cover {width:44px;height:44px;flex:none}
+.queued-track>span {min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.manual-queue li.queued-track button {
+  position:static;inset:auto;transform:none;flex:none;min-width:44px;min-height:44px;
+  background:transparent;color:inherit;border:0;border-radius:var(--radius-md);
+}
+.manual-queue li.queued-track .queue-grip {touch-action:none;cursor:grab;color:var(--color-text-muted)}
+.manual-queue .queue-grip:hover,.manual-queue .queue-grip:focus-visible {color:var(--color-primary)}
+.manual-queue li.lifted {z-index:2;box-shadow:0 10px 28px #0005;background:var(--color-surface-raised);border-radius:var(--radius-md)}
+.manual-queue.sorting {user-select:none}
+.queue-moves {position:absolute;inset:4px 46px;display:flex;align-items:center;justify-content:center;background:var(--color-surface-raised);border-radius:var(--radius-md)}
+.manual-queue li.queued-track .queue-moves button {width:50%;font-size:14px;color:var(--color-primary)}
+.queue-moves button:disabled {opacity:.4}
+@media(max-width:700px){
+  .track[data-track],.cart-row,.queued-track {touch-action:pan-y pinch-zoom}
+}
+:is(.swiping,.swipe-open) {position:relative;overflow:clip}
+:is(.swiping,.swipe-open)>:not(.swipe-actions) {translate:var(--offset,0) 0}
+.swipe-actions {position:absolute;inset-block:0;width:116px;display:flex;align-items:center;justify-content:center;gap:6px;
+  color:var(--color-heading);background:var(--color-surface-raised);z-index:3}
+.swipe-actions.left {left:0;translate:calc(var(--offset) - 100%) 0}
+.swipe-actions.right {right:0;translate:calc(var(--offset) + 100%) 0}
+body[data-view=store] .swipe-actions .icon-btn,.manual-queue li.queued-track .swipe-actions button {
+  background:var(--color-surface);color:var(--color-primary);width:auto;min-width:46px;min-height:46px;padding-inline:10px;
+}
+@media(max-width:380px){.queued-track .cover {display:none}.queued-track .queue-moves button{font-size:12px}}

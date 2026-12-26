@@ -34,6 +34,16 @@ function createBeatPlaylist(random = Math.random) {
       queued.push(id);
       return true;
     },
+    playNext(id) {
+      queued = [id,...queued.filter(other=>other!==id)];
+    },
+    move(id, index) {
+      const from = queued.indexOf(id);
+      if (from < 0 || !Number.isInteger(index) || index < 0 || index >= queued.length || index === from) return false;
+      queued.splice(from, 1);
+      queued.splice(index, 0, id);
+      return true;
+    },
     remove(id) { queued = queued.filter(item => item !== id); },
     toggleShuffle(current) {
       shuffle = !shuffle;
@@ -121,7 +131,11 @@ function queueMarkup() {
   const queued = valid(beatPlaylist.queue());
   const upcoming = valid(beatPlaylist.upcoming());
   return '<h3>Queued beats</h3>'+
-    (queued.length?'<ol class="playlist-list">'+queued.map(track=>'<li><span>'+escapeHTML(track.title)+'</span>'+
+    (queued.length?'<p id="queue-instructions" role="status">Drag the handle or tap it for move options. Arrow keys also work.</p><ol class="playlist-list manual-queue">'+queued.map(track=>
+      '<li class="queued-track" data-queued="'+escapeHTML(track.id)+'">'+
+      '<button type="button" class="queue-grip" aria-label="Reorder '+escapeHTML(track.title)+'" aria-describedby="queue-instructions">'+
+      '<svg width="18" height="24" aria-hidden="true" fill="currentColor">'+[5,12,19].map(y=>'<circle cx="6" cy="'+y+'" r="1.6"/><circle cx="13" cy="'+y+'" r="1.6"/>').join('')+'</svg></button>'+
+      cover(track)+'<span>'+escapeHTML(track.title)+'</span>'+
       buttonIcon('x','Remove '+track.title+' from queue','queue-remove',track.id)+'</li>').join('')+'</ol>':'<p>The queue is empty.</p>')+
     '<h3>Up next in the playlist</h3>'+
     (upcoming.length?'<ol class="playlist-list">'+upcoming.map(track=>'<li>'+escapeHTML(track.title)+'</li>').join('')+'</ol>':'<p>No more beats in this playlist.</p>');
@@ -149,10 +163,13 @@ function updateBeatActionsPosition() {
   if (!menu.showPopover || !menu.matches(':popover-open')) return;
   if (!beatMenuTrigger?.isConnected) { closeBeatActions(); return; }
   const anchor = beatMenuTrigger.getBoundingClientRect();
-  const {width,height} = menu.getBoundingClientRect();
+  const width=menu.offsetWidth, height=menu.offsetHeight;
   if (anchor.bottom < 0 || anchor.top > innerHeight) { closeBeatActions(); return; }
-  menu.style.left = Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8))+'px';
-  menu.style.top = Math.max(8, anchor.bottom + height + 8 <= innerHeight ? anchor.bottom + 4 : anchor.top - height - 4)+'px';
+  const left = Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8));
+  const below = anchor.bottom + height + 8 <= innerHeight;
+  menu.style.left = left+'px';
+  menu.style.top = Math.max(8,below ? anchor.bottom + 4 : anchor.top - height - 4)+'px';
+  menu.style.transformOrigin=(anchor.left+anchor.width/2-left)+'px '+(below?'top':'bottom');
 }
 
 function openBeatActions(trigger, id) {
@@ -167,12 +184,15 @@ function openBeatActions(trigger, id) {
     if (same) return;
   }
   beatMenuTrigger = trigger;
+  menu.querySelector('[data-action="queue-next"]').dataset.id = id;
   menu.querySelector('[data-action="queue-add"]').dataset.id = id;
   menu.querySelector('[data-action="share-beat"]').dataset.id = id;
   trigger.setAttribute('aria-expanded','true');
   menu.hidden = false;
   menu.showPopover({source:trigger});
   updateBeatActionsPosition();
+  if(!prefersQuietMotion())menu.animate([{opacity:0,transform:'scale(.88)'},{opacity:1,transform:'none'}],
+    {duration:165,easing:'cubic-bezier(.18,.82,.26,1)'});
   menu.querySelector('button').focus({preventScroll:true});
 }
 
@@ -228,10 +248,13 @@ function shareBeat(id){
     '<button class="btn" type="button" id="copy-beat" aria-live="polite">Copy link</button>');
   const link=modal.querySelector('.share-url');
   const copyButton=modal.querySelector('#copy-beat');
+  let resetCopy;
   async function copy(){
-    try{await navigator.clipboard.writeText(url);copyButton.textContent='Copied';}
+    clearTimeout(resetCopy);
+    try{await navigator.clipboard.writeText(url);copyButton.innerHTML=icon('check',18)+' Copied';
+      if(!prefersQuietMotion())copyButton.firstElementChild.animate([{opacity:0,transform:'scale(.5)'},{opacity:1,transform:'none'}],{duration:170});}
     catch{link.select();copyButton.textContent='Copy manually';}
-    setTimeout(()=>{copyButton.textContent='Copy link';},2000);
+    resetCopy=setTimeout(()=>{copyButton.textContent='Copy link';},2000);
   }
   copyButton.onclick=copy;
   modal.querySelector('#instagram-share').onclick=async function(){

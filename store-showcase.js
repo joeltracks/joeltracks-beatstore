@@ -26,9 +26,10 @@ function storeSpotlightCarousel(){
     {label:'Top played',track:beat(featureSettings.topPlayedId),empty:'No top played beat selected yet.'},
     {label:'Best seller',track:beat(featureSettings.bestSellerId),empty:'No best seller selected yet.'}
   ];
+  const depth=cards.every(card=>card.track?.status==='Published'&&card.track.artworkUrl);
   const slides=cards.map(({label,track,empty},index)=>{
     const visible=index===spotlightIndex;
-    const state=visible?'':' hidden inert';
+    const state=visible?'':depth?' inert data-side="'+((index+2)%3===spotlightIndex?'right':'left')+'"':' hidden inert';
     const start='<article class="showcase-slide" role="group" aria-roledescription="slide" aria-label="'+escapeHTML(label)+' · '+(index+1)+' of '+cards.length+'"'+(track?.status==='Published'?' data-spotlight-beat':'')+state+'>';
     if(!track||track.status!=='Published'){
       return start+'<div class="showcase-copy"><p class="showcase-label">'+escapeHTML(label)+'</p>'+
@@ -48,7 +49,7 @@ function storeSpotlightCarousel(){
   const dots=cards.map(({label},index)=>'<button type="button" class="showcase-dot" data-showcase-index="'+index+
     '" aria-label="Show '+escapeHTML(label)+'"'+(index===spotlightIndex?' aria-current="true"':'')+'></button>').join('');
   return '<section class="shell beat-showcase" aria-label="Beat spotlights" aria-roledescription="carousel">'+
-    '<div class="showcase-stage"><button type="button" class="showcase-arrow showcase-prev" data-showcase-step="-1" aria-label="Previous beat spotlight">'+
+    '<div class="showcase-stage'+(depth?' has-depth':'')+'"><button type="button" class="showcase-arrow showcase-prev" data-showcase-step="-1" aria-label="Previous beat spotlight">'+
     icon('right',24)+'</button>'+slides+'<button type="button" class="showcase-arrow showcase-next" data-showcase-step="1" aria-label="Next beat spotlight">'+
     icon('right',24)+'</button></div><div class="showcase-pagination" aria-label="Choose a spotlight">'+dots+
     '<button type="button" class="showcase-rotation" data-showcase-rotation hidden aria-label="Pause spotlight rotation"></button></div>'+    '<p class="sr-only" data-showcase-status role="status"></p></section>';
@@ -61,9 +62,10 @@ function selectStoreSpotlight(carousel,nextIndex,{direction=1,announce=true}={})
   const next=slides[nextIndex];
   const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Cancel any animations left by rapid navigation before resetting the stack.
+  const depth=carousel.querySelector(".has-depth");
   for(const slide of slides){
     slide.getAnimations().forEach(animation=>animation.cancel());
-    slide.hidden=slide!==next;
+    slide.hidden=!depth&&slide!==next;
     slide.inert=slide!==next;
   }
   spotlightIndex=nextIndex;
@@ -73,6 +75,20 @@ function selectStoreSpotlight(carousel,nextIndex,{direction=1,announce=true}={})
   });
   if(announce)carousel.querySelector('[data-showcase-status]').textContent=next.getAttribute('aria-label');
   syncPlayButtons();
+  if(depth){
+    slides.forEach((slide,i)=>{
+      const side=i===nextIndex?'':(i+2)%3===nextIndex?'right':'left';
+      if(side)slide.dataset.side=side;
+      else delete slide.dataset.side;
+      if(quiet)return;
+      const timing={duration:390,easing:'cubic-bezier(.2,.76,.26,1)'};
+      const edge=sign=>'translateX('+(sign*99)+'%) scale(.90)';
+      if(slide===next)slide.animate([{transform:edge(direction),opacity:.42},{transform:'none',opacity:1}],timing);
+      else if(slide===previous)slide.animate([{transform:'none',opacity:1},{transform:edge(-direction),opacity:.42}],timing);
+      else slide.animate([{opacity:0},{opacity:0,offset:.5},{opacity:.42}],timing);
+    });
+    return;
+  }
   if(quiet)return;
   previous.hidden=false;
   const timing={duration:360,easing:'cubic-bezier(.2,.75,.25,1)'};
