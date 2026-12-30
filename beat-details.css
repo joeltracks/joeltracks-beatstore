@@ -50,6 +50,10 @@
 .beat-artwork img {display:block;width:100%;height:100%;object-fit:cover}
 .beat-information {min-width:0}
 .beat-information h1 {font-size:var(--text-h1);font-weight:600;line-height:var(--text-h1--line-height);overflow-wrap:anywhere;margin-block:var(--space-2_5)}
+.beat-style {font-size:var(--text-body);font-weight:500;overflow-wrap:anywhere}
+.type-links {margin-top:var(--space-10);border-top:var(--border-width) solid var(--color-border);padding-top:var(--space-5)}
+.type-links div {display:flex;flex-wrap:wrap;gap:var(--space-2_5) var(--space-7_5);margin-top:var(--space-2_5)}
+.type-links a.text-link {color:var(--color-primary);min-height:44px;overflow-wrap:anywhere}
 .beat-producer {font-size:var(--text-caption);color:var(--color-text-muted)}
 .beat-facts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-5);padding-block:var(--space-5);margin-block:var(--space-5);border-block:var(--border-width) solid var(--color-border)}
 .beat-facts dt {font-size:var(--text-small);color:var(--color-text-muted);margin-bottom:var(--space-1_25)}

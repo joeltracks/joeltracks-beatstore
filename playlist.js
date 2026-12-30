@@ -98,6 +98,7 @@ function playableBeat(track) {
 
 function startBeatPlaylist(id) {
   const list = route() === 'store' ? matchingTracks()
+    : route()==='type-beats' ? typeTracks(activeTypePage())
     : route() === 'favorites' ? tracks.filter(track => favorites.has(track.id)) : tracks;
   const source = list.some(track => track.id === id) ? list : tracks;
   beatPlaylist.start(source.filter(playableBeat).map(track => track.id), id);

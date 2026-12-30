@@ -121,7 +121,7 @@ document.addEventListener('change',event=>{
 });
 
 function relatedBeatCards(track){
-  const related=tracks.filter(item=>item.id!==track.id&&item.status==='Published'&&item.genre===track.genre).slice(0,3);
+  const related=track.relatedIds?track.relatedIds.map(beat).filter(Boolean):tracks.filter(item=>item.id!==track.id&&item.status==='Published'&&item.genre===track.genre).slice(0,3);
   if(!related.length)return '';
   const cards=related.map(item=>{
     const prices=tiers.filter(tier=>tier.price&&available(item,tier.id)).map(tier=>tier.price);
@@ -154,13 +154,14 @@ function showBeatPage(encodedId){
     '<div class="beat-overview"><div class="beat-summary">'+
     '<div class="beat-artwork"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="480" height="480"></div>'+
     '<div class="beat-information"><p class="section-label">'+escapeHTML(track.genre)+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1>'+
+    (track.seo?.style?'<p class="beat-style">'+escapeHTML(track.seo.style)+'</p>':'')+
     '<p class="beat-producer">Produced by Joel Tracks</p><dl class="beat-facts">'+
     '<div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl>'+
     '<div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div>'+
     '<div class="beat-listening-actions"><button class="btn secondary" data-action="play" data-id="'+escapeHTML(id)+'" data-beat-preview aria-label="Play '+escapeHTML(track.title)+'">'+icon('play',18)+'<span>Play beat</span></button>'+
     '<div class="beat-favorite">'+buttonIcon('heart',(favorites.has(id)?'Remove from favorites: ':'Favorite ')+track.title,'favorite',id,favorites.has(id))+
     '<span class="beat-favorite-count" data-beat-favorite-count="'+escapeHTML(id)+'" role="status"><span aria-hidden="true">—</span><span class="sr-only">Loading favorite count</span></span></div>'+beatActionsButton(track)+'</div></div></div>'+
-    beatLicensePicker(track)+'</div>'+relatedBeatCards(track)+'</section>');
+    beatLicensePicker(track)+'</div>'+relatedBeatCards(track)+typeLinks(typePages.filter(item=>item.ids.includes(track.id)))+'</section>');
   if(!favoriteCountRequests.has(id)){
     if(pendingBeatFavorite(id)!==null)sendPendingBeatFavorite(id);
     else queueBeatFavoriteRequest(id,accessAPI);
@@ -169,15 +170,16 @@ function showBeatPage(encodedId){
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');
   if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  if(!route().startsWith('beat-'))beatReturn={hash:activeTypePage()?.path||location.hash||'#store',scroll:window.scrollY,id:link.dataset.beatLink,fromRow:!!link.closest(".track")};
   if(link.pathname.startsWith('/beats/')){
     event.preventDefault();
     location.hash='beat-'+link.dataset.beatLink;
   }
   clickedArtwork=link.closest('.track,.showcase-slide,.related-beat')?.querySelector('img');
-  if(!route().startsWith('beat-'))beatReturn={hash:location.hash||'#store',scroll:window.scrollY,id:link.dataset.beatLink,fromRow:!!link.closest(".track")};
 });
 function closeBeatPage(){
   beatReturnPending=true;
+  if(beatReturn.hash.startsWith('/beats/')){history.pushState(null,'',beatReturn.hash);renderRoute(true);return;}
   location.hash=beatReturn.hash;
 }
 document.addEventListener('click',event=>{

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {googleSearch,validateSeo} from '../server/search-console.ts';
-import {published,searchCard} from '../server/store-seo.ts';
+import {published,searchCard,relatedIds,typeCollections,renderPublicPage} from '../server/store-seo.ts';
 
 const id='46ba22e6-0bac-4a42-8bdf-ba62b01ecb5c';
 test('seller metadata keeps stable identity and supports restoring defaults',()=>{
@@ -43,4 +43,26 @@ test('read-only OAuth and Google property, correct dates, URL inspection and saf
   for(let i=0;i<2;i++)assert.equal((await googleSearch(config,28,'/beats/test') as any).verdict,'PASS');
   assert.equal(inspections,1);
   await assert.rejects(googleSearch('invalid',7),/Search Console is unavailable/);
+});
+test('type beat collections reflect only published artist tags and preserve seller edits',()=>{
+  const beats=published([['guitar','kehlani','summer walker'],['Kehlani','ballad'],['kehlani','guitar'],['soulful'],['kehlani']].map((tags,i)=>({
+    id:id.slice(0,-1)+i,title:'Beat '+i,status:i===4?'Draft':'Published',bpm:95+i,genre:'R&B Beats',tags
+  })));
+  assert.deepEqual(typeCollections(beats.slice(0,2)),[]);
+  const pages=typeCollections(beats);
+  assert.equal(pages.length,1);
+  assert.equal(pages[0].path,'/beats/kehlani-type-beats');
+  assert.equal(pages[0].ids.length,3);
+  assert.equal(searchCard(beats[0]).style,'Kehlani x Summer Walker Type Beat');
+  assert.equal(searchCard(beats[3]).style,'Soulful R&B Beat');
+  assert.equal(relatedIds(beats[0],beats)[0],beats[2].id);
+  const custom={...beats[0],searchOverrides:{title:'Manual',description:'My description',slug:'chosen',version:1}};
+  assert.equal(searchCard(custom).title,'Manual');
+  assert.equal(searchCard(custom).description,'My description');
+  const template='<head><title>JT</title></head><main id="main" tabindex="-1"></main>';
+  const html=renderPublicPage(template,pages[0].path,beats,null)!;
+  assert.match(html,/<h1>Kehlani Type Beats<\/h1>/);
+  assert.match(html,/rel="canonical" href="https:\/\/www.joeltracks.com\/beats\/kehlani-type-beats"/);
+  assert.doesNotMatch(html,/Beat 3|Beat 4/);
+  assert.equal(renderPublicPage(template,'/beats/guitar-type-beats',beats,null),null);
 });

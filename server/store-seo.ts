@@ -32,10 +32,54 @@ const esc=(s:unknown)=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').
 function details(t:Track){
   return [t.genre,t.bpm&&t.bpm+' BPM',t.key].filter(Boolean).join(' · ');
 }
+// Only recognized artist references become type beats. Never treat arbitrary mood tags as artists.
+const artistNames=['Drake','Future','21 Savage','PARTYNEXTDOOR','Chris Brown','Big Sean','Kendrick Lamar',
+  'Tory Lanez','Kehlani','Summer Walker','Muni Long','Burna Boy','Wizkid','Don Toliver','The Kid LAROI',
+  'Juice WRLD','Victony','Rema','Tems','Lil Baby','Roddy Ricch','Rotimi','Coco Jones','H.E.R.','JID',
+  'Travis Scott','Gunna'];
+const normalize=(s:string)=>s.toLowerCase().replaceAll('.','').trim();
+const artists=new Map(artistNames.map(name=>[normalize(name),name]));
+function references(t:Track){
+  return [...new Set((t.tags||[]).map(tag=>artists.get(normalize(tag))).filter((a):a is string=>!!a))];
+}
+function styleLabel(track:Track){
+  const names=references(track).slice(0,2);
+  if(names.length)return names.join(' x ')+' Type Beat';
+  const tags=(track.tags||[]).map(normalize);
+  const style=tags.includes('soulful')?'Soulful ':tags.includes('old school')?'Old School ':'';
+  return style+(track.genre||'Instrumental').replace(/ Beats$/,' Beat');
+}
+export function typeCollections(tracks:Track[]){
+  const groups=new Map<string,Track[]>();
+  for(const track of tracks)for(const name of references(track)){
+    if(!groups.has(name))groups.set(name,[]);
+    groups.get(name)!.push(track);
+  }
+  return [...groups].filter(([,items])=>items.length>=3).map(([name,items])=>{
+    const heading=name+' Type Beats';
+    const bpms=items.map(t=>t.bpm).filter(n=>n>0);
+    const range=bpms.length?' ('+Math.min(...bpms)+'–'+Math.max(...bpms)+' BPM)':'';
+    return {path:'/beats/'+slug(name)+'-type-beats',heading,title:heading+' | Joel Tracks',
+      description:'Listen to '+items.length+' '+name+' type beats by Joel Tracks'+range+'. Compare keys, tempos and license options for your release.',
+      ids:items.map(t=>t.id)};
+  });
+}
+export function relatedIds(track:Track,tracks:Track[]){
+  const tags=new Set((track.tags||[]).map(normalize));
+  const score=(t:Track)=>(t.tags||[]).filter(tag=>tags.has(normalize(tag))).length;
+  return tracks.filter(t=>t.id!==track.id&&t.genre===track.genre)
+    .sort((a,b)=>score(b)-score(a)||Math.abs(a.bpm-track.bpm)-Math.abs(b.bpm-track.bpm))
+    .slice(0,3).map(t=>t.id);
+}
 export function searchCard(track:Track){
-  return {path:beatPath(track),title:track.searchOverrides?.title||track.title+' – '+(track.genre||'Instrumental')+' | Joel Tracks',
-    description:track.searchOverrides?.description||'Listen to '+track.title+' by Joel Tracks. '+details(track)+'. Preview the full beat and compare licenses.'+
-      (track.tags?.length?' Tags: '+track.tags.slice(0,3).join(', ').slice(0,60)+'.':'')};
+  const style=styleLabel(track);
+  const genre=track.genre?.replace(/ Beats$/,'');
+  const guitar=(track.tags||[]).some(tag=>normalize(tag)==='guitar');
+  const sound=[genre,guitar?'guitar':'','instrumental'].filter(Boolean).join(' ');
+  const facts=[track.bpm&&track.bpm+' BPM',track.key].filter(Boolean).join(' · ');
+  return {path:beatPath(track),style,title:track.searchOverrides?.title||track.title+' – '+style+' | Joel Tracks',
+    description:track.searchOverrides?.description||'Listen to “'+track.title+'”, '+(/^[aeioru]/i.test(sound)?'an ':'a ')+sound+
+      ' by Joel Tracks.'+(facts?' '+facts+'.':'')+' Preview the full beat and compare licenses.'};
 }
 function licenseOffers(track:Track,settings:unknown){
   const saved=(settings as {licenses?:Record<string,{delivery?:string[];price?:number}>}|null)?.licenses;
@@ -52,12 +96,16 @@ function licenseOffers(track:Track,settings:unknown){
 export function renderPublicPage(template:string,path:string,tracks:Track[],settings:unknown){
   const section=sections.find(([url])=>url===path);
   const track=section?undefined:tracks.find(t=>beatPath(t)===path);
-  if(!section&&!track)return null;
-  const genre=track?.genre??section?.[1];
-  const list=tracks.filter(t=>t!==track&&(genre==='All beats'||t.genre===genre));
-  const visible=track?list.slice(0,3):list;
+  const collections=typeCollections(tracks);
+  const collection=collections.find(c=>c.path===path);
+  if(!section&&!track&&!collection)return null;
+  const genre=track?.genre??collection?.heading??section?.[1];
+  const related=track?relatedIds(track,tracks):[];
+  const visible=track?related.map(id=>tracks.find(t=>t.id===id)!):
+    tracks.filter(t=>collection?collection.ids.includes(t.id):genre==='All beats'||t.genre===genre);
+  const browse=collections.filter(c=>c!==collection&&(track?c.ids.includes(track.id):visible.some(t=>c.ids.includes(t.id))));
   const url=site+path;
-  const {title,description}=track?searchCard(track):{title:(genre==='All beats'?'Beats':genre)+' for Sale | Joel Tracks',description:section![2]};
+  const {title,description}=track?searchCard(track):collection??{title:(genre==='All beats'?'Beats':genre)+' for Sale | Joel Tracks',description:section![2]};
   const art=track?.artworkUrl;
   const image=art&&/^\/api\/media\/[a-f0-9-]+\/[a-f0-9-]+\/artwork$/.test(art)?site+art:site+'/assets/branding/cut-angle/social-card.jpg';
   const offers=track?licenseOffers(track,settings):[];
@@ -79,8 +127,10 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
     '<p>'+esc((track.tags||[]).map(tag=>'#'+tag).join(' '))+'</p><h2>Choose your license</h2><ul>'+
     offers.map(o=>'<li>'+esc(o.name)+' · '+esc(o.description)+' · USD $'+o.price+'</li>').join('')+
     '</ul><a href="/?page=licenses">Compare licenses</a>'+(visible.length?'<h2>Related beats</h2>':''):'';
-  const content='<section class="shell page"><nav>'+links+'</nav><h1>'+esc(track?.title||genre)+'</h1><p>'+esc(description)+'</p>'+summary+
-    '<ul>'+visible.map(t=>'<li><a href="'+beatPath(t)+'">'+esc(t.title)+'</a> · '+esc(details(t))+'</li>').join('')+'</ul></section>';
+  const content='<section class="shell page"><nav>'+links+'</nav><h1>'+esc(track?.title||genre)+'</h1><p>'+esc(description)+'</p>'+
+    (track?'<p>'+esc(styleLabel(track))+'</p>':'')+summary+
+    '<ul>'+visible.map(t=>'<li><a href="'+beatPath(t)+'">'+esc(t.title)+'</a> · '+esc(details(t))+'</li>').join('')+'</ul>'+
+    (browse.length?'<nav aria-label="Browse type beats">'+browse.map(c=>'<a href="'+c.path+'">'+esc(c.heading)+'</a>').join(' · ')+'</nav>':'')+'</section>';
   return template.replace(/(src|href)="(?!https?:|\/|#)/g,'$1="/')
     .replace(/<meta (?:property="og:(?:title|description|url|image[^"]*)"|name="(?:twitter:image|description)") [^>]*>/g,'')
     .replace(/<title>[^<]*<\/title>/,()=>meta)

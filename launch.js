@@ -594,6 +594,7 @@ function loadPublicCatalog(data){
   cartRemindersEnabled=data.cartReminders===true;
   welcomeOfferAvailable=data.welcomeOfferAvailable===true;
   if(data.settings)applyStoreSettings(data.settings);
+  typePages=Array.isArray(data.typePages)?data.typePages:[];
   tracks=Array.isArray(data.beats)?data.beats.filter(track=>track.status==='Published'&&!track.demo):[];
   catalogStatus=tracks.length?'ready':'empty';
   removeUnavailableCartItems();

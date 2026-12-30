@@ -1,4 +1,4 @@
-import {beatPath,publicCollections,published,searchCard,renderPublicPage} from './store-seo.ts';
+import {beatPath,typeCollections,relatedIds,publicCollections,published,searchCard,renderPublicPage} from './store-seo.ts';
 import type { CartService } from './cart-reminders.ts';
 import type { Hono } from 'hono';
 import type { Bindings } from './app.ts';
@@ -29,7 +29,9 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
     const beats=await publicationRepository(c.env,d).catalog();
     const paths=new Set(['','?page=licenses','?page=faqs','?page=blog','?page=contacts','?page=privacy','?page=terms']);
     for(const path of publicCollections)paths.add(path.slice(1));
-    for(const track of published(beats))paths.add(beatPath(track).slice(1));
+    const tracks=published(beats);
+    for(const collection of typeCollections(tracks))paths.add(collection.path.slice(1));
+    for(const track of tracks)paths.add(beatPath(track).slice(1));
     const urls=Array.from(paths,path=>'  <url><loc>'+storefrontOrigin+'/'+path+'</loc></url>');
     c.header('Content-Type','application/xml; charset=utf-8');
     c.header('Cache-Control','public, max-age=0, s-maxage=60');
@@ -43,8 +45,9 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
       dashboardConfigured(env,d)?dashboardRepository(env,d).settings():null,
       welcomeAvailable?.()
     ]);
-    const beats=published(rows).map(track=>({...track,seo:searchCard(track)}));
-    return {beats,settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',
+    const catalogTracks=published(rows);
+    const beats=catalogTracks.map(track=>({...track,seo:searchCard(track),relatedIds:relatedIds(track,catalogTracks)}));
+    return {beats,typePages:typeCollections(catalogTracks),settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',
       checkoutAvailable:false,...(welcome?{welcomeOfferAvailable:true}:{})};
   }
   app.on('GET',[...publicCollections,'/beats/:slug'],async c=>{

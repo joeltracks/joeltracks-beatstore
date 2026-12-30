@@ -34,6 +34,23 @@ let seenEvents = read('seen-events',{offers:[],payments:[]});
 let pendingSellerRefresh = false;
 hydrateLicenses(read('license-settings',{}));
 let tracks = [];
+let typePages=[];
+const activeTypePage=()=>typePages.find(item=>item.path===location.pathname);
+function typeTracks(collection){
+  return tracks.filter(track=>collection.ids.includes(track.id)&&track.status==='Published');
+}
+function typeLinks(list){
+  if(!list.length)return '';
+  return '<nav class="type-links" aria-label="Browse type beats"><h2>Explore type beats</h2><div>'+
+    list.map(item=>'<a class="text-link" data-type-page href="'+escapeHTML(item.path)+'">'+escapeHTML(item.heading)+icon('arrow',16)+'</a>').join('')+'</div></nav>';
+}
+function showTypePage(){
+  const collection=activeTypePage();
+  if(!collection)return nav(empty('Collection unavailable','Browse the beat library for more instrumentals.','<a href="#store">Browse beats</a>'));
+  const list=typeTracks(collection);
+  const similar=typePages.filter(item=>item!==collection&&item.ids.some(id=>collection.ids.includes(id)));
+  nav(page(escapeHTML(collection.heading),escapeHTML(collection.description),trackList(list)+typeLinks(similar)));
+}
 let sourceURL = '';
 let activeTrack = '';
 let playSequence = 0;
@@ -66,9 +83,10 @@ function setCollectionURL(name){
 function updateSearchHead(current){
   const track=current.startsWith('beat-')?beat(current.slice(5)):null;
   if(current.startsWith('beat-')&&!track&&catalogStatus==='loading')return;
+  const collection=current==='type-beats'?activeTypePage():null;
   const section=current==='store'?collectionName():null;
   const label=publicPageTitles.get(current);
-  const path=track?.seo?.path||(track?'/?beat='+track.id:section?collectionPaths.get(section):current==='store'?'/':label?'/?page='+current:null);
+  const path=collection?.path||track?.seo?.path||(track?'/?beat='+track.id:section?collectionPaths.get(section):current==='store'?'/':label?'/?page='+current:null);
   if(track?.seo&&!location.search.includes('paymentReference')&&location.pathname!=='/access'&&
       (location.hash||location.pathname!==path))history.replaceState(history.state,'',path);
   if(path!==initialPath)document.getElementById('page-schema')?.remove();
@@ -84,8 +102,8 @@ function updateSearchHead(current){
     document.head.append(canonical);
   }
   canonical.href=storefrontBase+path;
-  document.title=track?.seo?.title||(label?label+' | Joel Tracks':section?(section==='All beats'?'Beats':section)+' for Sale | Joel Tracks':storeTitle);
-  const summary=track?.seo?.description||(section&&initialPath===path?initialDescription:section?'Listen to '+section+' by Joel Tracks. Preview full beats and compare licenses.':label?label+' from Joel Tracks.':'Browse and preview R&B, Afro and Trap beats from Joel Tracks.');
+  document.title=collection?.title||track?.seo?.title||(label?label+' | Joel Tracks':section?(section==='All beats'?'Beats':section)+' for Sale | Joel Tracks':storeTitle);
+  const summary=collection?.description||track?.seo?.description||(section&&initialPath===path?initialDescription:section?'Listen to '+section+' by Joel Tracks. Preview full beats and compare licenses.':label?label+' from Joel Tracks.':'Browse and preview R&B, Afro and Trap beats from Joel Tracks.');
   const image=track?.artworkUrl?new URL(track.artworkUrl,location.origin).href:storefrontBase+'/assets/branding/cut-angle/social-card.jpg';
   for(const [key,value] of Object.entries({description:summary,'og:title':document.title,'og:description':summary,'og:url':canonical.href,'og:image':image,'twitter:image':image,'og:image:alt':track?'Cover artwork for '+track.title:'Joel Tracks'})){
     const meta=document.querySelector('meta[name="'+key+'"],meta[property="'+key+'"]');
@@ -94,6 +112,7 @@ function updateSearchHead(current){
 }
 const route = () => {
   const path=location.hash.slice(1);
+  if(!path&&activeTypePage())return 'type-beats';
   if(!path&&location.pathname.startsWith('/beats/'))return 'beat-'+expandBeatId(location.pathname.slice(-22));
   if(!path&&location.pathname==='/'){
     const params=new URLSearchParams(location.search);
@@ -222,7 +241,8 @@ function renderRoute(change=false) {
   const current=route();
   if(!studioHost)updateSearchHead(current);
   renderHeader();
-  if (current==='favorites') showFavorites();
+  if(current==='type-beats')showTypePage();
+  else if (current==='favorites') showFavorites();
   else if(current==='cart-link')showCartLink();
   else if (current==='cart') showCart();
   else if (current==='checkout') showCheckout();
@@ -260,8 +280,8 @@ function empty(title, detail, action='') {
 function matchingTracks() {
   let list=tracks.filter(item=>item.status==='Published');
   return list.filter(track=>{
-    const terms=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const haystack=[track.title,track.genre,...track.tags].join(' ').toLowerCase();
+    const terms=query.toLowerCase().replace(/\btype[ -]?beats?\b/g,' ').trim().split(/\s+/).filter(Boolean);
+    const haystack=[track.title,track.genre,...track.tags,track.seo?.style].join(' ').toLowerCase();
     return (genre==='All beats'||track.genre===genre) && (!tag||track.tags.includes(tag)) && terms.every(term=>haystack.includes(term));
   }).sort((a,b)=> sorting==='title'?a.title.localeCompare(b.title):sorting==='bpm'?a.bpm-b.bpm:b.created-a.created);
 }
@@ -658,6 +678,14 @@ function addCustom(id){
   announce('Agreed demo offer added to cart.');
   if(!exists)requestAnimationFrame(()=>document.dispatchEvent(new CustomEvent('jt:cart-add',{detail:cartOrigin})));
 }
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[data-type-page]');
+  if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+  if(!typePages.some(item=>item.path===link.pathname))return;
+  event.preventDefault();
+  history.pushState(null,'',link.pathname);
+  renderRoute(true);
+});
 document.addEventListener('click',event=>{
   const button=event.target.closest('[data-action]');
   if(!button)return;
