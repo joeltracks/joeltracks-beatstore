@@ -32,12 +32,22 @@ export function cleanPublicURL(url:URL){
   const image=media.test(url.pathname)&&url.pathname.endsWith('/artwork');
   if(!image&&!pages.test(url.pathname))return;
   const clean=new URL(url.href);
-  for(const key of new Set(url.searchParams.keys())){
+  // Vercel appends rewrite captures to the internal query even on clean links.
+  // Never redirect solely because of routing metadata.
+  const internal=image?'path':url.pathname.startsWith('/beats/')?'slug':'';
+  if(internal)clean.searchParams.delete(internal);
+  if(image)clean.searchParams.delete('path[]');
+  // Redirect only explicit cache-busters. Unknown provider parameters must
+  // never produce a redirect back to the exact same public URL.
+  if(![...clean.searchParams.keys()].some(key=>/^(v|cb|cachebust|cachebuster|random|nocache|_t|_)$/i.test(key))&&
+     !(image&&clean.searchParams.getAll('size').length>1))return;
+  const original=clean.href;
+  for(const key of new Set(clean.searchParams.keys())){
     if(image?key==='size'&&url.searchParams.get('size')==='160':/^(utm_[a-z_]+|gclid|fbclid|msclkid|ttclid|ref|source|paymentReference|reference|trxref)$/i.test(key))continue;
     clean.searchParams.delete(key);
   }
   if(image&&clean.searchParams.has('size'))clean.search='?size=160';
-  if(clean.href!==url.href)return clean.href;
+  if(clean.href!==original)return clean.href;
 }
 
 export function databasePulse(url:string,key:string):Pulse{

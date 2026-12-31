@@ -13,6 +13,9 @@ test('canonicalizes public cache noise while preserving attribution and image va
   assert.equal(clean('/beats/taste?v=1&utm_source=artist&fbclid=a'),host+'/beats/taste?utm_source=artist&fbclid=a');
   assert.equal(clean(artwork+'?size=160&v=x'),host+artwork+'?size=160');
   assert.equal(clean(artwork+'?size=160&size=999'),host+artwork+'?size=160');
+  assert.equal(clean('/beats/taste?slug=taste'),undefined);
+  assert.equal(clean(artwork+'?size=160&path=media/a/b/artwork'),undefined);
+  assert.equal(clean(artwork+'?path[]=media&size=160'),undefined);
   assert.equal(clean('/trap-beats?v=1'),host+'/trap-beats');
   for(const path of ['/beats?utm_source=x','/?beat=abc','/app.js?v=1','/access?token=x','/api/payment-attempts/callback?reference=abc','/api/access/order?x=a','/api/media/a/b/preview?x=2'])assert.equal(clean(path),undefined);
  }
