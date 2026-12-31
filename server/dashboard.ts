@@ -8,6 +8,7 @@ export type SearchDemandGenre=typeof searchDemandGenres[number];
 export type SearchDemandEvent={id:string;kind:'search'|'tag';term:string;genre:SearchDemandGenre;noResults:boolean;played?:boolean};
 export type PreviewListeningEvent={id:string;beatId:string;reached30:boolean;completed:boolean;depth?:number;skip?:boolean};
 export interface DashboardRepository{
+  security?(hash:string):Promise<unknown>;
   capacity?(hash:string):Promise<unknown>;
   seoCatalog?():Promise<unknown[]>;
   saveSeo?(hash:string,id:string,data:import('./store-seo.ts').SearchOverrides):Promise<unknown>;
@@ -53,6 +54,7 @@ export function createDashboardRepository(url:string,key:string):DashboardReposi
     seen:(hash,kind)=>rpc('jt_dashboard_seen',{p_hash:hash,p_kind:kind}),
     event:(id,beatId,kind)=>rpc('jt_record_beat_activity',{p_id:id,p_beat:beatId,p_kind:kind}),
     recordSearchDemand:event=>rpc(event.played===undefined?'jt_record_search_demand':'jt_record_search_outcome',{p_played:event.played,p_id:event.id,p_kind:event.kind,p_term:event.term,p_genre:event.genre,p_no_results:event.noResults}),
+    security:hash=>rpc('jt_seller_security',{p_hash:hash}),
     capacity:hash=>rpc('jt_seller_capacity',{p_hash:hash}),
     seoCatalog:()=>rpc('jt_search_catalog',{}),
     saveSeo:(hash,id,data)=>rpc('jt_save_beat_seo',{p_hash:hash,p_id:id,p_title:data.title,p_description:data.description,p_slug:data.slug,p_version:data.version}),

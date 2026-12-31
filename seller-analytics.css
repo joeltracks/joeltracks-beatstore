@@ -124,3 +124,21 @@ seller-capacity {display:grid;gap:1rem;min-width:0}
 .usage-meter[data-level="High"] progress {accent-color:#ffab69}
 .usage-meter[data-level="Critical"] progress {accent-color:#ff8383}
 seller-capacity nav {display:flex;flex-wrap:wrap;gap:1rem}
+
+seller-security {display:grid;gap:var(--space-4);min-width:0}
+seller-security .panel {display:grid;align-content:start;gap:var(--space-3);min-width:0}
+seller-security h2,seller-security p {margin:0}
+seller-security p,seller-security small {color:var(--color-text-muted)}
+.security-row {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.security-row [role=group] {display:flex;gap:.25rem}
+.security-row button.btn {min-height:44px;padding:.5rem .75rem}
+.security-row button[aria-pressed=true] {background:var(--color-primary);color:var(--color-primary-foreground)}
+.security-total {font-size:var(--text-h1);line-height:1.1}
+.security-bars {display:flex;height:9rem;align-items:stretch;border-bottom:1px solid var(--color-border)}
+.security-bars button {display:flex;align-items:end;flex:1;min-width:0;padding:0 1px;background:none;border:none;cursor:pointer}
+.security-bars button:after {content:"";width:100%;height:max(2px,var(--bar));background:var(--color-primary);border-radius:4px 4px 0 0;opacity:.68;transform-origin:bottom}
+.security-bars button:is(:hover,:focus-visible):after {opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  .security-bars button:after {animation:jt-security-rise .28s ease-out}
+  @keyframes jt-security-rise {from{transform:scaleY(.05)}}
+}

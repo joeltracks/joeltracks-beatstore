@@ -37,6 +37,11 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
   if(!track)throw new UploadError('Choose a published beat.');
   return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days,beatPath(track));
  })));
+ app.get('/api/seller/security',c=>guard(c,async hash=>handled(c,async()=>{
+  const db=dashboardRepository(c.env,d);
+  if(!db.security)throw new UploadError('Security report unavailable.',503);
+  return db.security(hash);
+ })));
  app.get('/api/seller/capacity',c=>guard(c,async hash=>handled(c,async()=>{
   const db=dashboardRepository(c.env,d);
   if(!db.capacity)throw new UploadError('Usage unavailable.',503);

@@ -245,3 +245,10 @@ test('Supabase recovery uses the owner address, the verified user session for up
   assert.equal(await recovery.update(tokens,newCredentials.password),true);
   assert.deepEqual(hits,['POST admin/generate_link','POST verify','GET user','PUT user','POST logout']);
 });
+
+test('Security report requires a verified seller session',async()=>{
+  const f=fixture();
+  assert.equal((await f.app.fetch(request('security',undefined,''),env)).status,401);
+  const pre=await login(f);
+  assert.equal((await f.app.fetch(request('security',undefined,pre),env)).status,403);
+});

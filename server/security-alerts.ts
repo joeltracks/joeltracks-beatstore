@@ -1,6 +1,11 @@
 import { reportError } from './report-error.ts';
 
 export const securityMessages = {
+  budget_watch: 'Store usage reached 70%',
+  budget_high: 'Store usage reached 85%',
+  budget_critical: 'Store usage reached 95%',
+  metrics_unavailable: 'Protection metrics unavailable',
+  store_rate_limit: 'Store request limit reached',
   seller_limit: 'Seller sign-in or recovery limit reached',
   checkout_limit: 'Checkout request limit reached',
   coupon_limit: 'Welcome coupon request limit reached',

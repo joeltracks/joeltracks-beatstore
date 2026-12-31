@@ -1,3 +1,4 @@
+import { databasePulse, protectStore } from '../server/store-protection.ts';
 import { thumbnail } from '../server/thumbnail.ts';
 import { readFile } from 'node:fs/promises';
 import { monitorApi } from '../server/monitoring.ts';
@@ -20,7 +21,10 @@ const env: Bindings = {
   R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
   R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY
 };
-const handler = createStagingHandler(process.env) ?? createProductionHandler(process.env, env);
+const production = createProductionHandler(process.env, env);
+const handler = createStagingHandler(process.env) ?? (production
+  ? protectStore(production, databasePulse(env.SUPABASE_URL!, env.SUPABASE_SECRET_KEY!))
+  : undefined);
 export default {
   fetch(request: Request) {
     return monitorApi(async () => {
