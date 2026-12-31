@@ -51,12 +51,9 @@ function setCookiePanelOpen(open) {
 
 function syncCookieNotice() {
   const choice = getCookieChoice();
-  const hide = Boolean(choice && !settingsTrigger);
-  const focusWillHide = hide && !cookieNotice.hidden && cookieNotice.contains(document.activeElement);
-  cookieNotice.hidden = hide;
-  if (hide) setCookiePanelOpen(false);
-  if (focusWillHide) document.getElementById('main')?.focus({ preventScroll: true });
-  cookieNotice.inert = hide;
+  // Keep the launcher available even after a choice, without reopening the panel.
+  cookieNotice.hidden = false;
+  cookieNotice.inert = false;
   measureCookieNotice();
   if (choice !== lastCookieChoice) {
     lastCookieChoice = choice;
@@ -71,7 +68,7 @@ function restoreCookieFocus() {
   setCookiePanelOpen(false);
   syncCookieNotice();
   if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-  else if (trigger || (focusedInNotice && cookieNotice.hidden)) {
+  else if (trigger) {
     document.getElementById('main')?.focus({ preventScroll: true });
   }
   else if (focusedInNotice) cookieToggle.focus({ preventScroll: true });
@@ -114,7 +111,7 @@ else window.addEventListener('resize', measureCookieNotice);
 
 cookieToggle.addEventListener('click', () => {
   if (cookieNotice.dataset.open === 'true') restoreCookieFocus();
-  else setCookiePanelOpen(true);
+  else openCookieSettings(cookieToggle);
 });
 function openCookieSettings(trigger, showPolicy = false) {
   settingsTrigger = trigger;

@@ -14,7 +14,7 @@
   position: fixed;
   z-index: 10;
   inset: auto var(--cookie-edge) var(--cookie-bottom) auto;
-  width: min(460px, calc(100% - var(--cookie-edge) - var(--cookie-edge)));
+  width: 48px;
   color: var(--color-text);
   transition: opacity var(--cookie-close-duration) var(--cookie-ease);
   transition: opacity var(--cookie-close-duration) var(--cookie-ease), display var(--cookie-close-duration) allow-discrete;
@@ -27,23 +27,22 @@ body[data-view="studio"] #cookie-consent { display: none; transition: none; }
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px #0006;
 }
-#cookie-consent h2 { margin: 0; overflow: hidden; }
+#cookie-consent h2 { margin: 0; border-radius: 50%; border: 0; }
 #cookie-consent .cookie-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: 48px;
-  width: 100%;
-  padding: var(--space-2) var(--space-4);
-  border: 0;
-  background: transparent;
-  color: var(--color-heading);
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  text-align: start;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--cookie-border);
+  background: var(--cookie-surface);
+  color: var(--color-primary);
   cursor: pointer;
+}
+#cookie-consent[data-open="true"] .cookie-toggle {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
 }
 #cookie-consent .cookie-toggle:focus-visible { outline-offset: -3px; }
 .cookie-panel-content { padding: var(--space-4); display: grid; gap: var(--space-3); }
@@ -60,13 +59,14 @@ body[data-view="studio"] #cookie-consent { display: none; transition: none; }
   color: var(--color-heading);
 }
 @media (hover: hover) {
-  #cookie-consent .cookie-toggle:hover,
+  #cookie-consent[data-open="false"] .cookie-toggle:hover,
   #cookie-consent .cookie-actions button:hover { background: var(--cookie-hover); }
 }
 /* Bottom-anchored dropdown. Keeping it out of flow leaves the trigger and page spacing still. */
 .cookie-settings-panel {
   position: absolute;
-  inset: auto 0 calc(100% + var(--space-2)) 0;
+  inset: auto 0 calc(100% + var(--space-2)) auto;
+  width: min(460px, calc(100vw - var(--cookie-edge) - var(--cookie-edge)));
   max-height: calc(100dvh - var(--cookie-bottom) - var(--cookie-notice-height, 50px) - var(--space-2) - max(var(--space-3), env(safe-area-inset-top)));
   overflow: auto;
   overscroll-behavior: contain;
@@ -93,15 +93,12 @@ body[data-view="studio"] #cookie-consent { display: none; transition: none; }
     opacity: 0;
   }
 }
-.cookie-chevron {
-  display: inline-flex;
-  color: var(--color-primary);
-  transform: scaleY(1);
+.cookie-glyph {
   transition: transform var(--cookie-open-duration) var(--cookie-ease);
 }
-#cookie-consent[data-open="true"] .cookie-chevron { transform: scaleY(-1); }
+#cookie-consent[data-open="true"] .cookie-glyph { transform: rotate(-18deg); }
 @media (prefers-reduced-motion: reduce) {
-  #cookie-consent, .cookie-settings-panel, .cookie-chevron {
+  #cookie-consent, .cookie-settings-panel, .cookie-glyph {
     transition: none !important;
   }
 }
