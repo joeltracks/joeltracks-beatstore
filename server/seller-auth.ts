@@ -11,8 +11,34 @@ export interface SellerAuth {
   logout(tokens:SellerTokens):Promise<void>;
 }
 export class SellerAuthError extends Error {}
+export class RecoveryRejected extends SellerAuthError {}
+
+export function sellerClient(url:string,key:string) {
+  return createClient(url,key,{
+    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+    global:{fetch:(input,init)=>{
+      const headers=new Headers(init?.headers);
+      // Keep the project key in apikey. Only a real session JWT belongs in Authorization.
+      if(key.startsWith('sb_publishable_') && headers.get('authorization')==='Bearer '+key)
+        headers.delete('authorization');
+      return fetch(input,{...init,headers,signal:AbortSignal.timeout(10000)});
+    }}
+  });
+}
+
+export function sellerProviderFailure(operation:'login'|'recovery',error:unknown){
+  const {status,code}=(error??{}) as {status?:number;code?:string};
+  const limited=status===429||code==='over_request_rate_limit';
+  // No provider messages, headers, tokens or buyer/seller identifiers in runtime logs.
+  console.warn(JSON.stringify({event:'seller_auth_unavailable',operation,
+    status:Number.isInteger(status)?status:0,
+    reason:limited?'rate_limit':code && ['bad_jwt','unexpected_failure','captcha_failed','request_timeout','email_provider_disabled','user_banned'].includes(code)?code:'unknown'}));
+  return limited
+    ? {error:'Too many verification attempts. Wait a few minutes and try again.',status:429 as const}
+    : {error:'Seller verification is temporarily unavailable. Please retry shortly.',status:503 as const};
+}
 export function createSellerAuth(url:string,key:string):SellerAuth {
-  const client=()=>createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}});
+  const client=()=>sellerClient(url,key);
   async function restored(tokens:SellerTokens) {
     const api=client();
     const {data,error}=await api.auth.setSession({access_token:tokens.accessToken,refresh_token:tokens.refreshToken});
@@ -33,7 +59,14 @@ export function createSellerAuth(url:string,key:string):SellerAuth {
       factors:(user.factors||[]).filter(f=>f.factor_type==='totp').map(f=>({id:f.id,verified:f.status==='verified'}))};
   }
   return {
-    async login(password){const api=client();const {data,error}=await api.auth.signInWithPassword({email:sellerEmail,password});if(error||!data.session)throw new SellerAuthError('Sign-in failed. Check your password.');return state(api,data.session);},
+    async login(password){
+      const api=client();
+      const {data,error}=await api.auth.signInWithPassword({email:sellerEmail,password});
+      if(error?.code==='invalid_credentials')throw new SellerAuthError('Sign-in failed. Check your password.');
+      if(error||!data.session)throw error??new Error('Missing sign-in session');
+      try{return await state(api,data.session);}
+      catch{throw new Error('Could not verify seller session');}
+    },
     async inspect(tokens){const {api,session}=await restored(tokens);return state(api,session,tokens.factorId);},
     async enroll(tokens){
       const {api,session}=await restored(tokens);const current=await state(api,session,tokens.factorId);

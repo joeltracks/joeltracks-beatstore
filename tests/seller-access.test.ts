@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, type Bindings } from '../server/app.ts';
-import { sellerEmail, SellerAuthError, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerSession } from '../server/seller-auth.ts';
+import { sellerEmail, SellerAuthError, RecoveryRejected, createSellerAuth, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerSession } from '../server/seller-auth.ts';
 import { createSellerRecovery } from '../server/seller-recovery.ts';
 import { hash, randomToken, seal, unseal } from '../server/security.ts';
 const env:Bindings={APP_ORIGIN:'https://store.example',SELLER_SESSION_SECRET:'test-only-seller-encryption-key-'.repeat(2)};
@@ -100,7 +100,7 @@ test('malformed JSON shapes cannot trigger login or MFA work',async()=>{
   }
 });
 
-function resetFixture() {
+function resetFixture(beforeExchange=()=>{}) {
   const db = new Store(), auth = new Auth();
   auth.verified = true;
   let emailCode = '', consumed = false, password = '', sent = 0;
@@ -114,7 +114,8 @@ function resetFixture() {
       return 'fake-message';
     },
     async exchange(token) {
-      if (consumed || token !== 'sensitive-supabase-token') throw new Error('expired');
+      beforeExchange();
+      if (consumed || token !== 'sensitive-supabase-token') throw new RecoveryRejected('expired');
       consumed = true;
       return auth.state().tokens;
     },
@@ -204,12 +205,30 @@ test('cross-origin, unconfigured, and throttled recovery requests send no extra 
   assert.equal(f.password,'');
 });
 
+test('provider errors preserve the recovery challenge and do not blame the password',async()=>{
+  let failure=503;
+  const fail=()=>{if(failure)throw Object.assign(new Error('sensitive'),{status:failure});};
+  const f=resetFixture(fail),proof=await f.start();
+  f.auth.login=async()=>{fail();return f.auth.state();};
+  for(failure of [503,429]){
+    for(const response of [await f.post('check',{code:f.code},proof),
+      await f.app.fetch(request('login',{password:'correct-password'}),env)]){
+      assert.equal(response.status,failure);
+      assert.doesNotMatch(await response.text(),/expired|password|sensitive/i);
+      assert.equal(response.headers.get('set-cookie'),null);
+      assert.match(response.headers.get('cache-control')||'',/no-store/);
+    }
+  }
+  failure=0;
+  assert.equal((await f.post('check',{code:f.code},proof)).status,200);
+});
+
 test('Supabase recovery uses the owner address, the verified user session for updates and global sign-out',async context=>{
   const base='https://recovery.example.test';
   const user={id:crypto.randomUUID(),email:sellerEmail,role:'authenticated',email_confirmed_at:new Date().toISOString()};
-  const pub=randomToken(),secret=randomToken(),token=randomToken();
+  const pub='sb_publishable_'+randomToken(),secret=randomToken(),token=randomToken();
   const b64=(v:object)=>Buffer.from(JSON.stringify(v)).toString('base64url');
-  const access=[b64({alg:'HS256',typ:'JWT'}),b64({sub:user.id,aal:'aal2',exp:Math.floor(Date.now()/1000)+3600}),b64({fixture:true})].join('.');
+  const access=[b64({alg:'HS256',typ:'JWT'}),b64({sub:user.id,role:'authenticated',session_id:crypto.randomUUID(),aal:'aal1',exp:Math.floor(Date.now()/1000)+3600}),b64({fixture:true})].join('.');
   const hits:string[]=[];
   context.mock.method(globalThis,'fetch',async(input: RequestInfo | URL,init?:RequestInit)=>{
     const req=new Request(input,init),url=new URL(req.url);
@@ -223,10 +242,13 @@ test('Supabase recovery uses the owner address, the verified user session for up
       assert.equal(body.type,'recovery');
       return Response.json({...user,hashed_token:token,verification_type:'recovery'});
     }
-    if(path==='verify'){
+    if(path==='token'||path==='verify'){
+      if(req.headers.has('authorization'))return Response.json({message:'Invalid JWT'},{status:401});
       const body=await req.json();
-      assert.equal(body.token_hash,token);
-      assert.equal(body.type,'recovery');
+      if(path==='verify'){
+        assert.equal(body.token_hash,token);
+        assert.equal(body.type,'recovery');
+      }else assert.equal(body.email,sellerEmail);
       return Response.json({access_token:access,refresh_token:randomToken(),expires_in:3600,token_type:'bearer',user});
     }
     assert.equal(req.headers.get('authorization'),'Bearer '+access);
@@ -244,6 +266,9 @@ test('Supabase recovery uses the owner address, the verified user session for up
   const tokens=await recovery.exchange(issued.tokenHash);
   assert.equal(await recovery.update(tokens,newCredentials.password),true);
   assert.deepEqual(hits,['POST admin/generate_link','POST verify','GET user','PUT user','POST logout']);
+  const signed=await createSellerAuth(base,pub).login('test-password');
+  assert.equal(signed.identity.id,user.id);
+  assert.deepEqual(hits.slice(-2),['POST token','GET user']);
 });
 
 test('Security report requires a verified seller session',async()=>{

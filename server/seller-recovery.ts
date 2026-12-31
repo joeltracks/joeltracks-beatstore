@@ -1,9 +1,8 @@
 import type { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { createClient } from '@supabase/supabase-js';
 import type { Bindings } from './app.ts';
 import type { TransactionalEmail } from './resend.ts';
-import { sellerEmail, SellerAuthError, type SellerAuth, type SellerRepository, type SellerTokens } from './seller-auth.ts';
+import { sellerEmail, SellerAuthError, RecoveryRejected, sellerClient, sellerProviderFailure, type SellerAuth, type SellerRepository, type SellerTokens } from './seller-auth.ts';
 import { hash, randomToken, seal, unseal, validToken } from './security.ts';
 
 export interface SellerRecovery {
@@ -14,10 +13,7 @@ export interface SellerRecovery {
 }
 
 export function createSellerRecovery(url: string, publicKey: string, secret: string, send: SellerRecovery['send']): SellerRecovery {
-  const client = (key: string) => createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(10000) }) }
-  });
+  const client = (key: string) => sellerClient(url, key);
   return {
     send,
     async issue() {
@@ -28,7 +24,8 @@ export function createSellerRecovery(url: string, publicKey: string, secret: str
     },
     async exchange(tokenHash) {
       const { data, error } = await client(publicKey).auth.verifyOtp({ type: 'recovery', token_hash: tokenHash });
-      if (error || !data.session) throw new SellerAuthError('Invalid recovery code.');
+      if (error?.code === 'otp_expired') throw new RecoveryRejected('Recovery code unavailable.');
+      if (error || !data.session) throw error ?? new Error('Missing recovery session');
       return { accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
     },
     async update(tokens, password) {
@@ -90,7 +87,8 @@ export function registerRecovery(app: Hono<{ Bindings: Bindings }>, recovery: Se
     if (!recovery) return c.json({ error: unavailable }, 503);
     const proof = getCookie(c, cookie);
     const code = (await c.req.json())?.code;
-    if (!proof || proof.length > 2048 || !proof.includes('.')) return c.json({ error: expired }, 401);
+    if (!proof || proof.length > 2048 || !proof.includes('.'))
+      return c.json({ error: 'Request a new code and enter it in the same browser on this device.' }, 401);
     if (typeof code !== 'string' || !/^\d{8}$/.test(code)) return c.json({ error: 'Enter the eight-digit email code.' }, 400);
     const { auth, repo } = services(c.env);
     if (!await repo.rate('seller-recovery-check', 10, 600))
@@ -99,8 +97,14 @@ export function registerRecovery(app: Hono<{ Bindings: Bindings }>, recovery: Se
     const challenge = await unseal(secret + ':reset:' + code, proof).catch(() => null);
     if (!challenge) return c.json({ error: 'Check the email code and use the browser that requested it.' }, 400);
     if (challenge.expires <= Date.now()) return c.json({ error: expired }, 401);
-    const tokens = await recovery.exchange(challenge.tokenHash).catch(() => null);
-    if (!tokens) return c.json({ error: expired }, 401);
+    let tokens: SellerTokens;
+    try { tokens = await recovery.exchange(challenge.tokenHash); }
+    catch (error) {
+      if (error instanceof RecoveryRejected)
+        return c.json({ error: 'This code expired or was already used. Request a new code.' }, 401);
+      const failure = sellerProviderFailure('recovery', error);
+      return c.json({error: failure.error}, failure.status);
+    }
     const token = randomToken();
     let created = false;
     try {

@@ -2,7 +2,7 @@ import type { Hono, Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { recoveryStage, registerRecovery, type SellerRecovery } from './seller-recovery.ts';
 import type { Bindings } from './app.ts';
-import { createSellerAuth, createSellerRepository, SellerAuthError, sellerEmail, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerTokens } from './seller-auth.ts';
+import { createSellerAuth, createSellerRepository, SellerAuthError, sellerEmail, sellerProviderFailure, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerTokens } from './seller-auth.ts';
 import { registerUploadRoutes, type UploadDependencies } from './upload-routes.ts';
 import { registerSellerPublicationRoutes } from './publication-routes.ts';
 import type { PublicationDependencies } from './publications.ts';
@@ -64,7 +64,11 @@ export function registerSellerRoutes(app:Hono<{Bindings:Bindings}>,d:SellerDepen
     const {auth,repo}=services(c.env,d);
     if(!await repo.rate('seller-login',20,900))return c.json({error:'Too many sign-in attempts. Try again in 15 minutes.'},429);
     let s:SellerAuthState;
-    try{s=await auth.login(password);}catch{return c.json({error:'Sign-in failed. Check your password.'},401);}
+    try{s=await auth.login(password);}catch(error){
+      if(error instanceof SellerAuthError)return c.json({error:'Sign-in failed. Check your password.'},401);
+      const failure=sellerProviderFailure('login',error);
+      return c.json({error:failure.error},failure.status);
+    }
     if(!owner(s)){await auth.logout(s.tokens).catch(()=>{});return c.json({error:'Sign-in failed.'},401);}
     const token=randomToken();
     // Password login never opens the dashboard, even if a provider returns an elevated claim.
