@@ -21,11 +21,21 @@ function fixture(offerMail?:(message:TransactionalEmail)=>Promise<string>){
  const demand:unknown[][]=[];
  db.recordSearchDemand=async event=>{demand.push([event]);};
  db.searchDemand=async (...args)=>{demand.push(args);return sampleDemand;};
+ db.capacity=async h=>{assert.equal(h,ownerHash);return {queued:1};};
  db.previewListening=async event=>{demand.push([event]);};
  db.beatTrends=async (...args)=>{demand.push(args);return {rows:[]};};
  return {app:createApp({offerMail,sellerAuth:auth,sellerRepository:sessions,dashboardRepository:db}),writes,demand,setMfa:(v:boolean)=>mfa=v};
 }
 const request=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
+test('usage requires the seller session and MFA and never caches private data',async()=>{
+ const f=fixture(),path='/api/seller/capacity';
+ assert.equal((await f.app.fetch(request(path,undefined,''),env)).status,401);
+ f.setMfa(false);assert.equal((await f.app.fetch(request(path),env)).status,403);
+ f.setMfa(true);
+ const response=await f.app.fetch(request(path),env);
+ assert.match(response.headers.get('Cache-Control')!,/no-store/);
+ assert.deepEqual(await response.json(),{queued:1});
+});
 test('restored management requires owner MFA and same-origin writes',async()=>{
  const f=fixture();assert.equal((await f.app.fetch(request('/api/seller/dashboard',undefined,''),env)).status,401);
  f.setMfa(false);assert.equal((await f.app.fetch(request('/api/seller/dashboard'),env)).status,403);f.setMfa(true);

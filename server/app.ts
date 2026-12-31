@@ -28,6 +28,7 @@ export interface Bindings {
   STORE_ORIGIN?: string;
   STUDIO_ORIGIN?: string;
   VERCEL_HOSTED?: boolean;
+  thumbnail?:(media:import('./publications.ts').PublicMedia,url:string)=>Promise<Uint8Array<ArrayBuffer>|undefined>;
   storefrontTemplate?: () => Promise<string>;
   GSC_SERVICE_ACCOUNT_JSON?: string;
   SUPABASE_URL?: string;

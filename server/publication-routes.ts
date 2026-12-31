@@ -39,12 +39,26 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
       ...urls,'</urlset>',''].join('\n'));
   });
   // Use the same public payload for HTML and the catalog API. Never serialize request or session data.
-  async function catalog(env:Bindings){
-    const [rows,settings,welcome]=await Promise.all([
-      publicationConfigured(env,d)?publicationRepository(env,d).catalog():[],
-      dashboardConfigured(env,d)?dashboardRepository(env,d).settings():null,
-      welcomeAvailable?.()
+  // One anonymous snapshot per warm handler. Revalidate against the database on
+  // every read, including after writes from another instance or scheduled releases.
+  let cached:{url:string;revision:string;rows:unknown[];settings:unknown}|undefined;
+  async function publicData(env:Bindings){
+    const db=publicationConfigured(env,d)?publicationRepository(env,d):null;
+    if(env.VERCEL_HOSTED&&db?.changed&&!d.dashboardRepository&&env.SUPABASE_URL){
+      const url=env.SUPABASE_URL;
+      const prior=cached?.url===url?cached:undefined;
+      const fresh=await db.changed(prior?.revision??null);
+      if(fresh)return cached={url,...fresh};
+      if(prior)return prior;
+    }
+    const [rows,settings]=await Promise.all([
+      db?.catalog()??[],
+      dashboardConfigured(env,d)?dashboardRepository(env,d).settings():null
     ]);
+    return {rows,settings};
+  }
+  async function catalog(env:Bindings){
+    const [{rows,settings},welcome]=await Promise.all([publicData(env),welcomeAvailable?.()]);
     const catalogTracks=published(rows);
     const beats=catalogTracks.map(track=>({...track,seo:searchCard(track),relatedIds:relatedIds(track,catalogTracks)}));
     return {beats,typePages:typeCollections(catalogTracks),settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',
@@ -103,7 +117,16 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
       return c.newResponse(null,200);
     }
     if(!storageConfigured(c.env,d))return c.json({error:'Preview storage is temporarily unavailable.'},503);
-    return c.redirect(await publicationStorage(c.env,d).sign(media),302);
+    const url=await publicationStorage(c.env,d).sign(media);
+    if(kind==='artwork'&&c.req.query('size')==='160'&&c.env.thumbnail){
+      const image=await c.env.thumbnail(media,url).catch(()=>undefined);
+      if(image){
+        c.header('Cache-Control','public, max-age=300, s-maxage=3600');
+        c.header('Content-Type','image/webp');
+        return c.body(image);
+      }
+    }
+    return c.redirect(url,302);
   });
 }
 export function registerSellerPublicationRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:PublicationDependencies){

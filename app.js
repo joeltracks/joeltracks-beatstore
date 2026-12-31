@@ -204,7 +204,9 @@ function artURL(track) {
   return escapeHTML(thumbnails.get(artwork) || track.artworkUrl || '/assets/branding/cut-angle/favicon.svg');
 }
 function cover(track, large=false) {
-  return '<img class="cover'+(large?' large':'')+'" src="'+artURL(track)+'" alt="" width="'+(large?53:40)+'" height="'+(large?53:40)+'">';
+  const src=artURL(track);
+  const small=/^\/api\/media\/[a-f0-9-]+\/[a-f0-9-]+\/artwork$/.test(src)?src+'?size=160':src;
+  return '<img loading="lazy" decoding="async" class="cover'+(large?' large':'')+'" src="'+small+'" alt="" width="'+(large?53:40)+'" height="'+(large?53:40)+'">';
 }
 function buttonIcon(name,label,action,id='',pressed) {
   return '<button class="icon-btn" type="button" data-action="'+action+'" data-id="'+escapeHTML(id)+'" aria-label="'+escapeHTML(label)+'" title="'+escapeHTML(label)+'"'+(pressed===undefined?'':' aria-pressed="'+pressed+'"')+'>'+icon(name)+'</button>';

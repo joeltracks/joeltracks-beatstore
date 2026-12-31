@@ -115,3 +115,12 @@
 .retention-stage > span,.retention-stage small {display:block;position:relative;top:calc(100% + 12px);color:var(--muted);font-size:inherit}
 .retention-stage:hover {background:color-mix(in srgb,currentColor 8%,transparent)}
 .retention-stage:hover strong,.retention-stage:hover small {color:inherit}
+
+seller-capacity {display:grid;gap:1rem;min-width:0}
+.usage-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
+.usage-meter {display:grid;gap:.75rem;align-content:start;min-width:0}
+.usage-meter progress {width:100%;height:.75rem;accent-color:var(--color-primary)}
+.usage-meter[data-level="Watch"] progress {accent-color:#ffdb81}
+.usage-meter[data-level="High"] progress {accent-color:#ffab69}
+.usage-meter[data-level="Critical"] progress {accent-color:#ff8383}
+seller-capacity nav {display:flex;flex-wrap:wrap;gap:1rem}

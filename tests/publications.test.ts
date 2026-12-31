@@ -174,3 +174,38 @@ test('public landing pages include real HTML, canonical links and only deliverab
   await db.unpublish();
   assert.equal((await get(path)).status,404);
 });
+
+test('warm catalog checks the database revision before every reuse and respects unpublished beats',async()=>{
+ const f=fixture();await publish(f);
+ let version='one',reads=0;
+ const db:PublicationRepository=f.db;
+ db.changed=async prior=>{
+   if(prior===version)return null;
+   reads++;
+   return {revision:version,rows:await db.catalog(),settings:null};
+ };
+ const read=async()=> (await f.app.fetch(req('/api/catalog'),{...env,VERCEL_HOSTED:true,SUPABASE_URL:'https://db.example'})).json();
+ assert.equal((await read()).beats.length,1);
+ assert.equal((await read()).beats.length,1);
+ assert.equal(reads,1);
+ version='two';f.db.published=undefined;
+ assert.equal((await read()).beats.length,0);
+ assert.equal(reads,2);
+});
+
+test('thumbnail conversion only applies to valid published artwork with fallback',async()=>{
+ const f=fixture();await publish(f);
+ const path='/api/media/'+beatId+'/'+f.db.published!.version;
+ let calls=0;
+ const bindings={...env,thumbnail:async()=>{calls++;return new Uint8Array([1,2]);}};
+ const get=(kind:string)=>f.app.fetch(req(path+'/'+kind+'?size=160'),bindings);
+ const image=await get('artwork');
+ assert.equal(image.headers.get('Content-Type'),'image/webp');
+ assert.match(image.headers.get('Cache-Control')!,/public/);
+ assert.equal((await get('preview')).status,302);
+ assert.equal((await get('wav')).status,404);
+ assert.equal((await f.app.fetch(req(path+'/artwork?size=160'),{...env,thumbnail:async()=>{throw Error()}})).status,302);
+ f.db.published=undefined;
+ assert.equal((await get('artwork')).status,404);
+ assert.equal(calls,1);
+});

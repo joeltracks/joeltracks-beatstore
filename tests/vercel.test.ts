@@ -18,6 +18,9 @@ test('Vercel build emits its configured output with all entry assets and six log
   const html = await readFile(resolve(root, 'index.html'), 'utf8');
   const refs = [...html.matchAll(/(?:src|href)="([^"?#]+)(?:\?[^"#]*)?"/g)].map(match => match[1]);
   for (const ref of refs.filter(ref => !/^(?:https?:|#)/.test(ref))) assert((await stat(resolve(root, ref))).isFile(), ref);
+  assert(refs.filter(ref=>ref.startsWith('store-')&&ref.endsWith('.css')).length>=1);
+  assert(refs.some(ref=>/^store-[a-f0-9]{16}\.js$/.test(ref)));
+  assert(refs.filter(ref=>/\.(js|css)$/.test(ref)).length<=20);
   const logos = ['spotify.png', 'apple-music.svg', 'amazon-music.svg', 'youtube.svg', 'deezer.svg', 'tidal.png'];
   for (const logo of logos) assert((await stat(resolve(root, 'assets/graphics/footer/platforms', logo))).isFile());
   for (const file of ['seller-audio-worker.js','assets/vendor/lame.min.js','assets/vendor/lamejs-NOTICE.txt','assets/vendor/lamejs-LGPL-3.0.txt','assets/vendor/lamejs-GPL-3.0.txt']) assert((await stat(resolve(root,file))).isFile(),file);

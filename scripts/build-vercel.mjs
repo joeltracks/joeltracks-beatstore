@@ -56,6 +56,8 @@ if (process.env.POSTHOG_PROJECT_TOKEN && process.env.POSTHOG_HOST) {
   await writeFile(entry,page.replace('<script defer src="app.js',
     '<script defer src="/jt-analytics-load.js"></script>\n  <script defer src="app.js'));
 }
+const {bundleStore}=await import('./store-bundles.mjs');
+await bundleStore(output);
 console.log('Vercel storefront built to dist/. Backend sources and secrets are excluded.');
 
 if (process.env.VERCEL_ENV === 'production') {

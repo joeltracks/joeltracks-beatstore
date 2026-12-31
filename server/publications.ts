@@ -8,6 +8,7 @@ export interface PublicationCandidate { snapshot: Record<string,unknown>; mp3: A
 export interface PublicMedia { key:string; contentType:string; size:number; }
 export interface PublicationRepository {
   catalog():Promise<unknown[]>;
+  changed?(revision:string|null):Promise<{revision:string;rows:unknown[];settings:unknown}|null>;
   favoriteCount?(id:string):Promise<number|null>;
   setFavorite?(id:string,browserHash:string,liked:boolean):Promise<number|null>;
   states(hash:string):Promise<Record<string,unknown>>;
@@ -39,6 +40,7 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
     return data as T;
   }
   return {
+    changed:revision=>rpc('jt_catalog_if_changed',{p_revision:revision}),
     catalog:()=>rpc('jt_search_catalog'),states:hash=>rpc('jt_publication_states',{p_hash:hash}),
     favoriteCount:id=>rpc('jt_beat_favorite_count',{p_beat:id}),
     setFavorite:(id,browserHash,liked)=>rpc('jt_set_beat_favorite',{p_beat:id,p_browser_hash:browserHash,p_liked:liked}),

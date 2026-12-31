@@ -37,6 +37,11 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
   if(!track)throw new UploadError('Choose a published beat.');
   return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days,beatPath(track));
  })));
+ app.get('/api/seller/capacity',c=>guard(c,async hash=>handled(c,async()=>{
+  const db=dashboardRepository(c.env,d);
+  if(!db.capacity)throw new UploadError('Usage unavailable.',503);
+  return db.capacity(hash);
+ })));
  app.get('/api/seller/dashboard',c=>guard(c,async hash=>{
   if(!dashboardConfigured(c.env,d))return c.json({error:'Seller management is not configured.'},503);
   return handled(c,()=>dashboardRepository(c.env,d).data(hash));

@@ -13,9 +13,18 @@ function recordStoreAction(beatId,kind){
 document.addEventListener('click',event=>{const button=event.target.closest('[data-action="favorite"]');if(button&&favorites.has(button.dataset.id))recordStoreAction(button.dataset.id,'favorite');});
 
 let previewListening;
+// Each cumulative depth includes all earlier milestones. Send one snapshot per
+// minute while playing, plus the start and any unsent progress on exit.
+function flushListening(){
+  if(previewListening?.pending&&hasOptionalCookieConsent())sendPreviewListening(previewListening);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushListening();});
+globalThis.addEventListener?.('pagehide',flushListening);
 function sendPreviewListening(run){
+  run.pending=false;
+  run.sentAt=performance.now();
   fetch('/api/preview-listening',{
-    method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
+    method:'POST',keepalive:true,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({id:run.id,beatId:run.beatId,skip:Boolean(run.skip),depth:run.depth,reached30:run.reached30,completed:run.completed})
   }).catch(()=>{});
 }
@@ -24,7 +33,8 @@ function recordEarlySwitch(next){
   const run=previewListening;
   if(!run||run.ended||run.beatId===next||!canRecordListening())return;
   samplePreviewListening();
-  if(run.listened<10){run.skip=true;sendPreviewListening(run);}
+  if(run.listened<10)run.skip=run.pending=true;
+  flushListening();
   run.ended=true;
 }
 
@@ -73,8 +83,9 @@ function samplePreviewListening(ended=false){
   if(reached30!==run.reached30||depth>run.depth){
     run.depth=Math.max(run.depth,depth);
     run.reached30=reached30;run.completed=completed;
-    sendPreviewListening(run);
+    run.pending=true;
   }
+  if(ended||time-run.sentAt>=60000)flushListening();
   run.ended=ended;
 }
 
@@ -86,11 +97,13 @@ audio.addEventListener('seeked',()=>{
 });
 audio.addEventListener('pause',()=>{
   samplePreviewListening();
+  flushListening();
   if(previewListening && !audio.ended)globalThis.jtEvent?.('beat_paused',{beat_id:previewListening.beatId,listened_seconds:Math.round(previewListening.listened||0)});
   if(previewListening)previewListening.sample=undefined;
 });
 audio.addEventListener('ended',()=>samplePreviewListening(true));
 audio.addEventListener('emptied',()=>{
+  flushListening();
   if(typeof previewAttempt!=='undefined'&&previewAttempt?.retried&&previewListening?.beatId===activeTrack){
     previewListening.sample=undefined;
   }else previewListening=undefined;

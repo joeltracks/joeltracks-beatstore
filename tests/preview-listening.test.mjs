@@ -30,8 +30,7 @@ test('listening tracks actual distinct audio with pause, resume and replay',()=>
   const f=fixture();
   f.play();f.advance(20);f.pause();f.play();f.advance(10);f.advance(30);f.finish();
   assert.deepEqual(f.events.map(e=>[e.id,e.depth,e.reached30,e.completed]),[
-    ['1',0,false,false],['1',2,false,false],['1',3,true,false],
-    ['1',4,true,false],['1',5,true,true]
+    ['1',0,false,false],['1',2,false,false],['1',5,true,true]
   ]);
   f.seek(0);f.play();
   assert.deepEqual(f.events.at(-1),{id:'2',beatId:'beat',skip:false,depth:0,reached30:false,completed:false});
@@ -49,9 +48,16 @@ test('consent starts counting from the current position and withdrawal stops rec
   f.consent(false);f.play();f.advance(25);
   assert.deepEqual(f.events,[]);
   f.consent(true);f.advance(10);
-  assert.equal(f.events.length,2);
+  assert.equal(f.events.length,1);
   f.consent(false);f.advance(25);f.finish();
-  assert.deepEqual(f.events.map(e=>e.depth),[0,1]);
+  assert.deepEqual(f.events.map(e=>e.depth),[0]);
+});
+
+test('cumulative milestones flush once per minute and on changing tracks',()=>{
+  const f=fixture(180);f.play();f.advance(18);f.advance(12);f.advance(15);
+  assert.equal(f.events.length,1);
+  f.advance(15);f.advance(30);f.change();
+  assert.deepEqual(f.events.map(e=>[e.depth,e.reached30]),[[0,false],[2,true],[3,true]]);
 });
 
 test('a short preview can finish without reaching 30 seconds',()=>{

@@ -1,3 +1,4 @@
+import { thumbnail } from '../server/thumbnail.ts';
 import { readFile } from 'node:fs/promises';
 import { monitorApi } from '../server/monitoring.ts';
 import { responseSignal, securityAlert } from '../server/security-alerts.ts';
@@ -8,6 +9,7 @@ import { createProductionHandler } from '../server/vercel-production.ts';
 const app = createApp();
 let template:Promise<string>|undefined;
 const env: Bindings = {
+  thumbnail,
   storefrontTemplate:()=>template??=readFile('dist/index.html','utf8'),
   APP_ORIGIN: process.env.APP_ORIGIN || '',
   GSC_SERVICE_ACCOUNT_JSON: process.env.VERCEL_ENV==='production'?process.env.GSC_SERVICE_ACCOUNT_JSON:undefined,
