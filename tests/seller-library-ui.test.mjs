@@ -126,12 +126,16 @@ test('an idle, loaded dashboard schedules no reload or automatic editor replacem
 
 test('delayed public catalog responses never redraw the active private editor', async () => {
   const source=await readFile(new URL('../launch.js',import.meta.url),'utf8');
-  const start=source.indexOf("Promise.allSettled([accessAPI('catalog')"),end=source.indexOf('\n});',start)+4;
+  const start=source.indexOf("if(!embeddedCatalog&&location.origin"),end=source.indexOf('// Keep the announcement',start);
   assert(start>0&&end>start);
   const pending=[];let replacements=0;
-  const ctx=vm.createContext({accessAPI:()=>new Promise(resolve=>pending.push(resolve)),route:()=> 'studio-catalog',loadPublicCatalog:data=>assert.deepEqual(data.beats,[]),renderRoute:()=>replacements++,removeUnavailableCartItems(){}});
+  const ctx=vm.createContext({embeddedCatalog:null,location:{origin:'https://studio.joeltracks.com'},accessAPI:path=>{assert.equal(path,'catalog');return new Promise(resolve=>pending.push(resolve));},route:()=> 'studio-catalog',loadPublicCatalog:data=>assert.deepEqual(data.beats,[]),renderRoute:()=>replacements++,removeUnavailableCartItems(){}});
   vm.runInContext(source.slice(start,end),ctx);
-  pending[0]({beats:[]});pending[1]({available:false});
+  assert.equal(pending.length,0);
+  ctx.location.origin='https://www.joeltracks.com';
+  vm.runInContext(source.slice(start,end),ctx);
+  assert.equal(pending.length,1);
+  pending[0]({beats:[]});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(replacements,0,'A slow startup request replaced the untouched dashboard');
 });

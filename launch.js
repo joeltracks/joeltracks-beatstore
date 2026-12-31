@@ -1,6 +1,7 @@
 // Public launch preparation: no demo seed data, simulated sales or local seller access.
 let catalogStatus = 'loading';
 let purchaseServiceAvailable = false;
+let purchaseStatus;
 let purchaseOrder = null;
 let purchaseLoad = false;
 let accessToken = '';
@@ -48,6 +49,18 @@ function showPurchases() {
     ).join('')+'</ul>' : '';
     nav(page('Your purchase', 'Files and agreements for your paid order.',
       '<section class="access-panel purchase-panel"><div class="panel-heading"><div><span class="section-label">'+escapeHTML(purchaseOrder.reference)+'</span><h2>Ready for your session</h2></div><strong>'+escapeHTML(amount)+'</strong></div><ul class="purchase-items">'+purchaseOrder.items.map(item=>'<li><h3>'+escapeHTML(item.title)+'</h3><p>'+escapeHTML(item.license)+'</p></li>').join('')+'</ul><h2>Your files</h2>'+(purchaseOrder.files.length?'<ul class="purchase-files">'+purchaseOrder.files.map(file=>'<li>'+icon('file',20)+'<span>'+escapeHTML(file.name)+'</span><a class="btn secondary" href="'+escapeHTML(file.url)+'">Download<span class="sr-only"> '+escapeHTML(file.name)+'</span></a></li>').join('')+'</ul>':'<p>Your files are being prepared. Contact JT if you need help.</p>')+licenseLinks+'<p class="access-help">Your access session expires automatically. You can request another link using the same order details.</p><button class="text-link" type="button" id="access-logout">Close purchase access</button><p id="access-status" class="form-status" role="status"></p></section>'));
+    return;
+  }
+  if(!purchaseStatus){
+    purchaseStatus=accessAPI('access/status').then(status=>{
+      purchaseServiceAvailable=status.available===true;
+    }).catch(()=>{purchaseServiceAvailable=false;}).finally(()=>{
+      purchaseStatus='ready';
+      if(route()==='purchases'&&!purchaseOrder)showPurchases();
+    });
+  }
+  if(purchaseStatus!=='ready'){
+    nav(page('Access your purchase','','<p role="status">Checking purchase access…</p>'));
     return;
   }
   nav(page('Access your purchase', 'Your beats and agreements, without another password.',
@@ -605,19 +618,11 @@ if(embeddedCatalog){
   embeddedCatalog.remove();
 }
 renderRoute();
-if(embeddedCatalog){
-  accessAPI('access/status').then(status=>{
-    purchaseServiceAvailable=status.available===true;
-    if(route()==='purchases')renderRoute();
-  }).catch(()=>{purchaseServiceAvailable=false;});
-}else{
-Promise.allSettled([accessAPI('catalog'),accessAPI('access/status')]).then(([catalog,status])=>{
-  if(catalog.status==='fulfilled')loadPublicCatalog(catalog.value);
-  else catalogStatus='error';
-  purchaseServiceAvailable=status.status==='fulfilled'&&status.value.available===true;
-  // Public startup requests must not replace a seller's active editor/file inputs.
-  if(!route().startsWith('studio'))renderRoute();
-});
+if(!embeddedCatalog&&location.origin!=='https://studio.joeltracks.com'){
+  accessAPI('catalog').then(loadPublicCatalog).catch(()=>{catalogStatus='error';}).finally(()=>{
+    // A late catalog response must never replace an active seller editor or access form.
+    if(!route().startsWith('studio')&&!route().startsWith('purchases'))renderRoute();
+  });
 }
 // Keep the announcement and the measured dock in sync when the catalog changes.
 document.addEventListener('jt:catalog',syncBulkVisibility);

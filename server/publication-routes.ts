@@ -4,7 +4,7 @@ import type { Hono } from 'hono';
 import type { Bindings } from './app.ts';
 import type { SellerGuard } from './upload-routes.ts';
 import { validId, UploadError } from './uploads.ts';
-import { createPublicationRepository,createPublicationStorage,type PublicationDependencies } from './publications.ts';
+import { createPublicationRepository,createPublicationStorage,type PublicMedia,type PublicationStorage,type PublicationDependencies } from './publications.ts';
 import {dashboardConfigured,dashboardRepository} from './dashboard-routes.ts';
 import type {DashboardDependencies} from './dashboard.ts';
 import { hash, validToken } from './security.ts';
@@ -14,6 +14,15 @@ export function publicationRepository(env:Bindings,d:PublicationDependencies){re
 export function publicationStorage(env:Bindings,d:PublicationDependencies){return d.publicationStorage||createPublicationStorage('1b4bc53beb85cda4d8618ee8a695585f',env.R2_ACCESS_KEY_ID!,env.R2_SECRET_ACCESS_KEY!);}
 export function publicationConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationRepository||env.SUPABASE_URL&&env.SUPABASE_SECRET_KEY);}
 export function storageConfigured(env:Bindings,d:PublicationDependencies){return Boolean(d.publicationStorage||env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY);}
+
+// Cache derivatives only after verifying the source. A cache failure must never block a release.
+async function coverThumbnail(env:Bindings,storage:PublicationStorage,media:PublicMedia){
+  const hit=await storage.readThumbnail?.(media.key).catch(()=>undefined);
+  if(hit?.length)return hit;
+  const image=await env.thumbnail!(media,await storage.sign(media));
+  if(image?.length)await storage.saveThumbnail?.(media.key,image).catch(()=>{});
+  return image;
+}
 
 export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:PublicationDependencies&DashboardDependencies&{carts?:CartService},welcomeAvailable?:()=>Promise<boolean>){
   app.get('/robots.txt',c=>{
@@ -41,27 +50,34 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
   // Use the same public payload for HTML and the catalog API. Never serialize request or session data.
   // One anonymous snapshot per warm handler. Revalidate against the database on
   // every read, including after writes from another instance or scheduled releases.
-  let cached:{url:string;revision:string;rows:unknown[];settings:unknown}|undefined;
+  function project(rows:unknown[],settings:unknown){
+    const tracks=published(rows);
+    const beats=tracks.map(track=>({...track,seo:searchCard(track),relatedIds:relatedIds(track,tracks)}));
+    return {beats,typePages:typeCollections(tracks),settings};
+  }
+  let cached:{url:string;revision:string;data:ReturnType<typeof project>}|undefined;
   async function publicData(env:Bindings){
     const db=publicationConfigured(env,d)?publicationRepository(env,d):null;
     if(env.VERCEL_HOSTED&&db?.changed&&!d.dashboardRepository&&env.SUPABASE_URL){
       const url=env.SUPABASE_URL;
       const prior=cached?.url===url?cached:undefined;
       const fresh=await db.changed(prior?.revision??null);
-      if(fresh)return cached={url,...fresh};
-      if(prior)return prior;
+      if(fresh){
+        const data=project(fresh.rows,fresh.settings);
+        cached={url,revision:fresh.revision,data};
+        return data;
+      }
+      if(prior)return prior.data;
     }
     const [rows,settings]=await Promise.all([
       db?.catalog()??[],
       dashboardConfigured(env,d)?dashboardRepository(env,d).settings():null
     ]);
-    return {rows,settings};
+    return project(rows,settings);
   }
   async function catalog(env:Bindings){
-    const [{rows,settings},welcome]=await Promise.all([publicData(env),welcomeAvailable?.()]);
-    const catalogTracks=published(rows);
-    const beats=catalogTracks.map(track=>({...track,seo:searchCard(track),relatedIds:relatedIds(track,catalogTracks)}));
-    return {beats,typePages:typeCollections(catalogTracks),settings,...(d.carts?{cartReminders:true}:{}),state:beats.length?'ready':'awaiting-publication',
+    const [data,welcome]=await Promise.all([publicData(env),welcomeAvailable?.()]);
+    return {...data,...(d.carts?{cartReminders:true}:{}),state:data.beats.length?'ready':'awaiting-publication',
       checkoutAvailable:false,...(welcome?{welcomeOfferAvailable:true}:{})};
   }
   app.on('GET',[...publicCollections,'/beats/:slug'],async c=>{
@@ -70,7 +86,7 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
     if((url.origin!==storefrontOrigin&&!local)||!c.env.storefrontTemplate)return c.notFound();
     if(!publicationConfigured(c.env,d)&&!local)return c.text('Catalog unavailable',503);
     const [template,data]=await Promise.all([c.env.storefrontTemplate(),catalog(c.env)]);
-    const html=renderPublicPage(template,c.req.path,data.beats,data.settings);
+    const html=renderPublicPage(template,c.req.path,data.beats,data.settings,data.typePages);
     if(!html){
       const renamed=data.beats.find(track=>c.req.path.endsWith(track.seo.path.slice(-23)));
       if(renamed)return c.redirect(renamed.seo.path,301);
@@ -117,16 +133,16 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
       return c.newResponse(null,200);
     }
     if(!storageConfigured(c.env,d))return c.json({error:'Preview storage is temporarily unavailable.'},503);
-    const url=await publicationStorage(c.env,d).sign(media);
+    const storage=publicationStorage(c.env,d);
     if(kind==='artwork'&&c.req.query('size')==='160'&&c.env.thumbnail){
-      const image=await c.env.thumbnail(media,url).catch(()=>undefined);
+      const image=await coverThumbnail(c.env,storage,media).catch(()=>undefined);
       if(image){
         c.header('Cache-Control','public, max-age=300, s-maxage=3600');
         c.header('Content-Type','image/webp');
         return c.body(image);
       }
     }
-    return c.redirect(url,302);
+    return c.redirect(await storage.sign(media),302);
   });
 }
 export function registerSellerPublicationRoutes(app:Hono<{Bindings:Bindings}>,guard:SellerGuard,d:PublicationDependencies){
@@ -148,7 +164,13 @@ export function registerSellerPublicationRoutes(app:Hono<{Bindings:Bindings}>,gu
           due=new Date(time).toISOString();
         }
         if(!storageConfigured(c.env,d))return c.json({error:'Preview storage is not configured.'},503);
-        const candidate=await db.candidate(hash,id),duration=await publicationStorage(c.env,d).inspect(candidate);
+        const candidate=await db.candidate(hash,id),storage=publicationStorage(c.env,d);
+        const duration=await storage.inspect(candidate);
+        const cover=candidate.cover;
+        if(c.env.thumbnail&&storage.saveThumbnail&&cover?.kind==='cover'&&cover.status==='ready'&&
+          cover.final_key===`beats/${id}/${cover.id}`&&['image/jpeg','image/png','image/webp'].includes(cover.content_type)){
+          await coverThumbnail(c.env,storage,{key:cover.final_key,size:cover.byte_size,contentType:cover.content_type}).catch(()=>{});
+        }
         if(due){await db.schedule!(hash,id,due,candidate,duration);return c.json({scheduled:true,due});}
         // SQL rechecks identity/session, verified file IDs and the exact draft snapshot.
         return c.json(await db.publish(hash,id,candidate.snapshot,duration,candidate.previousVersion));

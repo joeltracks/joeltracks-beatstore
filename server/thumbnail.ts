@@ -1,6 +1,6 @@
 import type {PublicMedia} from './publications.ts';
 
-// Only called after the publication check and with a server-signed R2 URL.
+// Only called for verified seller covers or published artwork and with a server-signed R2 URL.
 export async function thumbnail(media:PublicMedia,url:string){
   if(media.size>10*1024*1024)return;
   const source=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});

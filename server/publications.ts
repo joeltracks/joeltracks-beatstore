@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { parseWebStream } from 'music-metadata';
 import { UploadError, type Asset } from './uploads.ts';
@@ -20,6 +20,8 @@ export interface PublicationRepository {
 }
 export interface PublicationStorage {
   inspect(candidate:PublicationCandidate):Promise<number>;
+  readThumbnail?(key:string):Promise<Uint8Array<ArrayBuffer>|undefined>;
+  saveThumbnail?(key:string,image:Uint8Array):Promise<void>;
   sign(media:PublicMedia):Promise<string>;
 }
 export interface PublicationDependencies { publicationRepository?:PublicationRepository; publicationStorage?:PublicationStorage; }
@@ -55,6 +57,20 @@ export function createPublicationRepository(url:string,key:string):PublicationRe
 export function createPublicationStorage(accountId:string,accessKeyId:string,secretAccessKey:string,localEndpoint?:string,Bucket='joeltracks-private'):PublicationStorage {
   const s3=new S3Client({region:'auto',endpoint:localEndpoint||`https://${accountId}.r2.cloudflarestorage.com`,forcePathStyle:true,credentials:{accessKeyId,secretAccessKey},requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',maxAttempts:2});
   return {
+    // Immutable source IDs keep replacements separate. This prefix is never public.
+    async readThumbnail(key){
+      const result=await s3.send(new GetObjectCommand({Bucket,Key:'thumbnails/v1/'+key+'.webp'}),
+        {abortSignal:AbortSignal.timeout(1800)});
+      if(!result.Body||result.ContentType!=='image/webp'||!result.ContentLength||result.ContentLength>200000){
+        result.Body?.transformToWebStream().cancel().catch(()=>{});
+        return;
+      }
+      return new Uint8Array(await result.Body.transformToByteArray());
+    },
+    async saveThumbnail(key,image){
+      await s3.send(new PutObjectCommand({Bucket,Key:'thumbnails/v1/'+key+'.webp',Body:image,ContentType:'image/webp',IfNoneMatch:'*'}),
+        {abortSignal:AbortSignal.timeout(2500)});
+    },
     async inspect(candidate){
       for(const asset of candidate.files||[candidate.mp3,candidate.cover].filter((a):a is Asset=>Boolean(a))){
         if(asset.status!=='ready'||!asset.final_key||asset.final_key!==`beats/${asset.beat_id}/${asset.id}`)throw new UploadError('Publish only verified beat files.');

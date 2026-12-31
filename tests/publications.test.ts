@@ -41,7 +41,7 @@ function fixture(){
   const sessions:SellerRepository={async rate(){return true;},async create(){return true;},async acquire(h){return h===ownerHash?{payload,userId:'owner',authSessionId:'session',mfa}:null;},async save(){return true;},async revoke(){},async overview(){return {paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]};}};
   const storage:PublicationStorage={async inspect(){inspecting++;duringInspect?.();return 193.25;},async sign(media){signed.push(media.key);return 'https://r2.example/'+media.key+'?signed-test-link';}};
   const app=createApp({sellerAuth:auth,sellerRepository:sessions,publicationRepository:db,publicationStorage:storage});
-  return {app,db,signed,setMfa:(value:boolean)=>{mfa=value;},inspecting:()=>inspecting,setInspect:(fn:()=>void)=>{duringInspect=fn;}};
+  return {app,db,storage,signed,setMfa:(value:boolean)=>{mfa=value;},inspecting:()=>inspecting,setInspect:(fn:()=>void)=>{duringInspect=fn;}};
 }
 const req=(path:string,body?:unknown,session=cookie,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{Cookie:session,...(body===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
 const publish=(f:ReturnType<typeof fixture>,body:unknown={})=>f.app.fetch(req('/api/seller/beats/'+beatId+'/publish',body),env);
@@ -177,20 +177,50 @@ test('public landing pages include real HTML, canonical links and only deliverab
 
 test('warm catalog checks the database revision before every reuse and respects unpublished beats',async()=>{
  const f=fixture();await publish(f);
- let version='one',reads=0;
+ let version='one',reads=0,projections=0;
  const db:PublicationRepository=f.db;
  db.changed=async prior=>{
    if(prior===version)return null;
    reads++;
-   return {revision:version,rows:await db.catalog(),settings:null};
+   const rows=await f.db.catalog();
+   const title=rows[0]?.title;
+   if(rows.length)Object.defineProperty(rows[0],'title',{enumerable:true,get(){projections++;return title;}});
+   return {revision:version,rows,settings:null};
  };
  const read=async()=> (await f.app.fetch(req('/api/catalog'),{...env,VERCEL_HOSTED:true,SUPABASE_URL:'https://db.example'})).json();
  assert.equal((await read()).beats.length,1);
+ const first=projections;
+ assert.ok(first>0);
  assert.equal((await read()).beats.length,1);
+ assert.equal(projections,first);
  assert.equal(reads,1);
  version='two';f.db.published=undefined;
  assert.equal((await read()).beats.length,0);
  assert.equal(reads,2);
+});
+
+test('verified publications precompute covers and old releases fill the private cache on demand',async()=>{
+ const f=fixture();
+ const cache=new Map<string,Uint8Array<ArrayBuffer>>();
+ let conversions=0,reads=0;
+ f.storage.readThumbnail=async key=>{reads++;return cache.get(key);};
+ f.storage.saveThumbnail=async(key,image)=>{cache.set(key,new Uint8Array(image));};
+ const bindings={...env,thumbnail:async()=>{conversions++;return new Uint8Array([1,2]);}};
+ const response=await f.app.fetch(req('/api/seller/beats/'+beatId+'/publish',{}),bindings);
+ assert.equal(response.status,200);
+ assert.deepEqual([...cache.keys()],['beats/'+beatId+'/'+coverId]);
+ const get=()=>f.app.fetch(req('/api/media/'+beatId+'/'+version+'/artwork?size=160'),bindings);
+ const version=f.db.published!.version;
+ assert.equal((await get()).status,200);
+ assert.equal(conversions,1);
+ cache.clear();
+ assert.equal((await get()).status,200);
+ assert.equal((await get()).status,200);
+ assert.equal(conversions,2);
+ const before=reads;
+ f.db.published=undefined;
+ assert.equal((await get()).status,404);
+ assert.equal(reads,before);
 });
 
 test('thumbnail conversion only applies to valid published artwork with fallback',async()=>{

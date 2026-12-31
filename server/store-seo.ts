@@ -10,7 +10,7 @@ const sections = [
 ] as const;
 export const publicCollections=sections.map(([path])=>path);
 export type SearchOverrides={title:string;description:string;slug:string;version:number};
-type Track={searchOverrides?:SearchOverrides|null;id:string;title:string;genre:string;bpm:number;key:string;tags:string[];duration:number;
+type Track={relatedIds?:string[];searchOverrides?:SearchOverrides|null;id:string;title:string;genre:string;bpm:number;key:string;tags:string[];duration:number;
   artworkUrl:string;fileAvailability:Record<string,boolean>;status:string;demo?:boolean};
 export function published(rows:unknown[]){
   return rows.filter((item):item is Track=>{
@@ -93,14 +93,13 @@ function licenseOffers(track:Track,settings:unknown){
   });
 }
 
-export function renderPublicPage(template:string,path:string,tracks:Track[],settings:unknown){
+export function renderPublicPage(template:string,path:string,tracks:Track[],settings:unknown,collections=typeCollections(tracks)){
   const section=sections.find(([url])=>url===path);
   const track=section?undefined:tracks.find(t=>beatPath(t)===path);
-  const collections=typeCollections(tracks);
   const collection=collections.find(c=>c.path===path);
   if(!section&&!track&&!collection)return null;
   const genre=track?.genre??collection?.heading??section?.[1];
-  const related=track?relatedIds(track,tracks):[];
+  const related=track?(track.relatedIds??relatedIds(track,tracks)):[];
   const visible=track?related.map(id=>tracks.find(t=>t.id===id)!):
     tracks.filter(t=>collection?collection.ids.includes(t.id):genre==='All beats'||t.genre===genre);
   const browse=collections.filter(c=>c!==collection&&(track?c.ids.includes(track.id):visible.some(t=>c.ids.includes(t.id))));
