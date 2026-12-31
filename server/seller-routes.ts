@@ -2,7 +2,7 @@ import type { Hono, Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { recoveryStage, registerRecovery, type SellerRecovery } from './seller-recovery.ts';
 import type { Bindings } from './app.ts';
-import { createSellerAuth, createSellerRepository, SellerAuthError, sellerEmail, sellerProviderFailure, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerTokens } from './seller-auth.ts';
+import { createSellerAuth, createSellerRepository, SellerAuthError, sellerEmail, sellerProviderFailure, temporaryAuthError, type SellerAuth, type SellerAuthState, type SellerRepository, type SellerTokens } from './seller-auth.ts';
 import { registerUploadRoutes, type UploadDependencies } from './upload-routes.ts';
 import { registerSellerPublicationRoutes } from './publication-routes.ts';
 import type { PublicationDependencies } from './publications.ts';
@@ -29,11 +29,21 @@ export function registerSellerRoutes(app:Hono<{Bindings:Bindings}>,d:SellerDepen
     if(!row)return c.json({error:'Your session expired. Sign in again.'},401);
     if('busy' in row){c.header('Retry-After','1');return c.json({error:'Another seller request is finishing. Please retry.'},409);}
     let s:SellerAuthState;
+    let checkingProvider=false;
     try{
       const tokens=await unseal(c.env.SELLER_SESSION_SECRET!,row.payload) as SellerTokens;
+      checkingProvider=true;
       s=await auth.inspect(tokens);
+      checkingProvider=false;
       if(!owner(s)||s.identity.id!==row.userId||s.identity.authSessionId!==row.authSessionId)throw new SellerAuthError('Session no longer authorized.');
-    }catch{
+    }catch(error){
+      if(checkingProvider && temporaryAuthError(error) && c.req.path!=='/api/seller/logout'){
+        // Let the 30s database lease lapse. Saving an unverified session would
+        // renew its idle timer. No protected handler runs until a fresh check.
+        const failure=sellerProviderFailure('session',error);
+        c.header('Retry-After','30');
+        return c.json({error:failure.status===429?failure.error:'Session verification is temporarily unavailable. Retry in 30 seconds.'},failure.status);
+      }
       await repo.revoke(tokenHash);clear(c);return c.json({error:'Sign in again to continue.'},401);
     }
     let finished=false;
@@ -90,7 +100,13 @@ export function registerSellerRoutes(app:Hono<{Bindings:Bindings}>,d:SellerDepen
     if(!await repo.rate('mfa:'+tokenHash,10,300))return c.json({error:'Too many code attempts. Wait five minutes.'},429);
     const factor=s.factors.find(f=>f.verified)?.id||s.tokens.factorId;
     if(!factor)return c.json({error:'Set up your authenticator first.'},409);
-    const verified=await auth.verify(s.tokens,factor,code);
+    let verified:SellerAuthState;
+    try{verified=await auth.verify(s.tokens,factor,code);}
+    catch(error){
+      if(!temporaryAuthError(error))throw error;
+      const failure=sellerProviderFailure('mfa',error);
+      return c.json({error:failure.error},failure.status);
+    }
     if(!owner(verified)||verified.identity.id!==s.identity.id||verified.identity.aal!=='aal2'||!verified.factors.some(f=>f.verified))throw new SellerAuthError('Authenticator verification failed.');
     const token=randomToken();
     if(!await repo.create(verified.identity.id,verified.identity.authSessionId,await hash(token),await seal(c.env.SELLER_SESSION_SECRET!,verified.tokens),true,tokenHash))throw new Error('SELLER_SESSION_ROTATION_FAILED');

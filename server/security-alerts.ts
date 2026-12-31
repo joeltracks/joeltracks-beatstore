@@ -7,6 +7,7 @@ export const securityMessages = {
   metrics_unavailable: 'Protection metrics unavailable',
   store_rate_limit: 'Store request limit reached',
   seller_limit: 'Seller sign-in or recovery limit reached',
+  seller_auth_unavailable: 'Seller authentication unavailable',
   checkout_limit: 'Checkout request limit reached',
   coupon_limit: 'Welcome coupon request limit reached',
   payment_review: 'Paystack verification requires review',

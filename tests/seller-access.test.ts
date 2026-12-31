@@ -29,6 +29,29 @@ const cookieOf=(r:Response)=>r.headers.get('set-cookie')!.split(';')[0];
 async function login(f:ReturnType<typeof fixture>){const response=await f.app.fetch(request('login',{password:'correct-password'}),env);assert.equal(response.status,200);return cookieOf(response);}
 async function ready(f:ReturnType<typeof fixture>){f.auth.verified=true;const pre=await login(f);const response=await f.app.fetch(request('verify',{code:'012345'},pre),env);assert.equal(response.status,200);return cookieOf(response);}
 
+test('verification outages deny access without deleting the cookie or renewing idle time',async t=>{
+  const f=fixture(),cookie=await ready(f);
+  const save=t.mock.method(f.db,'save');
+  const inspect=t.mock.method(f.auth,'inspect',async()=>{throw Object.assign(new Error('offline'),{status:503});});
+  const response=await f.app.fetch(request('overview',undefined,cookie),env);
+  assert.equal(response.status,503);
+  assert.equal(response.headers.get('retry-after'),'30');
+  assert.equal(response.headers.get('set-cookie'),null);
+  assert.equal(f.db.sessions.size,1);
+  assert.equal(save.mock.callCount(),0);
+  assert.equal(f.db.overviewCalls,0);
+  inspect.mock.restore();
+  assert.equal((await f.app.fetch(request('overview',undefined,cookie),env)).status,200);
+  assert.equal(f.db.overviewCalls,1);
+});
+
+test('explicit logout still revokes the local session during an outage',async t=>{
+  const f=fixture(),cookie=await ready(f);
+  t.mock.method(f.auth,'inspect',async()=>{throw new TypeError('offline');});
+  await f.app.fetch(request('logout',{},cookie),env);
+  assert.equal(f.db.sessions.size,0);
+});
+
 test('unconfigured sign-in is closed and studio URL leads to the login UI',async()=>{
   const app=createApp();assert.equal((await app.fetch(request('login',{password:'anything'}),{APP_ORIGIN:env.APP_ORIGIN})).status,503);
   const page=await app.fetch(new Request(env.APP_ORIGIN+'/studio'),{APP_ORIGIN:env.APP_ORIGIN});assert.equal(page.status,303);assert.equal(page.headers.get('location'),'/#studio');
@@ -266,7 +289,15 @@ test('Supabase recovery uses the owner address, the verified user session for up
   const tokens=await recovery.exchange(issued.tokenHash);
   assert.equal(await recovery.update(tokens,newCredentials.password),true);
   assert.deepEqual(hits,['POST admin/generate_link','POST verify','GET user','PUT user','POST logout']);
+  const original=globalThis.fetch;
+  let attempts=0;
+  context.mock.method(globalThis,'fetch',async(input: RequestInfo | URL,init?:RequestInit)=>{
+    if(String(input).includes('/token?') && ++attempts===1)
+      throw new TypeError('connection failed',{cause:{code:'EAI_AGAIN'}});
+    return original(input,init);
+  });
   const signed=await createSellerAuth(base,pub).login('test-password');
+  assert.equal(attempts,2);
   assert.equal(signed.identity.id,user.id);
   assert.deepEqual(hits.slice(-2),['POST token','GET user']);
 });

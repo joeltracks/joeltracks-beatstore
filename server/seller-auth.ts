@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { sellerFetch } from './seller-transport.ts';
+import { securityAlert } from './security-alerts.ts';
 export const sellerEmail='joeltracks2000@gmail.com';
 export interface SellerTokens { accessToken:string; refreshToken:string; factorId?:string; }
 export interface SellerIdentity { id:string; email:string; confirmed:boolean; aal:string; authSessionId:string; }
@@ -16,19 +18,14 @@ export class RecoveryRejected extends SellerAuthError {}
 export function sellerClient(url:string,key:string) {
   return createClient(url,key,{
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-    global:{fetch:(input,init)=>{
-      const headers=new Headers(init?.headers);
-      // Keep the project key in apikey. Only a real session JWT belongs in Authorization.
-      if(key.startsWith('sb_publishable_') && headers.get('authorization')==='Bearer '+key)
-        headers.delete('authorization');
-      return fetch(input,{...init,headers,signal:AbortSignal.timeout(10000)});
-    }}
+    global:{fetch:sellerFetch(key)}
   });
 }
 
-export function sellerProviderFailure(operation:'login'|'recovery',error:unknown){
+export function sellerProviderFailure(operation:'login'|'recovery'|'session'|'mfa',error:unknown){
   const {status,code}=(error??{}) as {status?:number;code?:string};
   const limited=status===429||code==='over_request_rate_limit';
+  if(!limited)securityAlert('seller_auth_unavailable');
   // No provider messages, headers, tokens or buyer/seller identifiers in runtime logs.
   console.warn(JSON.stringify({event:'seller_auth_unavailable',operation,
     status:Number.isInteger(status)?status:0,
@@ -37,17 +34,25 @@ export function sellerProviderFailure(operation:'login'|'recovery',error:unknown
     ? {error:'Too many verification attempts. Wait a few minutes and try again.',status:429 as const}
     : {error:'Seller verification is temporarily unavailable. Please retry shortly.',status:503 as const};
 }
+export function temporaryAuthError(error:unknown){
+  const status=(error as {status?:number})?.status;
+  return status===0 || status===408 || status===429 || (typeof status==='number' && status>=500) ||
+    (error as {name?:string})?.name==='AuthUnknownError' ||
+    error instanceof TypeError || (error instanceof Error && ['TimeoutError','AbortError'].includes(error.name));
+}
 export function createSellerAuth(url:string,key:string):SellerAuth {
   const client=()=>sellerClient(url,key);
   async function restored(tokens:SellerTokens) {
     const api=client();
     const {data,error}=await api.auth.setSession({access_token:tokens.accessToken,refresh_token:tokens.refreshToken});
+    if(temporaryAuthError(error))throw error;
     if(error||!data.session)throw new SellerAuthError('Sign in again.');
     return {api,session:data.session};
   }
   async function state(api:ReturnType<typeof client>,session:{access_token:string;refresh_token:string},factorId?:string):Promise<SellerAuthState> {
     // Verify with Auth on every request; do not authorize from cached user metadata.
     const {data,error}=await api.auth.getUser(session.access_token);
+    if(temporaryAuthError(error))throw error;
     if(error||!data.user)throw new SellerAuthError('Sign in again.');
     const user=data.user;
     let claims;
@@ -65,7 +70,7 @@ export function createSellerAuth(url:string,key:string):SellerAuth {
       if(error?.code==='invalid_credentials')throw new SellerAuthError('Sign-in failed. Check your password.');
       if(error||!data.session)throw error??new Error('Missing sign-in session');
       try{return await state(api,data.session);}
-      catch{throw new Error('Could not verify seller session');}
+      catch(error){if(temporaryAuthError(error))throw error;throw new Error('Could not verify seller session');}
     },
     async inspect(tokens){const {api,session}=await restored(tokens);return state(api,session,tokens.factorId);},
     async enroll(tokens){
@@ -79,6 +84,7 @@ export function createSellerAuth(url:string,key:string):SellerAuth {
     async verify(tokens,factorId,code){
       const {api}=await restored(tokens);
       const {data,error}=await api.auth.mfa.challengeAndVerify({factorId,code});
+      if(temporaryAuthError(error))throw error;
       if(error||!data)throw new SellerAuthError('The code was not accepted. Try the current code.');
       return state(api,data);
     },
