@@ -207,14 +207,15 @@ function prepareBeatTransition(next){
   const from=before.startsWith('beat-')?'2':'1';
   const to=next.startsWith('beat-')?'2':'1';
   if(from==='2' && beatReturn.id && next===beatReturn.hash.slice(1))beatReturnPending=true;
-  if(!before||from===to||prefersQuietMotion())return null;
-  const id=(to==='2'?next:before).slice(5);
-  const origin=to==='2'&&clickedArtwork?.isConnected?clickedArtwork:beatArtwork(id,from==='2');
+  const clicked=clickedArtwork;
   clickedArtwork=null;
-  if(!origin?.naturalWidth)return;
-  const rect=origin.getBoundingClientRect();
-  if(!rect.width||rect.bottom<0||rect.top>innerHeight)return;
-  return {id,rect,origin,opening:to==='2'};
+  if(!before||before===next||(to==='1'&&from==='1')||prefersQuietMotion())return null;
+  const id=(to==='2'?next:before).slice(5);
+  const opening=to==='2';
+  const origin=opening&&clicked?.isConnected?clicked:beatArtwork(id,!opening);
+  const rect=origin?.getBoundingClientRect();
+  if(!origin?.naturalWidth||!rect.width||rect.bottom<0||rect.top>innerHeight)return opening?{id,opening}:null;
+  return {id,rect,origin,opening};
 }
 function finishBeatTransition(state){
   if(beatReturnPending){
@@ -225,21 +226,32 @@ function finishBeatTransition(state){
   if(!state)return;
   const {id,rect,origin,opening}=state;
   const target=beatArtwork(id,opening);
-  if(!target||target.src!==origin.src)return;
+  if(!target)return;
+  const timing={duration:340,easing:'cubic-bezier(.2,.76,.22,1)'};
+  const enter=[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}];
+  if(opening)main.querySelector('.beat-purchase-panel')?.animate(enter,timing);
+  // The catalog uses the 160px variant of the same published artwork.
+  const sameCover=origin&&(target.src===origin.src||target.src===origin.src+'?size=160'||origin.src===target.src+'?size=160');
   const end=target.getBoundingClientRect();
-  if(!end.width||end.bottom<0||end.top>innerHeight)return;
+  if(!sameCover||!end.width||end.bottom<0||end.top>innerHeight){
+    if(opening)target.animate(enter,timing);
+    return;
+  }
+  if(opening&&!target.complete){
+    target.style.background='center / cover url('+JSON.stringify(origin.src)+')';
+    target.addEventListener('load',()=>target.style.removeProperty('background'),{once:true});
+  }
   const image=origin.cloneNode();
+  image.loading='eager';
   image.className='artwork-flight';
   image.alt='';
   Object.assign(image.style,{top:end.top+'px',left:end.left+'px',width:end.width+'px',height:end.height+'px'});
   document.body.append(image);
   artworkFlight=image;
-  const timing={duration:340,easing:'cubic-bezier(.2,.76,.22,1)'};
   target.animate([{opacity:0},{opacity:0,offset:.86},{opacity:1}],timing);
   const moving=image.animate([{transform:'translate('+(rect.left-end.left)+'px,'+(rect.top-end.top)+'px) scale('+
     rect.width/end.width+','+rect.height/end.height+')'},{transform:'none'}],timing);
   moving.finished.catch(()=>{}).finally(()=>{image.remove();if(artworkFlight===image)artworkFlight=null;});
-  if(opening)main.querySelector('.beat-purchase-panel')?.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],timing);
 }
 function captureCartOrigin(id){
   const track=beat(id);
