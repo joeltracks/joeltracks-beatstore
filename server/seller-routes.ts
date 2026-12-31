@@ -16,7 +16,7 @@ function isReady(env:Bindings,d:SellerDependencies){return Boolean(env.SELLER_SE
 function services(env:Bindings,d:SellerDependencies){return {auth:d.sellerAuth||createSellerAuth(env.SUPABASE_URL!,env.SUPABASE_PUBLISHABLE_KEY!),repo:d.sellerRepository||createSellerRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!)};}
 function cookie(env:Bindings){return env.APP_ORIGIN.startsWith('https:')?'__Host-jt-seller':'jt-seller-local';}
 function clear(c:C){deleteCookie(c,cookie(c.env),{path:'/',secure:c.env.APP_ORIGIN.startsWith('https:')});}
-function putCookie(c:C,token:string,mfa:boolean){setCookie(c,cookie(c.env),token,{path:'/',httpOnly:true,secure:c.env.APP_ORIGIN.startsWith('https:'),sameSite:'Lax',maxAge:mfa?28800:600});}
+function putCookie(c:C,token:string,mfa:boolean){setCookie(c,cookie(c.env),token,{path:'/',httpOnly:true,secure:c.env.APP_ORIGIN.startsWith('https:'),sameSite:'Lax',maxAge:mfa?24*60*60:10*60});}
 function owner(s:SellerAuthState){return s.identity.email.toLowerCase()===sellerEmail&&s.identity.confirmed;}
 function stage(s:SellerAuthState,mfa:boolean){return mfa&&s.identity.aal==='aal2'?'ready':s.factors.some(f=>f.verified)?'mfa':'enroll';}
 export function registerSellerRoutes(app:Hono<{Bindings:Bindings}>,d:SellerDependencies){

@@ -17,6 +17,7 @@ Migrations applied to the dedicated project, in order:
 1. `database/seller-access.sql`: identity, encrypted BFF sessions, rate-limit records and service-only RPCs.
 2. `database/seller-owner.sql`: pins the manually created, email-confirmed owner through a lookup, without hardcoding a generated user UUID.
 3. `database/seller-session-lock.sql`: returns a retryable busy state while a session refresh is leased.
+4. After `database/beat-uploads.sql`, apply `database/seller-session-timeouts.sql` to extend newly verified seller sessions.
 
 Tables are private, have RLS and deny direct `anon` / `authenticated` access. No schema usage or function execution was granted to browser roles. RPCs are `SECURITY INVOKER`, service-role only. The service role has column-level SELECT on only `auth.users(id,email,email_confirmed_at)` and `auth.sessions(id,user_id)` so those RPCs can check identity and immediate upstream revocation without a privileged definer function or broad Auth table grants. Service-role authorization remains the server's responsibility; its access is not protected by RLS.
 
@@ -26,7 +27,7 @@ The Cloudflare target declares equivalent secret bindings, but no Cloudflare bac
 
 - Opaque, 256-bit random session IDs in `__Host-jt-seller` cookies: Secure, HttpOnly, SameSite=Lax, path `/`, no Domain. Local development uses a separate non-Secure cookie on loopback only.
 - PostgreSQL stores only the cookie token hash. Supabase access/refresh credentials are AES-GCM encrypted under the seller session secret. Browser JavaScript never receives either credential.
-- A password-only session lasts at most 10 minutes and cannot read the dashboard. Successful TOTP verification rotates to a new cookie and deletes the old application session. A full session has a 30-minute idle limit and eight-hour absolute limit.
+- A password-only session lasts at most 10 minutes and cannot read the dashboard. Successful TOTP verification rotates to a new cookie and deletes the old application session. New verified sessions expire after two hours without an authenticated seller request or 24 hours after verification, whichever comes first. Background dashboard refreshes count as requests. Sessions issued before the migration retain their prior limits.
 - A database lease serializes token refresh and MFA changes; simultaneous requests receive a retryable 409. Failure to persist refreshed credentials revokes the session.
 - Logout revokes the application session, requests local upstream sign-out and clears the cookie. Upstream session removal, disabled owner access, changed/unconfirmed email or MFA downgrade prevents later private reads.
 - Mutations require the configured same origin and JSON, with a 4 KB body limit. Persistent rate limits allow 20 password attempts per 15 minutes, 10 code attempts per five minutes per session, and three enrollment attempts per 10 minutes per session. These values are implementation safeguards, not provider guarantees. Infrastructure-level bot/abuse protection is still separate work.

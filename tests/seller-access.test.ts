@@ -39,6 +39,7 @@ test('anonymous and forged cookies cannot read seller data',async()=>{
 });
 test('password alone cannot open private data; credentials are encrypted and never returned',async()=>{
   const f=fixture();const r=await f.app.fetch(request('login',{password:'correct-password'}),env);const cookie=cookieOf(r);
+  assert.match(r.headers.get('set-cookie')!,/Max-Age=600(?:;|$)/);
   assert.match(r.headers.get('set-cookie')!,/HttpOnly/);assert.match(r.headers.get('set-cookie')!,/Secure/);assert.match(r.headers.get('set-cookie')!,/SameSite=Lax/);
   assert.match(r.headers.get('cache-control')!,/no-store/);assert.doesNotMatch(await r.text(),/private-access|private-refresh|correct-password/);
   const row=[...f.db.sessions.values()][0];assert(!row.payload.includes('private-access'));assert.equal((await unseal(env.SELLER_SESSION_SECRET!,row.payload)).refreshToken,'private-refresh-token');
@@ -52,7 +53,8 @@ test('unapproved and unconfirmed identities are denied even with a valid provide
 test('first login can enroll TOTP and only a valid code rotates into dashboard access',async()=>{
   const f=fixture(),pre=await login(f);const setup=await f.app.fetch(request('enroll',{},pre),env);assert.equal(setup.status,200);assert.equal((await setup.json()).secret,'TESTONLYKEY');
   assert.equal((await f.app.fetch(request('verify',{code:'999999'},pre),env)).status,400);
-  const checked=await f.app.fetch(request('verify',{code:'012345'},pre),env);assert.equal(checked.status,200);const session=cookieOf(checked);assert.notEqual(session,pre);
+  const checked=await f.app.fetch(request('verify',{code:'012345'},pre),env);assert.equal(checked.status,200);assert.match(checked.headers.get('set-cookie')!,/Max-Age=86400(?:;|$)/);
+  const session=cookieOf(checked);assert.notEqual(session,pre);
   assert.equal((await f.app.fetch(request('overview',undefined,pre),env)).status,401);
   const view=await f.app.fetch(request('overview',undefined,session),env);assert.equal(view.status,200);assert.deepEqual(await view.json(),{paidOrders:0,revenueCents:0,pendingOrders:0,recentOrders:[]});
 });
