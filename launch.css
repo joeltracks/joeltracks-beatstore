@@ -178,7 +178,39 @@
 .workspace .panel+.panel,#seller-live-report>.panel {margin-top:24px}
 .workspace .field textarea {width:100%;min-height:120px;line-height:1.7;resize:vertical}
 .workspace .tabs {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
-@media(min-width:601px){.studio-sidebar {max-height:calc(100dvh - 120px);overflow-y:auto;align-self:start}}
+.studio-sidebar>.studio-sidebar-inner:first-child {position:static}
+.studio-sidebar .seller-session-info {border-top:1px solid var(--line);padding-top:var(--space-3)}
+@media(min-width:641px){
+  /* The rail stretches with the workspace. Only its contents follow the viewport. */
+  .studio-layout {min-height:calc(100dvh - var(--header-height))}
+  .studio-sidebar {display:block;padding-block:0;min-width:0}
+  .studio-sidebar>.studio-sidebar-inner:first-child {
+    position:sticky;top:var(--header-height);height:calc(100dvh - var(--header-height));
+    display:flex;flex-direction:column;gap:var(--space-2);
+    padding-block:clamp(8px,2dvh,24px) max(var(--space-3),env(safe-area-inset-bottom));
+  }
+  .sidebar-navigation-region {
+    flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;
+    padding:4px;margin-inline:-4px;
+  }
+  .sidebar-navigation-region>.subtle-label {margin:0 var(--space-3) var(--space-2)}
+  .studio-sidebar nav {gap:clamp(2px,calc(2dvh - 14px),6px)}
+  .studio-sidebar nav a {min-height:clamp(36px,calc(7dvh - 16px),46px);padding-block:4px}
+  .seller-session-info {gap:var(--space-1_25);padding-inline:var(--space-2)}
+  .seller-session-info .text-link {justify-self:start}
+}
+@media(min-width:641px) and (max-height:800px){
+  .sidebar-navigation-region>.subtle-label {display:none}
+  .studio-sidebar nav a {padding-inline:var(--space-2);line-height:1.25}
+}
+@media(min-width:641px) and (max-height:720px){
+  .studio-sidebar>.studio-sidebar-inner:first-child {position:static;height:auto;min-height:calc(100dvh - var(--header-height))}
+  .sidebar-navigation-region {flex:auto;overflow:visible}
+}
+@media(max-width:640px){
+  .studio-sidebar nav {grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}
+  .studio-sidebar .seller-session-info {margin-top:var(--space-3)}
+}
 @media(max-width:600px){.admin-payment-chart{grid-template-columns:1fr;gap:24px}.admin-payment-chart svg{margin-inline:auto}.studio-sidebar nav{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}.seller-session-info{gap:8px;margin-top:12px}.seller-session-info small,.seller-session-info>.status-pill{display:none}.workspace .tabs .tab{flex:1 1 44%;font-size:13px}}
 #upload-progress progress {display:block;width:100%;height:12px;accent-color:var(--accent);margin-block:16px}
 @media(max-width:600px){.draft-files li{align-items:flex-start;flex-direction:column}.pending-actions{width:100%;justify-content:space-between}.seller-upload-panel .panel-heading{align-items:flex-start;flex-direction:column}}
