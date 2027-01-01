@@ -218,6 +218,24 @@ test('library search combines tags, key and tempo with genre and visibility with
   assert.equal(ctx.beats.map(b=>b.id).join(''),'abc');
 });
 
+test('upload sorting uses verified timestamps in both directions and keeps undated drafts last',()=>{
+  const {ctx,run}=workspace();
+  ctx.beats=[
+    {id:'a',title:'Night A',created:3,uploadedAt:null},
+    {id:'b',title:'Night B',created:1,uploadedAt:'2026-01-04T00:45:00Z'},
+    {id:'c',title:'Night C',created:2,uploadedAt:'2026-01-04T03:30:00+03:00'},
+    {id:'d',title:'Day',created:4,uploadedAt:'2026-01-05T00:00:00Z'}
+  ];
+  const html=run('sellerDraftList(beats)');
+  assert.match(html,/Uploaded: newest first/);
+  assert.match(html,/Uploaded: oldest first/);
+  const ids="sortedSellerDrafts(matchingSellerDrafts(beats)).map(b=>b.id).join('')";
+  assert.equal(run("libraryFilters.sort='uploadNewest';"+ids),'dbca');
+  assert.equal(run("libraryFilters.sort='uploadOldest';"+ids),'cbda');
+  assert.equal(run("libraryFilters.query='night';"+ids),'cba');
+  assert.equal(ctx.beats.map(b=>b.id).join(''),'abcd');
+});
+
 test('expired cover links trigger one library refresh that preserves the editor',()=>{
   const {ctx,run,events}=workspace();
   let requests=0,removed=0;

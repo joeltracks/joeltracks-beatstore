@@ -259,7 +259,15 @@ function matchingSellerDrafts(beats){
 }
 function sortedSellerDrafts(beats){
   const byTitle=(a,b)=>a.title.localeCompare(b.title,'en',{numeric:true,sensitivity:'base'});
+  const byUpload=direction=>(a,b)=>{
+    const left=Date.parse(a.uploadedAt),right=Date.parse(b.uploadedAt);
+    // Keep drafts without verified audio last in either direction.
+    if(!Number.isFinite(left))return Number.isFinite(right)?1:byTitle(a,b);
+    if(!Number.isFinite(right))return -1;
+    return direction*(left-right)||byTitle(a,b);
+  };
   const compare={
+    uploadNewest:byUpload(-1),uploadOldest:byUpload(1),
     newest:(a,b)=>b.created-a.created,oldest:(a,b)=>a.created-b.created,
     title:byTitle,slow:(a,b)=>a.bpm-b.bpm||byTitle(a,b),fast:(a,b)=>b.bpm-a.bpm||byTitle(a,b)
   };
@@ -277,7 +285,11 @@ function sellerDraftList(beats){
     '<label class="field draft-search">Search beats<span>'+icon('search',18)+'<input type="search" data-draft-filter="query" placeholder="Title, tag, key or BPM" value="'+escapeHTML(libraryFilters.query)+'"></span></label>'+
     select('genre','Genre',[['','All genres'],...categories.map(genre=>[genre,genre])])+
     select('status','Status',[['','All statuses'],['published','Published'],['private','Private drafts']])+
-    select('sort','Sort by',[['newest','Newest first'],['oldest','Oldest first'],['title','Title A–Z'],['slow','BPM low to high'],['fast','BPM high to low']])+'</div>'+
+    select('sort','Sort by',[
+      ['uploadNewest','Uploaded: newest first'],['uploadOldest','Uploaded: oldest first'],
+      ['newest','Created: newest first'],['oldest','Created: oldest first'],
+      ['title','Title A–Z'],['slow','BPM low to high'],['fast','BPM high to low']
+    ])+'</div>'+
     '<div class="draft-no-results"'+(matches.length?' hidden':'')+'>No beats match your search or filters.</div>'+
     '<div class="seller-draft-grid">'+sortedSellerDrafts(beats).map(beat=>sellerDraftTile(beat,!visible.has(beat.id))).join('')+'</div>';
 }
