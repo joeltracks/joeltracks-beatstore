@@ -4,6 +4,7 @@
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/blog/:slug", "destination": "/api" },
     { "source": "/beats/:slug", "destination": "/api" },
     { "source": "/beats", "destination": "/api" },
     { "source": "/rnb-beats", "destination": "/api" },

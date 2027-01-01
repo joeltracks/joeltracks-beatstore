@@ -1,3 +1,4 @@
+import {articleHTML,type guides} from '../guides.js';
 import {storefrontOrigin as site} from './domains.ts';
 import {validId} from './uploads.ts';
 import {initialLicenseSettings} from './license-defaults.ts';
@@ -175,14 +176,6 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
     url,description,image,brand:{'@type':'Brand',name:'Joel Tracks'},...(offers.length?{offers}:{})}:
     {'@context':'https://schema.org','@type':'CollectionPage',name:title,url,description,
      mainEntity:{'@type':'ItemList',itemListElement:visible.map((t,i)=>({'@type':'ListItem',position:i+1,url:site+beatPath(t),name:t.title}))}};
-  const meta=[
-    '<title>'+esc(title)+'</title>','<link rel="canonical" href="'+url+'">',
-    '<meta name="description" content="'+esc(description)+'">',
-    ...Object.entries({'og:title':title,'og:description':description,'og:url':url,'og:image':image,
-        'og:image:alt':track?'Cover artwork for '+track.title:'Joel Tracks','twitter:image':image})
-      .map(([key,value])=>'<meta '+(key.startsWith('og:')?'property':'name')+'="'+key+'" content="'+esc(value)+'">'),
-    '<script type="application/ld+json" id="page-schema">'+JSON.stringify(schema).replaceAll('<','\\u003c')+'</script>'
-  ].join('\n');
   const links=sections.map(([href,label])=>'<a href="'+href+'">'+esc(label)+'</a>').join(' · ');
   const summary=track?'<img src="'+esc(image)+'" alt="Cover artwork for '+esc(track.title)+'" width="240" height="240">'+
     '<p>'+esc(details(track))+' · '+Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0')+'</p>'+
@@ -193,8 +186,28 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
     (card?'<p>'+esc(card.subtitle||card.style)+'</p>':'')+summary+
     '<ul>'+visible.map(t=>'<li><a href="'+beatPath(t)+'">'+esc(t.title)+'</a> · '+esc(details(t))+'</li>').join('')+'</ul>'+
     (browse.length?'<nav aria-label="Browse beat collections">'+browse.map(c=>'<a href="'+c.path+'">'+esc(c.heading)+'</a>').join(' · ')+'</nav>':'')+'</section>';
-  return template.replace(/(src|href)="(?!https?:|\/|#)/g,'$1="/')
+  return renderDocument(template,track?.id||'collection',title,description,url,image,schema,content,track?.title);
+}
+
+export function renderGuide(template:string,guide:typeof guides[number]){
+  const url=site+'/blog/'+guide.slug;
+  const image=site+'/assets/branding/cut-angle/social-card.jpg';
+  const schema={'@context':'https://schema.org','@type':'Article',headline:guide.title,url,image,
+    description:guide.description,author:{'@type':'Organization',name:'Joel Tracks',url:site}};
+  return renderDocument(template,'guide',guide.title+' | Joel Tracks',guide.description,url,image,schema,articleHTML(guide));
+}
+
+function renderDocument(template:string,key:string,title:string,description:string,url:string,image:string,schema:object,content:string,beatTitle?:string){
+  const meta=[
+    '<title>'+esc(title)+'</title>','<link rel="canonical" href="'+url+'">',
+    '<meta name="description" content="'+esc(description)+'">',
+    ...Object.entries({'og:title':title,'og:description':description,'og:url':url,'og:image':image,
+        'og:image:alt':beatTitle?'Cover artwork for '+beatTitle:'Joel Tracks','twitter:image':image})
+      .map(([key,value])=>'<meta '+(key.startsWith('og:')?'property':'name')+'="'+key+'" content="'+esc(value)+'">'),
+    '<script type="application/ld+json" id="page-schema">'+JSON.stringify(schema).replaceAll('<','\\u003c')+'</script>'
+  ].join('\n');
+  return template.replace('property="og:type" content="website"','property="og:type" content="'+(key==='guide'?'article':'website')+'"').replace(/(src|href)="(?!https?:|\/|#)/g,'$1="/')
     .replace(/<meta (?:property="og:(?:title|description|url|image[^"]*)"|name="(?:twitter:image|description)") [^>]*>/g,'')
     .replace(/<title>[^<]*<\/title>/,()=>meta)
-    .replace('<main id="main" tabindex="-1"></main>',()=>'<main id="main" tabindex="-1" data-rendered="'+(track?.id||'collection')+'">'+content+'</main>');
+    .replace('<main id="main" tabindex="-1"></main>',()=>'<main id="main" tabindex="-1" data-rendered="'+key+'">'+content+'</main>');
 }

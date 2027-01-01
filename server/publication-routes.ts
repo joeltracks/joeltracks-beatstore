@@ -8,6 +8,8 @@ import { createPublicationRepository,createPublicationStorage,type PublicMedia,t
 import {dashboardConfigured,dashboardRepository} from './dashboard-routes.ts';
 import type {DashboardDependencies} from './dashboard.ts';
 import { hash, validToken } from './security.ts';
+import { guides } from '../guides.js';
+import { renderGuide } from './store-seo.ts';
 import { storefrontOrigin } from './domains.ts';
 
 export function publicationRepository(env:Bindings,d:PublicationDependencies){return d.publicationRepository||createPublicationRepository(env.SUPABASE_URL!,env.SUPABASE_SECRET_KEY!);}
@@ -37,6 +39,7 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
     if(!publicationConfigured(c.env,d))return c.text('Catalog unavailable',503);
     const beats=await publicationRepository(c.env,d).catalog();
     const paths=new Set(['','?page=licenses','?page=faqs','?page=blog','?page=contacts','?page=privacy','?page=terms']);
+    for(const guide of guides)paths.add('blog/'+guide.slug);
     for(const path of publicCollections)paths.add(path.slice(1));
     const tracks=published(beats);
     for(const collection of typeCollections(tracks))paths.add(collection.path.slice(1));
@@ -80,6 +83,14 @@ export function registerPublicCatalogRoutes(app:Hono<{Bindings:Bindings}>,d:Publ
     return {...data,...(d.carts?{cartReminders:true}:{}),state:data.beats.length?'ready':'awaiting-publication',
       checkoutAvailable:false,...(welcome?{welcomeOfferAvailable:true}:{})};
   }
+  app.get('/blog/:slug',async c=>{
+    const url=new URL(c.req.url);
+    const local=!c.env.VERCEL_HOSTED&&['localhost','127.0.0.1'].includes(url.hostname);
+    const guide=guides.find(g=>url.pathname==='/blog/'+g.slug);
+    if(!guide||(url.origin!==storefrontOrigin&&!local)||!c.env.storefrontTemplate)return c.notFound();
+    c.header('Cache-Control','public, max-age=0, s-maxage=300');
+    return c.html(renderGuide(await c.env.storefrontTemplate(),guide));
+  });
   app.on('GET',[...publicCollections,'/beats/:slug'],async c=>{
     const url=new URL(c.req.url);
     const local=!c.env.VERCEL_HOSTED&&['localhost','127.0.0.1'].includes(url.hostname);

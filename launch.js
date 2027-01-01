@@ -195,14 +195,34 @@ const blogReadings = [
     url: 'https://trakjungle.com/blog/beat-licensing-explained-leases-exclusives-trackouts-splits-copyright-royalties'
   }
 ];
+let guideRequest;
+function loadGuides(){
+  if(guideRequest)return;
+  guideRequest=import('/guides.js').then(module=>{
+    writingRoom=module;
+    if(route()==='blog'||route().startsWith('article-'))renderRoute();
+  },()=>{
+    guideRequest=null;
+    if(route()==='blog')main.querySelector('.blog-readings')?.insertAdjacentHTML('afterbegin','<p>Joel Tracks guides couldn’t load. Refresh to try again.</p>');
+  });
+}
 function showBlog(){
+  if(!writingRoom)loadGuides();
   const cards=blogReadings.map(({publisher,title,description,url})=>
     '<article class="blog-reading"><p class="blog-publisher">'+escapeHTML(publisher)+'</p><h2>'+escapeHTML(title)+'</h2>'+
     '<p class="blog-description">'+escapeHTML(description)+'</p><a class="text-link" href="'+escapeHTML(url)+'" target="_blank" rel="noopener noreferrer">Read on '+escapeHTML(publisher)+' '+icon('external',16)+'<span class="sr-only"> (opens in a new tab)</span></a></article>'
   );
-  nav(page('The writing room','Reading on beat licensing and releasing music.','<div class="blog-readings">'+cards.join('')+'</div>'));
+  const originals=(writingRoom?.guides||[]).map(({slug,title,description})=>
+    '<article class="blog-reading"><p class="blog-publisher">Joel Tracks</p><h2>'+escapeHTML(title)+'</h2>'+
+    '<p class="blog-description">'+escapeHTML(description)+'</p><a class="text-link" data-guide href="/blog/'+slug+'">Read guide<span class="sr-only"> '+escapeHTML(title)+'</span> '+icon('arrow',16)+'</a></article>'
+  );
+  nav(page('The writing room','Reading on beat licensing and releasing music.','<div class="blog-readings">'+originals.concat(cards).join('')+'</div>'));
 }
-function showArticle(){nav(page('Article unavailable','',empty('This article is not published','Visit the blog for published articles.','<a class="btn secondary" href="#blog">Back to the blog</a>')));}
+function showArticle(slug){
+  if(!writingRoom){loadGuides();return;}
+  const guide=writingRoom.guides.find(g=>g.slug===slug);
+  if(guide)return nav(writingRoom.articleHTML(guide));
+  nav(page('Article unavailable','',empty('This article is not published','Visit the blog for published articles.','<a class="btn secondary" href="#blog">Back to the blog</a>')));}
 function referenceLicenseCards(id=''){
   const track=id?beat(id):null;
   return '<div class="reference-license-grid">'+tiers.map(item=>{

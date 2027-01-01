@@ -9,7 +9,7 @@ type Counter=Exclude<Group,'preview'>|'deferred'|'auth'|'payment';
 type Counts=Partial<Record<Counter,number>>;
 type Pressure={alert:number;dbHigh:boolean;emailHigh:boolean};
 type Pulse=(counts:Counts)=>Promise<Pressure>;
-const pages=/^\/(?:beats(?:\/[\w-]+)?|rnb-beats|afro-beats|trap-beats|sitemap\.xml|robots\.txt)$/;
+const pages=/^\/(?:beats(?:\/[\w-]+)?|blog\/[\w-]+|rnb-beats|afro-beats|trap-beats|sitemap\.xml|robots\.txt)$/;
 const media=/^\/api\/media\/[a-f\d-]+\/[a-f\d-]+\/(artwork|preview)$/i;
 const formPaths=new Set(['/api/cart-reminders/request','/api/welcome-offer','/api/offers','/api/access/request']);
 const optional=new Set(['/api/activity','/api/search-demand','/api/preview-listening']);
@@ -34,7 +34,7 @@ export function cleanPublicURL(url:URL){
   const clean=new URL(url.href);
   // Vercel appends rewrite captures to the internal query even on clean links.
   // Never redirect solely because of routing metadata.
-  const internal=image?'path':url.pathname.startsWith('/beats/')?'slug':'';
+  const internal=image?'path':/^\/(beats|blog)\//.test(url.pathname)?'slug':'';
   if(internal)clean.searchParams.delete(internal);
   if(image)clean.searchParams.delete('path[]');
   // Redirect only explicit cache-busters. Unknown provider parameters must

@@ -10,7 +10,7 @@ await mkdir(target, { recursive: true });
 const html = await readFile('index.html', 'utf8');
 const linked = [...html.matchAll(/(?:src|href)="([^"?#]+)(?:\?[^"#]*)?"/g)].map(match=>match[1]);
 const rootFiles = new Set([
-  'index.html', 'seller-audio-worker.js',
+  'index.html', 'guides.js', 'seller-audio-worker.js',
   'effects/runtime.js', 'effects/support.js', 'effects/effects/portal.js',
   ...linked.filter(path=>!path.startsWith('assets/')&&!path.startsWith('http'))
 ]);

@@ -140,6 +140,28 @@ test('sitemap follows publication state and robots separates public catalog from
   assert(robots.includes('Allow: /api/catalog$'));
 });
 
+test('original guides render without JavaScript, use canonical URLs and stay off studio',async()=>{
+  const app=createApp({publicationRepository:new Publications()});
+  const store='https://www.joeltracks.com';
+  const template=await (await import('node:fs/promises')).readFile('index.html','utf8');
+  const get=(path:string,origin=store)=>app.request(origin+path,{}, {...env,APP_ORIGIN:origin,storefrontTemplate:async()=>template});
+  const xml=await (await get('/sitemap.xml')).text();
+  for(const slug of ['mp3-wav-or-stems','leased-beat-on-spotify','choose-a-beat-for-your-voice']){
+    const path='/blog/'+slug;
+    assert.ok(xml.includes('<loc>'+store+path+'</loc>'));
+    const response=await get(path+'?slug='+slug);
+    assert.equal(response.status,200);
+    const html=await response.text();
+    assert.ok(html.includes('rel="canonical" href="'+store+path+'"'));
+    assert.ok(html.includes('property="og:type" content="article"'));
+    assert.ok(html.includes('"@type":"Article"'));
+    assert.ok(html.includes('class="article-body"'));
+    assert.ok(html.includes('src="/app.js'));
+    assert.equal((await get(path,'https://studio.joeltracks.com')).status,404);
+  }
+  assert.equal((await get('/blog/missing')).status,404);
+});
+
 test('sound collections share one published membership across catalog, sitemap and rendered pages',async()=>{
   const db=new Publications();
   await db.publish('',beatId,db.draft,125,null);
