@@ -10,10 +10,11 @@ await mkdir(target, { recursive: true });
 const html = await readFile('index.html', 'utf8');
 const linked = [...html.matchAll(/(?:src|href)="([^"?#]+)(?:\?[^"#]*)?"/g)].map(match=>match[1]);
 const rootFiles = new Set([
-  'index.html', 'guides.js', 'seller-audio-worker.js',
+  'index.html', 'guides.js', 'seller-audio-worker.js', 'seller-video.js', 'promo-art.js',
   'effects/runtime.js', 'effects/support.js', 'effects/effects/portal.js',
   ...linked.filter(path=>!path.startsWith('assets/')&&!path.startsWith('http'))
 ]);
+await cp('node_modules/mediabunny/dist/bundles/mediabunny.min.mjs',resolve(target,'promo-codecs.js'));
 for(const file of rootFiles) {
   const destination=resolve(target,file);
   if(!destination.startsWith(target))throw new Error('Invalid asset path');

@@ -26,6 +26,7 @@
     "hash-wasm": "4.13.0",
     "hono": "4.13.20",
     "lamejs": "1.2.1",
+    "mediabunny": "1.66.8",
     "music-metadata": "12.8.1",
     "pdfkit": "0.21.0",
     "posthog-js": "1.467.2",

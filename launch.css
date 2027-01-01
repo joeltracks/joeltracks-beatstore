@@ -171,6 +171,33 @@
 .promo-editor .access-help {margin:0}
 .promo-editor .form-status {margin:0;min-height:1.5em}
 .promo-editor .publication-actions {gap:var(--space-2)}
+.promo-editor[hidden],.promo-video [hidden]{display:none!important}
+#modal:has(.promo-video){width:min(940px,94vw);max-width:94vw}
+.promo-video{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:16px;align-items:start}
+.promo-video [data-back]{grid-column:1/-1;justify-self:start}
+.pv-frame{display:grid;place-items:center;min-height:120px;background:#08080a;border-radius:10px;overflow:hidden}
+.pv-frame canvas{width:100%;max-height:54vh;object-fit:contain}
+.pv-tools,.pv-tools fieldset{min-width:0;margin:0;border:0;padding:0;display:grid;gap:12px}
+.pv-tools legend{padding:0 0 8px;font-weight:600}
+.pv-tools .field,.pv-tools .access-help{margin:0;min-width:0}
+.pv-tools :is(input,select,progress){width:100%;min-width:0;accent-color:var(--accent)}
+.pv-options,.pv-actions,.pv-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pv-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pv-options button{padding:4px 4px 7px;background:transparent;border:1px solid var(--line);border-radius:8px;font-size:13px;color:inherit}
+.pv-options button[aria-pressed=true]{background:#6ce4d411;border-color:var(--accent);color:var(--accent)}
+.pv-options canvas{display:block;width:100%;border-radius:5px;margin-bottom:6px}
+.pv-tools output{font-size:14px;font-variant-numeric:tabular-nums}
+.pv-wave{position:relative;height:54px;background:#000;margin-bottom:8px}
+.pv-wave canvas{width:100%;height:100%;opacity:.6}
+.pv-wave span,.pv-wave input{position:absolute;left:0;top:0;height:100%;margin:0}
+.pv-wave span{background:#6ce4d448;border:2px solid #6ce4d4;pointer-events:none}
+.pv-wave input{opacity:0;cursor:ew-resize}
+.pv-wave:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:740px){
+  .promo-video{grid-template-columns:minmax(0,1fr);gap:10px}
+  .pv-frame canvas{max-height:30vh}
+  .pv-tools .btn{padding-inline:6px;min-width:0}
+}
 @media(max-width:540px){
   .promo-editor .field-grid {grid-template-columns:minmax(0,1fr)}
   .promo-editor .publication-actions button {flex:1 0 auto}

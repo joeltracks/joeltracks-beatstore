@@ -44,7 +44,7 @@ function openPromoEditor(track){
   const field=(key,label,rows)=>'<label class="field">'+label+'<textarea data-promo="'+key+'" rows="'+rows+'"'+
     (key==='link'?' readonly':'')+'></textarea></label>';
   showDialog('Create promo',escapeHTML(track.title)+' · Published version',
-    '<section class="promo-editor"><div class="field-grid">'+
+    '<section class="promo-editor"><button class="btn secondary" data-video type="button">Create video '+icon('arrow',16)+'</button><div class="field-grid">'+
     '<label class="field">Platform<select data-platform>'+options(promoPlatforms)+'</select></label>'+
     '<label class="field">Format<select data-variant>'+options(promoVariants)+'</select></label></div>'+
     '<p class="access-help" data-promo-info></p>'+field('title','Title',2)+field('caption','Caption',4)+
@@ -57,6 +57,19 @@ function openPromoEditor(track){
   const editor=modal.querySelector('.promo-editor');
   const platform=editor.querySelector('[data-platform]'),variant=editor.querySelector('[data-variant]');
   const status=editor.querySelector('[role=status]');
+  const video=editor.querySelector('[data-video]');
+  video.onclick=async()=>{
+    video.disabled=true;
+    status.textContent='Opening video studio…';
+    try{
+      const {openVideo}=await import('/seller-video.js');
+      if(editor.isConnected&&modal.open){
+        status.textContent='';
+        openVideo(editor,track,variant.value!=='full',()=>publishedPromoBeat(track.id));
+      }
+    }catch{status.textContent='Couldn’t open the video studio. Reload and try again.';}
+    finally{video.disabled=false;}
+  };
   const fields=Array.from(editor.querySelectorAll('[data-promo]'));
   const drafts=new Map();
   let kit;
