@@ -49,13 +49,29 @@ function styleLabel(track:Track){
   const style=tags.includes('soulful')?'Soulful ':tags.includes('old school')?'Old School ':'';
   return style+(track.genre||'Instrumental').replace(/ Beats$/,' Beat');
 }
+// Explicit genre/tag matches only. Keep editorial labels and routes stable
+// independently of tag punctuation or the order of published tracks.
+const soundCollections = [
+  {kind:'instrument',slug:'rnb-guitar-beats',heading:'R&B Guitar Beats',genre:'R&B Beats',tags:['guitar'],
+    description:'Try a vocal melody over these guitar-led R&B instrumentals. Compare tempos and keys, then play the full beat before choosing a license.'},
+  {kind:'instrument',slug:'afrobeats-guitar-beats',heading:'Afrobeats Guitar Beats',genre:'Afro Beats',tags:['guitar'],
+    description:'Explore guitar in Afrobeats. Play a few grooves back to back to find the rhythm that fits your hook.'},
+  {kind:'mood',slug:'soulful-rnb-beats',heading:'Soulful R&B Beats',genre:'R&B Beats',tags:['soulful'],
+    description:'Find a soulful R&B instrumental for your next song. Listen for space between phrases and try your chorus at different tempos.'},
+  {kind:'era',slug:'90s-2000s-rnb-beats',heading:'90s & 2000s R&B Beats',genre:'R&B Beats',
+    tags:['90s','1990s','90s rnb','1990s rnb','2000 rnb','2000s','2000s rnb','00s','00s rnb'],
+    description:'Revisit R&B from the ’90s and early 2000s. Compare full instrumentals inspired by those decades and choose a key for your vocal range.'}
+] as const;
+function soundTag(tag:string){
+  return normalize(tag).replace(/['’]/g,'').replaceAll('&','n').replace(/\s+/g,' ');
+}
 export function typeCollections(tracks:Track[]){
   const groups=new Map<string,Track[]>();
   for(const track of tracks)for(const name of references(track)){
     if(!groups.has(name))groups.set(name,[]);
     groups.get(name)!.push(track);
   }
-  return [...groups].filter(([,items])=>items.length>=3).map(([name,items])=>{
+  const artistPages=[...groups].filter(([,items])=>items.length>=3).map(([name,items])=>{
     const heading=name+' Type Beats';
     const bpms=items.map(t=>t.bpm).filter(n=>n>0);
     const range=bpms.length?' ('+Math.min(...bpms)+'–'+Math.max(...bpms)+' BPM)':'';
@@ -63,6 +79,12 @@ export function typeCollections(tracks:Track[]){
       description:'Listen to '+items.length+' '+name+' type beats by Joel Tracks'+range+'. Compare keys, tempos and license options for your release.',
       ids:items.map(t=>t.id)};
   });
+  const soundPages=soundCollections.flatMap(({kind,slug,heading,genre,tags,description})=>{
+    const matches=new Set<string>(tags);
+    const ids=tracks.filter(t=>t.genre===genre && t.tags?.some(tag=>matches.has(soundTag(tag)))).map(t=>t.id);
+    return ids.length<2?[]:[{kind,path:'/beats/'+slug,heading,title:heading+' | Joel Tracks',description,ids}];
+  });
+  return [...artistPages,...soundPages];
 }
 export function relatedIds(track:Track,tracks:Track[]){
   const tags=new Set((track.tags||[]).map(normalize));
@@ -170,7 +192,7 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
   const content='<section class="shell page"><nav>'+links+'</nav><h1>'+esc(track?.title||genre)+'</h1><p>'+esc(description)+'</p>'+
     (card?'<p>'+esc(card.subtitle||card.style)+'</p>':'')+summary+
     '<ul>'+visible.map(t=>'<li><a href="'+beatPath(t)+'">'+esc(t.title)+'</a> · '+esc(details(t))+'</li>').join('')+'</ul>'+
-    (browse.length?'<nav aria-label="Browse type beats">'+browse.map(c=>'<a href="'+c.path+'">'+esc(c.heading)+'</a>').join(' · ')+'</nav>':'')+'</section>';
+    (browse.length?'<nav aria-label="Browse beat collections">'+browse.map(c=>'<a href="'+c.path+'">'+esc(c.heading)+'</a>').join(' · ')+'</nav>':'')+'</section>';
   return template.replace(/(src|href)="(?!https?:|\/|#)/g,'$1="/')
     .replace(/<meta (?:property="og:(?:title|description|url|image[^"]*)"|name="(?:twitter:image|description)") [^>]*>/g,'')
     .replace(/<title>[^<]*<\/title>/,()=>meta)

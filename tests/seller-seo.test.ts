@@ -81,7 +81,9 @@ test('type beat collections reflect only published artist tags and preserve sell
     id:id.slice(0,-1)+i,title:'Beat '+i,status:i===4?'Draft':'Published',bpm:95+i,genre:'R&B Beats',tags
   })));
   assert.deepEqual(typeCollections(beats.slice(0,2)),[]);
-  const pages=typeCollections(beats);
+  const collections=typeCollections(beats);
+  const pages=collections.filter(c=>c.path.endsWith('-type-beats'));
+  assert.deepEqual(collections.find(c=>c.path==='/beats/rnb-guitar-beats')?.ids,[beats[0].id,beats[2].id]);
   assert.equal(pages.length,1);
   assert.equal(pages[0].path,'/beats/kehlani-type-beats');
   assert.equal(pages[0].ids.length,3);

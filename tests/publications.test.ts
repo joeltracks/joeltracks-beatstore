@@ -140,6 +140,40 @@ test('sitemap follows publication state and robots separates public catalog from
   assert(robots.includes('Allow: /api/catalog$'));
 });
 
+test('sound collections share one published membership across catalog, sitemap and rendered pages',async()=>{
+  const db=new Publications();
+  await db.publish('',beatId,db.draft,125,null);
+  const [sample]=await db.catalog();
+  const beats=[[' Guitar ','Soulful',"90's"],['guitar','2000 R&B'],['guitar'],['GUITAR'],['soulful'],['soulful','guitar']].map((tags,i)=>({
+    ...sample,id:crypto.randomUUID(),title:'Song '+i,tags,genre:i===2||i===3?'Afro Beats':'R&B Beats',status:i===5?'Draft':'Published'
+  }));
+  const app=createApp({publicationRepository:Object.assign(db,{catalog:async()=>beats})});
+  const store='https://www.joeltracks.com';
+  const get=(path:string)=>app.request(store+path,{}, {...env,APP_ORIGIN:store,
+    storefrontTemplate:async()=>'<head><title>JT</title></head><main id="main" tabindex="-1"></main>'});
+  const paths=['rnb-guitar-beats','afrobeats-guitar-beats','soulful-rnb-beats','90s-2000s-rnb-beats'];
+  const xml=await (await get('/sitemap.xml')).text();
+  const catalog=await (await get('/api/catalog')).json();
+  assert.equal(catalog.typePages.length,4);
+  for(const [i,slug] of paths.entries()){
+    const path='/beats/'+slug;
+    const page=catalog.typePages.find((c:{path:string})=>c.path===path);
+    const expected=[[0,1],[2,3],[0,4],[0,1]][i];
+    assert.deepEqual(page.ids,expected.map(j=>beats[j].id));
+    assert.ok(xml.includes('<loc>'+store+path+'</loc>'));
+    const response=await get(path);
+    assert.equal(response.status,200);
+    const html=await response.text();
+    assert.ok(html.includes('rel="canonical" href="'+store+path+'"'));
+    const schema=JSON.parse(html.match(/id="page-schema">(.+?)<\/script>/)![1]);
+    assert.deepEqual(schema.mainEntity.itemListElement.map((item:{name:string})=>item.name),expected.map(j=>beats[j].title));
+    assert.doesNotMatch(html,/Song 5/);
+  }
+  beats[0].status='Draft';
+  assert.equal((await get('/beats/soulful-rnb-beats')).status,404);
+  assert.doesNotMatch(await (await get('/sitemap.xml')).text(),/soulful-rnb-beats/);
+});
+
 test('public landing pages include real HTML, canonical links and only deliverable licenses',async()=>{
   const db=new Publications();
   const app=createApp({publicationRepository:db});

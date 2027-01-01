@@ -39,9 +39,10 @@ const activeTypePage=()=>typePages.find(item=>item.path===location.pathname);
 function typeTracks(collection){
   return tracks.filter(track=>collection.ids.includes(track.id)&&track.status==='Published');
 }
-function typeLinks(list){
+function typeLinks(list,library=false){
   if(!list.length)return '';
-  return '<nav class="type-links" aria-label="Browse type beats"><h2>Explore type beats</h2><div>'+
+  const heading=library?'Browse by instrument, mood &amp; era':list.some(item=>item.kind)?'Explore beat collections':'Explore type beats';
+  return '<nav class="type-links'+(library?' shell':'')+'" aria-label="'+heading+'"><h2>'+heading+'</h2><div>'+
     list.map(item=>'<a class="text-link" data-type-page href="'+escapeHTML(item.path)+'">'+escapeHTML(item.heading)+icon('arrow',16)+'</a>').join('')+'</div></nav>';
 }
 function showTypePage(){
