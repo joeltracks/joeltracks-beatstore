@@ -37,7 +37,7 @@ function details(t:Track){
 const artistNames=['Drake','Future','21 Savage','PARTYNEXTDOOR','Chris Brown','Big Sean','Kendrick Lamar',
   'Tory Lanez','Kehlani','Summer Walker','Muni Long','Burna Boy','Wizkid','Don Toliver','The Kid LAROI',
   'Juice WRLD','Victony','Rema','Tems','Lil Baby','Roddy Ricch','Rotimi','Coco Jones','H.E.R.','JID',
-  'Travis Scott','Gunna'];
+  'Travis Scott','Gunna','Blxst','Tyga','Bryson Tiller','Yung Bleu','J. Cole','DaniLeigh'];
 const normalize=(s:string)=>s.toLowerCase().replaceAll('.','').trim();
 const artists=new Map(artistNames.map(name=>[normalize(name),name]));
 function references(t:Track){
@@ -61,7 +61,17 @@ const soundCollections = [
     description:'Find a soulful R&B instrumental for your next song. Listen for space between phrases and try your chorus at different tempos.'},
   {kind:'era',slug:'90s-2000s-rnb-beats',heading:'90s & 2000s R&B Beats',genre:'R&B Beats',
     tags:['90s','1990s','90s rnb','1990s rnb','2000 rnb','2000s','2000s rnb','00s','00s rnb'],
-    description:'Revisit R&B from the ’90s and early 2000s. Compare full instrumentals inspired by those decades and choose a key for your vocal range.'}
+    description:'Revisit R&B from the ’90s and early 2000s. Compare full instrumentals inspired by those decades and choose a key for your vocal range.'},
+  {kind:'style',slug:'west-coast-rnb-beats',heading:'West Coast R&B Beats',genre:'R&B Beats',tags:['west coast','west-coast'],
+    description:'Try a sung hook and a rap verse over these West Coast R&B instrumentals. Listen for the groove that gives both parts room.'}
+] as const;
+const tempoCollections = [
+  {genre:'R&B Beats',slug:'rnb',min:90,max:100,
+    description:'Try your chorus over R&B beats from 90 to 100 BPM. Start with the slowest instrumental and listen for where you can take a breath between lines.'},
+  {genre:'Afro Beats',slug:'afrobeats',min:90,max:95,
+    description:'Compare Afrobeats instrumentals at 90 to 95 BPM. Sing the same short phrase over each groove to hear how the percussion changes your phrasing.'},
+  {genre:'Trap Beats',slug:'trap',min:130,max:145,
+    description:'Practice a verse over trap beats from 130 to 145 BPM. Try a half-time delivery first, then double the pace for the last four bars.'}
 ] as const;
 function soundTag(tag:string){
   return normalize(tag).replace(/['’]/g,'').replaceAll('&','n').replace(/\s+/g,' ');
@@ -85,7 +95,14 @@ export function typeCollections(tracks:Track[]){
     const ids=tracks.filter(t=>t.genre===genre && t.tags?.some(tag=>matches.has(soundTag(tag)))).map(t=>t.id);
     return ids.length<2?[]:[{kind,path:'/beats/'+slug,heading,title:heading+' | Joel Tracks',description,ids}];
   });
-  return [...artistPages,...soundPages];
+  const tempoPages=tempoCollections.flatMap(({genre,slug,min,max,description})=>{
+    const items=tracks.filter(t=>t.genre===genre&&t.bpm>=min&&t.bpm<=max);
+    if(items.length<3)return [];
+    const heading=(genre==='Afro Beats'?'Afrobeats':genre)+' at '+min+'–'+max+' BPM';
+    return [{kind:'tempo',path:'/beats/'+slug+'-'+min+'-'+max+'-bpm',heading,
+      title:heading+' | Joel Tracks',description,ids:items.sort((a,b)=>a.bpm-b.bpm).map(t=>t.id)}];
+  });
+  return [...artistPages,...soundPages,...tempoPages];
 }
 export function relatedIds(track:Track,tracks:Track[]){
   const tags=new Set((track.tags||[]).map(normalize));
@@ -163,8 +180,9 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
   if(!section&&!track&&!collection)return null;
   const genre=track?.genre??collection?.heading??section?.[1];
   const related=track?(track.relatedIds??relatedIds(track,tracks)):[];
-  const visible=track?related.map(id=>tracks.find(t=>t.id===id)!):
-    tracks.filter(t=>collection?collection.ids.includes(t.id):genre==='All beats'||t.genre===genre);
+  const byId=new Map(tracks.map(t=>[t.id,t]));
+  const visible=track||collection?(collection?.ids??related).map(id=>byId.get(id)!).filter(Boolean):
+    tracks.filter(t=>genre==='All beats'||t.genre===genre);
   const browse=collections.filter(c=>c!==collection&&(track?c.ids.includes(track.id):visible.some(t=>c.ids.includes(t.id))));
   const url=site+path;
   const card=track?searchCard(track):undefined;

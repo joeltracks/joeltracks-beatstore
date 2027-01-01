@@ -37,11 +37,11 @@ let tracks = [];
 let typePages=[];
 const activeTypePage=()=>typePages.find(item=>item.path===location.pathname);
 function typeTracks(collection){
-  return tracks.filter(track=>collection.ids.includes(track.id)&&track.status==='Published');
+  return collection.ids.map(beat).filter(track=>track?.status==='Published');
 }
 function typeLinks(list,library=false){
   if(!list.length)return '';
-  const heading=library?'Browse by instrument, mood &amp; era':list.some(item=>item.kind)?'Explore beat collections':'Explore type beats';
+  const heading=library?'Browse by sound, era &amp; tempo':list.some(item=>item.kind)?'Explore beat collections':'Explore type beats';
   return '<nav class="type-links'+(library?' shell':'')+'" aria-label="'+heading+'"><h2>'+heading+'</h2><div>'+
     list.map(item=>'<a class="text-link" data-type-page href="'+escapeHTML(item.path)+'">'+escapeHTML(item.heading)+icon('arrow',16)+'</a>').join('')+'</div></nav>';
 }

@@ -5,6 +5,18 @@ import {googleSearch,validateSeo} from '../server/search-console.ts';
 import {published,searchCard,relatedIds,typeCollections,renderPublicPage} from '../server/store-seo.ts';
 
 const id='46ba22e6-0bac-4a42-8bdf-ba62b01ecb5c';
+test('West Coast tags and artist labels preserve SEO overrides and avoid duplicate two-beat artist pages',()=>{
+  const tracks=published(['West Coast','west-coast','blxst'].map((tag,i)=>({
+    id:id.slice(0,-1)+i,title:'Track '+i,status:'Published',genre:i===2?'Trap Beats':'R&B Beats',
+    tags:i===2?[tag,'west coast']:['Blxst',tag,'Tyga'],bpm:104
+  })));
+  const pages=typeCollections(tracks.slice(0,2));
+  assert.deepEqual(pages.map(p=>p.path),['/beats/west-coast-rnb-beats']);
+  assert.deepEqual(typeCollections(tracks).find(p=>p.path.includes('west-coast'))?.ids,tracks.slice(0,2).map(t=>t.id));
+  assert.equal(searchCard(tracks[0]).style,'Blxst x Tyga Type Beat');
+  assert.ok(typeCollections(tracks).some(p=>p.path==='/beats/blxst-type-beats'));
+  assert.equal(searchCard({...tracks[0],searchOverrides:{title:'Saved',description:'',slug:'',version:1}}).title,'Saved');
+});
 test('seven search pilots keep canonical paths, live facts, overrides and license schema',()=>{
   const cases:[string,string,string[],string,string][]=[
     ['nice guys','Trap Beats',["drake","future","21 savage"],'/beats/nice-guys-trap-beats-hfqE4ea3RpWfw-Y9DUPRnw','Drake x Future type beat'],

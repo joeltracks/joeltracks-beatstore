@@ -162,6 +162,36 @@ test('original guides render without JavaScript, use canonical URLs and stay off
   assert.equal((await get('/blog/missing')).status,404);
 });
 
+test('tempo collections include both boundaries and share slow-to-fast ordering across public routes',async()=>{
+  const db=new Publications();
+  await db.publish('',beatId,db.draft,125,null);
+  const [sample]=await db.catalog();
+  const ranges=[['R&B Beats','rnb',90,100],['Afro Beats','afrobeats',90,95],['Trap Beats','trap',130,145]] as const;
+  const beats=ranges.flatMap(([genre,slug,min,max])=>[max,min-1,min,min+1,max+1,min].map((bpm,i)=>({
+    ...sample,id:crypto.randomUUID(),genre,bpm,tags:[],title:slug+i,status:i===5?'Draft':'Published'
+  })));
+  const app=createApp({publicationRepository:Object.assign(db,{catalog:async()=>beats})});
+  const store='https://www.joeltracks.com';
+  const get=(path:string)=>app.request(store+path,{}, {...env,APP_ORIGIN:store,
+    storefrontTemplate:async()=>'<head><title>JT</title></head><main id="main" tabindex="-1"></main>'});
+  const catalog=await (await get('/api/catalog')).json();
+  const xml=await (await get('/sitemap.xml')).text();
+  for(const [genre,slug,min,max] of ranges){
+    const path='/beats/'+slug+'-'+min+'-'+max+'-bpm';
+    const group=beats.filter(b=>b.genre===genre);
+    const expected=[group[2],group[3],group[0]];
+    assert.deepEqual(catalog.typePages.find((p:{path:string})=>p.path===path).ids,expected.map(b=>b.id));
+    assert.ok(xml.includes(store+path+'</loc>'));
+    const html=await (await get(path)).text();
+    assert.ok(html.includes('rel="canonical" href="'+store+path+'"'));
+    const schema=JSON.parse(html.match(/id="page-schema">(.+?)<\/script>/)![1]);
+    assert.deepEqual(schema.mainEntity.itemListElement.map((item:{name:string})=>item.name),expected.map(b=>b.title));
+    group[2].status='Draft';
+    assert.equal((await get(path)).status,404);
+    assert.ok(!(await (await get('/sitemap.xml')).text()).includes(store+path+'</loc>'));
+  }
+});
+
 test('sound collections share one published membership across catalog, sitemap and rendered pages',async()=>{
   const db=new Publications();
   await db.publish('',beatId,db.draft,125,null);
