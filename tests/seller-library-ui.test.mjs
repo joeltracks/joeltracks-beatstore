@@ -36,6 +36,18 @@ test('all seller sections are reachable without loading archived simulation data
  assert.match(html,/assets\/branding\/cut-angle\/monogram\.svg/);
 });
 
+test('the library shows the first verified audio date in Kenya, never a draft creation date',()=>{
+  const {ctx,run}=workspace();
+  ctx.song={id:'test',title:'New',assets:[],genre:'Trap Beats',bpm:120,created:1234};
+  for(const uploadedAt of [null,'invalid']){
+    ctx.song.uploadedAt=uploadedAt;
+    assert.doesNotMatch(run('sellerDraftDetails(song)'),/Uploaded|<time/);
+  }
+  ctx.song.uploadedAt='2026-01-03T22:30:00Z';
+  assert.match(run('sellerDraftTile(song)'),/4 Jan 2026/);
+  assert.match(run('sellerDraftDetails(song)'),/Uploaded <time[^>]*>4 Jan 2026/);
+});
+
 test('purchase tally omits beats without a paid sale',()=>{
  const {ctx,run}=workspace();ctx.sales=[{id:'paid',title:'Sold beat',count:2},{id:'zero',title:'Never sold',count:0}];
  run('sellerManagement.salesByBeat=sales');const html=run('managementPayments()');
