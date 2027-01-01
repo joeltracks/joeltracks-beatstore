@@ -1,7 +1,8 @@
 import posthog from 'posthog-js/dist/module.full.no-external';
 
 const campaign = {};
-for (const [key,value] of new URLSearchParams(location.search)) {
+// Keep legacy storefront attribution separate from the validated promo links.
+if(location.pathname==='/')for (const [key,value] of new URLSearchParams(location.search)) {
   if (/^utm_(source|medium|campaign)$/.test(key) && /^[a-z0-9_-]{1,60}$/i.test(value))
     campaign[key] = value;
 }
@@ -20,9 +21,9 @@ const fields = new Set(['token','distinct_id','$device_id','$session_id','$windo
   '$browser','$os','$device_type','$viewport_width','$viewport_height','$screen_width','$screen_height',
   '$insert_id','$time','$process_person_profile','$heatmap_data','$snapshot_data','$snapshot_bytes',
   '$snapshot_source','$snapshot_items','$snapshot_chunk','$snapshot_chunk_count','$snapshot_chunk_id',
-  'view','entry','beat_id','category','tier','item_count','listened_seconds','completed','welcome_applied','tiers','source','discount_rate']);
+  'view','entry','beat_id','collection','category','tier','item_count','listened_seconds','completed','welcome_applied','tiers','source','discount_rate']);
 
-export function start({allowed,visual,page}) {
+export function start({allowed,visual,page,promo}) {
   let recording=false;
   const url = view => location.origin + '/#' + view;
   posthog.init(JT_PH_TOKEN,{
@@ -52,6 +53,7 @@ export function start({allowed,visual,page}) {
       props.$current_url=url(props.view || page());
       props.$pathname='/'+(props.view || page());
       if (event.event === '$pageview' && props.entry) Object.assign(props,campaign);
+      if(promo && (event.event==='$pageview'||!event.event.startsWith('$')))Object.assign(props,promo);
       return event;
     }
   });
@@ -72,7 +74,7 @@ export function start({allowed,visual,page}) {
       recording=false;
       posthog.stopSessionRecording();
       posthog.set_config({capture_heatmaps:false});
-      if(revoke)posthog.opt_out_capturing();
+      if(revoke){promo=undefined;posthog.opt_out_capturing();}
     },
     send(name,properties){
       if(allowed())posthog.capture(name,properties);

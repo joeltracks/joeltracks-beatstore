@@ -1,6 +1,10 @@
 # Joel Tracks social content generator
 
-Phase 4 proposal for review. No posting, account connections or changes to analytics are included in Phase 2.
+## Using the promo editor
+
+In **Beat library & files**, open a published beat and select **Create promo**. Choose a platform and format. Edit the generated title, caption and hashtags, then use **Copy post** or **Copy link**. Edits stay in the open dialog for each platform and format. Closing the dialog discards them. The editor checks the published link before copying. Nothing is posted automatically.
+
+Phase 4A and 4B cover direct public beat and collection analytics and manual copy generation. Clip rendering, account connections, scheduling and a campaign reporting dashboard remain proposals.
 
 ## First experiment
 
@@ -26,16 +30,18 @@ Start with YouTube and one vertical channel where you already have listeners. Re
 
 ## Build order
 
-1. **Fix measurement first.** The current loader in `monitoring/analytics-load.js` excludes paths other than the root. Extend the allowlist narrowly to public beat and collection routes. Test a direct landing, SPA navigation and refresh. Keep studio, private offers, recovery, access tokens and customer identifiers out. Respect denied consent and internal QA exclusions. Never capture raw query strings.
+1. **Measure public visits.** The loader recognizes published beat and collection routes. Keep studio, private offers, recovery, access tokens and customer identifiers out. Respect denied consent and internal QA exclusions. Never capture raw query strings.
 2. **Add a seller-only Create promo action** beside a published beat. Read the current public URL, title, tempo, key, tags and available licenses. Generate editable copy locally. Show the destination and buttons to copy the caption and campaign URL. Disable export for unpublished beats. Never imply an artist collaboration, exclusivity or free usage without authorization.
 3. **Add exports after the copy pilot.** Let the seller pick an excerpt from the existing preview and confirm rights to audio and artwork for social distribution. Offer a 15–25 second vertical clip and a full landscape visualizer. Keep the track name and JT mark clear of platform controls. Render on demand on desktop with cancellation, progress and a still-cover fallback. Verify browser export format, platform acceptance and device performance before promising support.
 4. **Keep publishing manual initially.** Use the full video description for a direct store link and the Shorts related-video control to point to the full video when available. For other channels use a supported clickable placement or a profile link. Review every asset and destination before posting. Defer scheduling integrations and paid tools.
 
 ## Campaign measurement
 
-Generate links from the canonical beat path. Use a fixed allowlist for campaign values. Example suffix for the first YouTube video
+The editor uses the canonical beat path and a stable campaign code derived from the public beat ID without hyphens. For example, a YouTube full beat link ends with
 
-`?utm_source=youtube&utm_medium=organic_social&utm_campaign=jt_w01_before_you_go&utm_content=full`
+`?utm_source=youtube&utm_medium=organic_social&utm_campaign=jt_519b92f57c1a4316a5c06631c24c3fb2&utm_content=full`
+
+In PostHog, start with a consented entry pageview where `utm_medium` is `organic_social`. Group by `utm_source`, `utm_campaign` and `utm_content`. Compare plays and cart adds for the landing beat in the same session. The codes identify a platform, beat and format, so repeated posts using the same combination share a code. The verified payment queue is unchanged. Do not infer an item-level sale from campaign fields alone.
 
 Use separate content codes for each clickable placement. If two posts share one profile link, report the channel total and avoid attributing sales to either clip. For YouTube Shorts that lead to one full video, measure each Short on YouTube and attribute storefront actions to the full video.
 

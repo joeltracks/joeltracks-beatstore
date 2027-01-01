@@ -9,6 +9,7 @@ const types: Record<string, string> = { '.wasm': 'application/wasm', '.html': 't
 const runtimeFiles = new Set(['index.html', 'feedback.js', 'feedback.css', 'listening.js', 'listening.css', 'saved-cart.js', 'app.js', 'seller-auth.js', 'seller-uploads.js', 'seller-publishing.js', 'seller-workspace.js', 'store-management.js', 'seller-audio-worker.js', 'catalog.js', 'design.js', 'license-settings.js', 'storefront.js', 'graphics.js', 'license-proposals.js', 'beat-details.js', 'footer.js', 'bulk-deals.js', 'motion.js', 'launch.js', 'launch.css', 'style.css', 'type-motion.css', 'refresh.css', 'refinement.css', 'storefront.css', 'beat-details.css', 'footer.css', 'bulk-deals.css', 'design-system/tokens.css']);
 for (const file of ['seller-seo.css','seller-seo.js','store-portal.css', 'store-portal.js', 'store-showcase.js', 'effects/runtime.js', 'effects/support.js', 'effects/effects/portal.js', 'cookie-consent.css', 'cookie-consent.js', 'category-theme.css', 'seller-audience.js','seller-audience.css','seller-analytics.js', 'seller-analytics.css', 'playlist.js', 'playlist.css', 'welcome-offer.js']) runtimeFiles.add(file);
 runtimeFiles.add('guides.js');
+runtimeFiles.add('seller-promos.js');
 const env: Bindings = {
   storefrontTemplate:()=>readFile(resolve(root,'index.html'),'utf8'),
   APP_ORIGIN: process.env.APP_ORIGIN || 'http://127.0.0.1:4173',

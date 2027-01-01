@@ -37,6 +37,77 @@ function setup(search=''){
       await new Promise(resolve=>setImmediate(resolve));
     }};
 }
+const promoId='519b92f5-7c1a-4316-a5c0-6631c24c3fb2';
+const promoPath='/beats/all-day-rnb-beats-UZuS9XwaQxalwGYxwkw_sg';
+const promoQuery='?utm_medium=organic_social&utm_source=youtube&utm_content=prompt&utm_campaign=jt_'+promoId.replaceAll('-','');
+function promoSetup(query=promoQuery){
+  const s=setup();
+  s.context.location=new URL('https://www.joeltracks.com'+promoPath+query);
+  s.context.tracks=[{id:promoId,status:'Published',seo:{path:promoPath}}];
+  s.context.typePages=[{path:'/beats/rnb-90-100-bpm'}];
+  s.context.collectionName=()=>s.context.location.pathname==='/beats'?'All beats':null;
+  return s;
+}
+test('direct social landings use a public beat ID, deduplicate renders and retain the campaign through a cart add',async()=>{
+  const s=promoSetup(promoQuery+'&email=private@example.org');
+  let reads=0;
+  s.context.collectionName=()=>{reads++;return null;};
+  s.context.document.dispatchEvent(new Event('jt:cookie-consent'));
+  assert.equal(reads,0);
+  await s.visit('',false);
+  assert.equal(s.loaded(),false);
+  await s.visit('');
+  await s.visit('');
+  assert.equal(s.recording(),false);
+  assert.equal(s.events.length,1);
+  assert.equal(s.events[0].properties.beat_id,promoId);
+  s.context.jtEvent('beat_played',{beat_id:promoId});
+  s.context.location=new URL('https://www.joeltracks.com/#cart');
+  await s.visit('cart');
+  s.context.jtEvent('beat_added_to_cart',{beat_id:promoId});
+  for(const {properties:p} of s.events){
+    assert.equal(p.utm_source,'youtube');
+    assert.equal(p.utm_medium,'organic_social');
+    assert.equal(p.utm_content,'prompt');
+    assert.equal(p.utm_campaign,'jt_'+promoId.replaceAll('-',''));
+  }
+  assert.doesNotMatch(JSON.stringify(s.events),/private|all-day|\?utm/);
+  await s.visit('cart',false);
+  await s.visit('cart');
+  assert.equal(s.events.at(-1).properties.utm_source,undefined);
+});
+test('catalog paths have distinct views and unknown, private, internal and studio URLs are excluded',async()=>{
+  const s=promoSetup();
+  for(const path of ['/beats/unpublished','/access','/api/seller/beats','/studio']){
+    s.context.location.pathname=path;
+    await s.visit('');
+  }
+  s.context.location.pathname=promoPath;
+  await s.visit('offer=private');
+  s.context.location.hostname='studio.joeltracks.com';
+  await s.visit('');
+  assert.equal(s.loaded(),false);
+  s.context.location.hostname='www.joeltracks.com';
+  for(const path of ['/beats','/beats/rnb-90-100-bpm',promoPath]){
+    s.context.location.pathname=path;
+    await s.visit('');
+  }
+  assert.deepEqual(s.events.map(e=>e.properties.collection),['beats','rnb-90-100-bpm',undefined]);
+  assert.equal(s.events.at(-1).properties.beat_id,promoId);
+  assert.equal(s.events.at(-1).properties.utm_campaign,undefined);
+  const qa=setup('?jt_internal=1');
+  qa.context.location.pathname='/beats';
+  qa.context.collectionName=()=> 'All beats';
+  await qa.visit('');
+  assert.equal(qa.loaded(),false);
+});
+test('campaign values must match the promoted beat and approved source and content',async()=>{
+  for(const query of [promoQuery.replace('youtube','private'),promoQuery.replace('prompt','private'),promoQuery.replace('519b','0000')]){
+    const s=promoSetup(query);
+    await s.visit('');
+    assert.equal(s.events[0].properties.utm_source,undefined);
+  }
+});
 test('consent gates SDK load and replay stays off private pages',async()=>{
   const s=setup();
   await s.visit('store',false);
