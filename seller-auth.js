@@ -85,9 +85,28 @@ function sellerAuthPanel(){
   const verify=stage==='verify-enrollment'||stage==='mfa';
   return '<section class="access-panel seller-signin"><div class="access-symbol">'+icon('lock',26)+'</div><h2>'+(password?'Sign in to your workspace':enroll?'Secure your workspace':'Verify your authenticator')+'</h2><p>'+(password?'Private access for Joel Tracks. Use your seller password, then your authenticator code.':enroll?'Add Joel Tracks to your authenticator app. You’ll need its six-digit code each time you sign in.':'Enter the current six-digit code from your authenticator app.')+'</p>'+(password?'<form id="seller-login-form"><label class="field">Seller email<input type="email" name="email" value="joeltracks2000@gmail.com" autocomplete="username" readonly></label><label class="field">Password<input type="password" name="password" required maxlength="256" autocomplete="current-password"></label><button class="btn" type="submit">Continue '+icon('arrow',18)+'</button></form><button type="button" class="text-link" data-seller-action="recover">Forgot password?</button>':enroll?'<button class="btn" data-seller-action="enroll">Set up authenticator '+icon('arrow',18)+'</button>':'')+(stage==='verify-enrollment'?'<div class="seller-setup"><p>In your authenticator, choose <strong>Enter a setup key</strong>. Use account name <strong>Joel Tracks</strong>, choose <strong>Time based</strong>, then enter:</p><code class="seller-setup-key">'+escapeHTML(sellerSetupKey)+'</code><p class="access-help">Keep this key private. Save it securely before continuing.</p></div>':'')+(verify?'<form id="seller-mfa-form"><label class="field">Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-describedby="seller-code-help"></label><p class="access-help" id="seller-code-help">Use the current code, including any leading zeros.</p><button class="btn" type="submit">Open workspace '+icon('arrow',18)+'</button></form>':'')+'<p id="seller-status" class="form-status" role="status" aria-live="polite">'+escapeHTML(sellerError)+'</p>'+(!password?'<button class="text-link" data-seller-action="logout">Cancel and sign out</button>':'')+'</section>';
 }
+let sellerMenuCompact=false;
+function toggleSellerMenu(button){
+  const layout=button.closest('.studio-layout');
+  sellerMenuCompact=layout.classList.toggle('is-compact');
+  button.setAttribute('aria-expanded',String(!sellerMenuCompact));
+  button.setAttribute('aria-label',sellerMenuCompact?'Expand menu':'Collapse menu');
+  button.title=button.getAttribute('aria-label');
+}
 function sellerDashboard(){
   if(!sellerOverview)return '<section class="access-panel"><p role="status">Loading your dashboard…</p><button class="btn secondary" data-seller-action="retry">Retry</button></section>';
-  return '<div class="studio-layout"><aside class="studio-sidebar"><div class="studio-sidebar-inner"><div class="sidebar-navigation-region"><span class="subtle-label">Workspace</span><nav aria-label="Seller workspace">'+managementNavigation()+'</nav></div><div class="seller-session-info"><div class="seller-session-brand"><span class="avatar">'+sellerMark+'</span><strong>Joel Tracks</strong></div><small>joeltracks2000@gmail.com</small><span class="status-pill">Authenticator verified</span><button class="text-link" data-seller-action="logout">Sign out '+icon('arrow',18)+'</button></div></div></aside><section class="workspace">'+(route()==='studio-catalog'?sellerLibraryContent():sellerWorkspaceContent())+'</section></div>';
+  const label=sellerMenuCompact?'Expand menu':'Collapse menu';
+  return '<div class="studio-layout'+(sellerMenuCompact?' is-compact':'')+'">'+
+    '<aside class="studio-sidebar"><div class="studio-sidebar-inner">'+
+    '<div class="sidebar-navigation-region">'+
+    '<button class="seller-menu-toggle" type="button" data-seller-action="toggle-menu" aria-controls="seller-navigation" aria-expanded="'+!sellerMenuCompact+'" aria-label="'+label+'" title="'+label+'">'+
+    icon('right',18)+'<span>Collapse menu</span></button>'+
+    '<nav id="seller-navigation" aria-label="Seller workspace">'+managementNavigation()+'</nav></div>'+
+    '<div class="seller-session-info"><div class="seller-identity-details"><div>'+
+    '<div class="seller-session-brand"><span class="avatar">'+sellerMark+'</span><strong>Joel Tracks</strong></div>'+
+    '<small>joeltracks2000@gmail.com</small><span class="status-pill">Authenticator verified</span></div></div>'+
+    '<button class="text-link" data-menu-label="Sign out" data-seller-action="logout">'+icon('logout',18)+'<span>Sign out</span></button></div>'+
+    '</div></aside><section class="workspace">'+(route()==='studio-catalog'?sellerLibraryContent():sellerWorkspaceContent())+'</section></div>';
 }
 function renderSellerWorkspace(){
   if(sellerView.stage==='ready'){nav(sellerDashboard());if(route()==='studio-catalog')uploadFeedback();}
@@ -134,6 +153,7 @@ document.addEventListener('submit',async event=>{
 });
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-seller-action]');if(!button)return;
+  if(button.dataset.sellerAction==='toggle-menu'){toggleSellerMenu(button);return;}
   button.disabled=true;const action=button.dataset.sellerAction;
   try{
     if(action==='recover'||action==='back-login'){

@@ -36,6 +36,24 @@ test('all seller sections are reachable without loading archived simulation data
  assert.match(html,/assets\/branding\/cut-angle\/monogram\.svg/);
 });
 
+test('compact menu survives dashboard redraws and can expand without changing route',()=>{
+  const {ctx,run}=workspace();
+  const classes=new Set(),attrs={};
+  ctx.toggle={
+    closest:()=>({classList:{toggle(key){if(classes.delete(key))return false;classes.add(key);return true;}}}),
+    setAttribute:(key,value)=>{attrs[key]=value;},getAttribute:key=>attrs[key]
+  };
+  const compact=run('toggleSellerMenu(toggle);sellerDashboard()');
+  assert.equal(attrs['aria-expanded'],'false');
+  assert.equal(attrs['aria-label'],'Expand menu');
+  assert.match(compact,/studio-layout is-compact/);
+  assert.match(compact,/data-menu-label="Beat library & files"/);
+  assert.match(compact,/data-menu-label="Sign out"/);
+  assert.doesNotMatch(run('toggleSellerMenu(toggle);sellerDashboard()'),/studio-layout is-compact/);
+  assert.equal(attrs['aria-expanded'],'true');
+  assert.equal(attrs['aria-label'],'Collapse menu');
+});
+
 test('the library shows the first verified audio date in Kenya, never a draft creation date',()=>{
   const {ctx,run}=workspace();
   ctx.song={id:'test',title:'New',assets:[],genre:'Trap Beats',bpm:120,created:1234};
