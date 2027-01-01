@@ -43,6 +43,8 @@ test('compact menu survives dashboard redraws and can expand without changing ro
     closest:()=>({classList:{toggle(key){if(classes.delete(key))return false;classes.add(key);return true;}}}),
     setAttribute:(key,value)=>{attrs[key]=value;},getAttribute:key=>attrs[key]
   };
+  const expanded=run('sellerDashboard()');
+  assert.match(expanded,/class="seller-menu-toggle"[^>]*aria-label="Collapse menu"[^>]*><\/button>/);
   const compact=run('toggleSellerMenu(toggle);sellerDashboard()');
   assert.equal(attrs['aria-expanded'],'false');
   assert.equal(attrs['aria-label'],'Expand menu');

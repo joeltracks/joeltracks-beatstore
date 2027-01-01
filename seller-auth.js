@@ -91,7 +91,6 @@ function toggleSellerMenu(button){
   sellerMenuCompact=layout.classList.toggle('is-compact');
   button.setAttribute('aria-expanded',String(!sellerMenuCompact));
   button.setAttribute('aria-label',sellerMenuCompact?'Expand menu':'Collapse menu');
-  button.title=button.getAttribute('aria-label');
 }
 function sellerDashboard(){
   if(!sellerOverview)return '<section class="access-panel"><p role="status">Loading your dashboard…</p><button class="btn secondary" data-seller-action="retry">Retry</button></section>';
@@ -99,8 +98,8 @@ function sellerDashboard(){
   return '<div class="studio-layout'+(sellerMenuCompact?' is-compact':'')+'">'+
     '<aside class="studio-sidebar"><div class="studio-sidebar-inner">'+
     '<div class="sidebar-navigation-region">'+
-    '<button class="seller-menu-toggle" type="button" data-seller-action="toggle-menu" aria-controls="seller-navigation" aria-expanded="'+!sellerMenuCompact+'" aria-label="'+label+'" title="'+label+'">'+
-    icon('right',18)+'<span>Collapse menu</span></button>'+
+    '<button class="seller-menu-toggle" type="button" data-seller-action="toggle-menu" aria-controls="seller-navigation" aria-expanded="'+!sellerMenuCompact+'" aria-label="'+label+'">'+
+    icon('right',18)+'</button>'+
     '<nav id="seller-navigation" aria-label="Seller workspace">'+managementNavigation()+'</nav></div>'+
     '<div class="seller-session-info"><div class="seller-identity-details"><div>'+
     '<div class="seller-session-brand"><span class="avatar">'+sellerMark+'</span><strong>Joel Tracks</strong></div>'+
