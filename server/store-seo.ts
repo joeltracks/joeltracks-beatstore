@@ -71,12 +71,52 @@ export function relatedIds(track:Track,tracks:Track[]){
     .sort((a,b)=>score(b)-score(a)||Math.abs(a.bpm-track.bpm)-Math.abs(b.bpm-track.bpm))
     .slice(0,3).map(t=>t.id);
 }
+// Editorial defaults for the seven search pilots. Keep the original style for
+// storefront search and drop the copy if the seller changes its source tags.
+const pilotCopy = new Map<string, {
+  genre:string; tags:string[]; subtitle:string; describe:(name:string,facts:string)=>string;
+}>([
+  ['85fa84e1-e6b7-4695-9fc3-e63d0d43d19f',{
+    genre:'Trap Beats',tags:['drake','future','21 savage'],subtitle:'Drake x Future Type Beat',
+    describe:(name,facts)=>`Try a verse over “${name}”, a Drake x Future trap beat with a 21 Savage influence. ${facts}. Play the full instrumental and compare licenses.`
+  }],
+  ['7a8f98fb-cc52-4327-b82a-8bf8a0498676',{
+    genre:'R&B Beats',tags:['drake','partynextdoor'],subtitle:'Drake x PARTYNEXTDOOR Type Beat',
+    describe:(name,facts)=>`“${name}” is a Drake x PARTYNEXTDOOR type beat for R&B vocals. ${facts}. Hear the full arrangement before choosing a license.`
+  }],
+  ['13213cb1-a16d-482a-83e0-8fda3f65aaa9',{
+    genre:'Afro Beats',tags:['burna boy','wizkid','guitar'],subtitle:'Burna Boy x Wizkid Guitar Type Beat',
+    describe:(name,facts)=>`Hear the guitar on “${name}”, a Burna Boy x Wizkid Afrobeats instrumental. ${facts}. Play the full beat and explore licensing options.`
+  }],
+  ['842e877b-f282-4493-bdb3-61b93502c705',{
+    genre:'R&B Beats',tags:['kehlani','summer walker','guitar'],subtitle:'Kehlani x Summer Walker Guitar Type Beat',
+    describe:(name,facts)=>`Try your topline over “${name}”, an R&B guitar beat in the style of Kehlani and Summer Walker. ${facts}. Listen in full and compare licenses.`
+  }],
+  ['550acb29-b4ca-48cb-aa3e-69d45078c03e',{
+    genre:'R&B Beats',tags:['summer walker','coco jones','guitar'],subtitle:'Summer Walker Guitar Type Beat',
+    describe:(name,facts)=>`Looking for a Summer Walker guitar type beat? Play “${name}”, an R&B instrumental with a Coco Jones influence. ${facts}. Compare licenses for your song.`
+  }],
+  ['79de9c72-a19e-46e9-9292-baa8151dba27',{
+    genre:'Afro Beats',tags:['chris brown','rema'],subtitle:'Chris Brown x Rema Type Beat',
+    describe:(name,facts)=>`Play “${name}”, a Chris Brown x Rema type beat. ${facts}. Hear the full Afrobeats instrumental and choose a license for your release.`
+  }],
+  ['6600e4ff-6ef1-482a-877c-94dd1eca5ad2',{
+    genre:'R&B Beats',tags:['old school','2000 rnb'],subtitle:'2000s R&B Type Beat',
+    describe:(name,facts)=>`Bring an old-school sound to your next song with “${name}”, a 2000s R&B type beat. ${facts}. Listen from start to finish and compare licenses.`
+  }]
+]);
 export function searchCard(track:Track){
   const style=styleLabel(track);
   const genre=track.genre?.replace(/ Beats$/,'');
   const guitar=(track.tags||[]).some(tag=>normalize(tag)==='guitar');
   const sound=[genre,guitar?'guitar':'','instrumental'].filter(Boolean).join(' ');
   const facts=[track.bpm&&track.bpm+' BPM',track.key].filter(Boolean).join(' · ');
+  const copy=pilotCopy.get(track.id);
+  if(copy && facts && copy.genre===track.genre && copy.tags.every(tag=>track.tags?.some(t=>normalize(t)===tag))){
+    return {path:beatPath(track),style,subtitle:copy.subtitle,
+      title:track.searchOverrides?.title||copy.subtitle+' – '+track.title+' | Joel Tracks',
+      description:track.searchOverrides?.description||copy.describe(track.title,facts)};
+  }
   return {path:beatPath(track),style,title:track.searchOverrides?.title||track.title+' – '+style+' | Joel Tracks',
     description:track.searchOverrides?.description||'Listen to “'+track.title+'”, '+(/^[aeioru]/i.test(sound)?'an ':'a ')+sound+
       ' by Joel Tracks.'+(facts?' '+facts+'.':'')+' Preview the full beat and compare licenses.'};
@@ -104,7 +144,8 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
     tracks.filter(t=>collection?collection.ids.includes(t.id):genre==='All beats'||t.genre===genre);
   const browse=collections.filter(c=>c!==collection&&(track?c.ids.includes(track.id):visible.some(t=>c.ids.includes(t.id))));
   const url=site+path;
-  const {title,description}=track?searchCard(track):collection??{title:(genre==='All beats'?'Beats':genre)+' for Sale | Joel Tracks',description:section![2]};
+  const card=track?searchCard(track):undefined;
+  const {title,description}=card??collection??{title:(genre==='All beats'?'Beats':genre)+' for Sale | Joel Tracks',description:section![2]};
   const art=track?.artworkUrl;
   const image=art&&/^\/api\/media\/[a-f0-9-]+\/[a-f0-9-]+\/artwork$/.test(art)?site+art:site+'/assets/branding/cut-angle/social-card.jpg';
   const offers=track?licenseOffers(track,settings):[];
@@ -127,7 +168,7 @@ export function renderPublicPage(template:string,path:string,tracks:Track[],sett
     offers.map(o=>'<li>'+esc(o.name)+' · '+esc(o.description)+' · USD $'+o.price+'</li>').join('')+
     '</ul><a href="/?page=licenses">Compare licenses</a>'+(visible.length?'<h2>Related beats</h2>':''):'';
   const content='<section class="shell page"><nav>'+links+'</nav><h1>'+esc(track?.title||genre)+'</h1><p>'+esc(description)+'</p>'+
-    (track?'<p>'+esc(styleLabel(track))+'</p>':'')+summary+
+    (card?'<p>'+esc(card.subtitle||card.style)+'</p>':'')+summary+
     '<ul>'+visible.map(t=>'<li><a href="'+beatPath(t)+'">'+esc(t.title)+'</a> · '+esc(details(t))+'</li>').join('')+'</ul>'+
     (browse.length?'<nav aria-label="Browse type beats">'+browse.map(c=>'<a href="'+c.path+'">'+esc(c.heading)+'</a>').join(' · ')+'</nav>':'')+'</section>';
   return template.replace(/(src|href)="(?!https?:|\/|#)/g,'$1="/')

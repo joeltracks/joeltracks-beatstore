@@ -5,6 +5,38 @@ import {googleSearch,validateSeo} from '../server/search-console.ts';
 import {published,searchCard,relatedIds,typeCollections,renderPublicPage} from '../server/store-seo.ts';
 
 const id='46ba22e6-0bac-4a42-8bdf-ba62b01ecb5c';
+test('seven search pilots keep canonical paths, live facts, overrides and license schema',()=>{
+  const cases:[string,string,string[],string,string][]=[
+    ['nice guys','Trap Beats',["drake","future","21 savage"],'/beats/nice-guys-trap-beats-hfqE4ea3RpWfw-Y9DUPRnw','Drake x Future type beat'],
+    ['Desires','R&B Beats',["partynextdoor","drake","chris brown"],'/beats/desires-rnb-beats-eo-Y-8xSQye4Kov4oEmGdg','Drake x PARTYNEXTDOOR type beat'],
+    ['commoner','Afro Beats',["guitar","burna boy","wizkid"],'/beats/commoner-afro-beats-EyE8saFtSCqD4I_aP2WqqQ','Burna Boy x Wizkid guitar type beat'],
+    ['Catch a body','R&B Beats',["guitar","kehlani","summer walker"],'/beats/catch-a-body-rnb-beats-hC6He_KCRJO9s2G5NQLHBQ','Kehlani x Summer Walker guitar type beat'],
+    ['Disagreement','R&B Beats',["summer walker","coco jones","guitar"],'/beats/disagreement-rnb-beats-VQrLKbTKSMuqPmnUUHjAPg','Summer Walker guitar type beat'],
+    ['Best for last','Afro Beats',["chris brown","rema","tems"],'/beats/best-for-last-afro-beats-ed6ccqGeRumSkrqoFR26Jw','Chris Brown x Rema type beat'],
+    ['afrodisiac','R&B Beats',["old school","2000 rnb"],'/beats/afrodisiac-rnb-beats-ZgDk_27xSCqHfJTdHspa0g','2000s R&B type beat']
+  ];
+  const template='<head><title>JT</title></head><main id="main" tabindex="-1"></main>';
+  for(const [title,genre,tags,path,target] of cases){
+    const uid=Buffer.from(path.slice(-22),'base64url').toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
+    const [track]=published([{id:uid,title,genre,tags,status:'Published',bpm:123,key:'G major',duration:180,fileAvailability:{mp3:true,wav:true}}]);
+    const card=searchCard(track);
+    assert.equal(card.path,path);
+    assert.equal(card.subtitle?.toLowerCase(),target.toLowerCase());
+    assert.ok(card.title.startsWith(card.subtitle+' – '+title));
+    assert.ok(card.description.includes('123 BPM · G major'));
+    const html=renderPublicPage(template,path,[track],null)!;
+    assert.ok(html.includes('rel="canonical" href="https://www.joeltracks.com'+path+'"'));
+    assert.ok(html.includes('<p>'+card.subtitle!.replaceAll('&','&amp;')+'</p>'));
+    const schema=JSON.parse(html.match(/id="page-schema">(.+?)<\/script>/)![1]);
+    assert.equal(schema.description,card.description);
+    assert.equal(schema.offers.length,2);
+    const manual=searchCard({...track,searchOverrides:{title:'Manual',description:'Edited',slug:'',version:1}});
+    assert.equal(manual.title,'Manual');
+    assert.equal(manual.description,'Edited');
+    assert.equal(searchCard({...track,tags:[]}).subtitle,undefined);
+    assert.equal(searchCard({...track,id}).subtitle,undefined);
+  }
+});
 test('seller metadata keeps stable identity and supports restoring defaults',()=>{
   const [beat]=published([{id,status:'Published',title:'Taste',genre:'R&B Beats'}]);
   const base=searchCard(beat);

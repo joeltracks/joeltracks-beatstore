@@ -138,6 +138,18 @@ function relatedBeatCards(track){
     '<ul class="related-beat-grid" role="list">'+cards.join('')+'</ul></section>';
 }
 
+// Keep playback running when following the genre link from a beat page.
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[data-beat-genre]');
+  if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+  const name=link.dataset.beatGenre;
+  if(collectionPaths.get(name)!==link.pathname)return;
+  event.preventDefault();
+  query='';tag='';genre=name;shown=12;
+  history.pushState(null,'',link.pathname);
+  renderRoute(true);
+});
+
 function showBeatPage(encodedId){
   let id;
   try{id=decodeURIComponent(encodedId);}catch{id='';}
@@ -148,13 +160,16 @@ function showBeatPage(encodedId){
   }
   if(!document.querySelector('.beat-page [data-beat-cart][data-id="'+CSS.escape(id)+'"]'))
     globalThis.jtEvent?.('license_picker_opened',{beat_id:id,source:'beat'});
+  const genrePath=track.seo?.subtitle && collectionPaths.get(track.genre);
+  const label=escapeHTML(track.genre);
+  const genreLabel=genrePath?'<a href="'+genrePath+'" data-beat-genre="'+label+'">'+label+'</a>':label;
   nav('<section class="shell page beat-page" aria-labelledby="beat-title">'+
     '<div class="beat-page-top"><a href="'+escapeHTML(beatReturn.hash)+'" class="text-link" data-action="close-beat">'+icon('back',17)+' Back to beats</a>'+
     '<button type="button" class="icon-btn beat-page-close" data-action="close-beat" aria-label="Close beat details" title="Close beat details">'+icon('x',23)+'</button></div>'+
     '<div class="beat-overview"><div class="beat-summary">'+
     '<div class="beat-artwork"><img src="'+artURL(track)+'" alt="Cover artwork for '+escapeHTML(track.title)+'" width="480" height="480"></div>'+
-    '<div class="beat-information"><p class="section-label">'+escapeHTML(track.genre)+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1>'+
-    (track.seo?.style?'<p class="beat-style">'+escapeHTML(track.seo.style)+'</p>':'')+
+    '<div class="beat-information"><p class="section-label">'+genreLabel+'</p><h1 id="beat-title">'+escapeHTML(track.title)+'</h1>'+
+    (track.seo?.style?'<p class="beat-style">'+escapeHTML(track.seo.subtitle||track.seo.style)+'</p>':'')+
     '<p class="beat-producer">Produced by Joel Tracks</p><dl class="beat-facts">'+
     '<div><dt>Tempo</dt><dd>'+track.bpm+' BPM</dd></div><div><dt>Key</dt><dd>'+escapeHTML(track.key||'Not specified')+'</dd></div><div><dt>Length</dt><dd>'+clock(track.duration)+'</dd></div></dl>'+
     '<div class="tags beat-page-tags" aria-label="Beat tags">'+track.tags.map(tagButton).join('')+'</div>'+
