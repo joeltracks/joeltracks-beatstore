@@ -65,6 +65,7 @@ test('read-only OAuth and Google property, correct dates, URL inspection and saf
   const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
   const config=JSON.stringify({client_email:'test@example.invalid',private_key:privateKey.export({type:'pkcs8',format:'pem'})});
   let inspections=0;
+  const reports:any[]=[];
   t.mock.method(globalThis,'fetch',async(url:string,init:RequestInit)=>{
     const body=String(init.body);
     if(url==='https://oauth2.googleapis.com/token'){
@@ -80,10 +81,29 @@ test('read-only OAuth and Google property, correct dates, URL inspection and saf
     }
     assert.match(url,/sc-domain%3Ajoeltracks.com/);
     assert.equal(Date.parse(data.endDate)-Date.parse(data.startDate),27*86400000);
+    reports.push(data);
+    if(data.dimensions[0]==='date')return Response.json({rows:[{keys:[data.startDate],clicks:1}]});
+    if(data.dimensions[0]==='query')return Response.json({rows:[{keys:['type beat'],clicks:2}]});
     return Response.json({rows:[{clicks:3}]});
   });
   const result=await googleSearch(config,28) as any;
   assert.equal(result.summary.clicks,3);
+  assert.equal(result.previous.clicks,3);
+  assert.equal(result.queries[0].clicks,2);
+  assert.equal(result.previousQueries[0].keys[0],'type beat');
+  assert.equal(result.daily[0].keys[0],result.startDate);
+  assert.equal(Date.parse(result.startDate)-Date.parse(result.previousEnd),86400000);
+  assert.equal(reports.filter(r=>r.startDate===result.previousStart).length,2);
+  assert.equal(reports.filter(r=>r.startDate===result.startDate).length,3);
+  assert.ok(reports.every(r=>r.type==='web'&&!r.dimensionFilterGroups&&r.rowLimit===1000));
+  const term='r&b + guitar type beat';
+  for(let i=0;i<2;i++){
+    const trend=await googleSearch(config,28,undefined,term) as any;
+    assert.equal(trend.daily[0].clicks,1);
+  }
+  assert.equal(reports.length,6);
+  assert.deepEqual(reports[5].dimensionFilterGroups,[{filters:[{dimension:'query',operator:'equals',expression:term}]}]);
+  assert.deepEqual(reports[5].dimensions,['date']);
   for(let i=0;i<2;i++)assert.equal((await googleSearch(config,28,'/beats/test') as any).verdict,'PASS');
   assert.equal(inspections,1);
   await assert.rejects(googleSearch('invalid',7),/Search Console is unavailable/);

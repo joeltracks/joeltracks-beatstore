@@ -39,10 +39,11 @@ async function access(source:string){
   return access_token as string;
 }
 
-export async function googleSearch(source:string|undefined,days:number,path?:string){
+export async function googleSearch(source:string|undefined,days:number,path?:string,term?:string){
   if(!source)return {configured:false};
   try{
-    const key=path||String(days),hit=cache.get(key);
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles'}).format(new Date());
+    const key=path||JSON.stringify([today,days,term]),hit=cache.get(key);
     if(auth?.source===source&&hit&&hit.until>Date.now())return hit.value;
     const token=await access(source);
     let value;
@@ -52,18 +53,28 @@ export async function googleSearch(source:string|undefined,days:number,path?:str
       const index=result.inspectionResult?.indexStatusResult;
       value={configured:true,verdict:index?.verdict||'UNKNOWN',coverage:index?.coverageState||'Status unavailable',crawl:index?.lastCrawlTime};
     }else{
-      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles'}).format(new Date());
       const date=(offset:number)=>new Date(Date.parse(today)-offset*86400000).toISOString().slice(0,10);
       const startDate=date(days),endDate=date(1);
-      async function rows(dimensions:string[]){
+      const previousStart=date(2*days),previousEnd=date(days+1);
+      async function rows(dimensions:string[],previous=false){
+        const range=previous?{startDate:previousStart,endDate:previousEnd}:{startDate,endDate};
+        const dimensionFilterGroups=term?[{filters:[{dimension:'query',operator:'equals',expression:term}]}]:undefined;
         const response=await post('https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent(property)+'/searchAnalytics/query',
-          JSON.stringify({startDate,endDate,dimensions,type:'web',dataState:'all',rowLimit:10}),token);
+          JSON.stringify({...range,dimensions,dimensionFilterGroups,type:'web',dataState:'all',rowLimit:1000}),token);
         return response.rows||[];
       }
-      const [summary,queries]=await Promise.all([rows([]),rows(['query'])]);
-      value={configured:true,startDate,endDate,summary:summary[0]||null,queries};
+      if(term){
+        value={configured:true,startDate,endDate,daily:await rows(['date'])};
+      }else{
+        // Property totals include anonymized queries. Never derive them by adding visible rows.
+        const [summary,queries,previous,previousQueries,daily]=await Promise.all([
+          rows([]),rows(['query']),rows([],true),rows(['query'],true),rows(['date'])
+        ]);
+        value={configured:true,startDate,endDate,previousStart,previousEnd,summary:summary[0]||null,
+          previous:previous[0]||null,queries,previousQueries,daily};
+      }
     }
-    if(cache.size>=500)cache.clear();
+    if(cache.size>=500)cache.delete(cache.keys().next().value!);
     cache.set(key,{value,until:Date.now()+600000});
     return value;
   }catch{

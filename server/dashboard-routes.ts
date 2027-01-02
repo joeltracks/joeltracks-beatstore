@@ -32,7 +32,9 @@ export function registerDashboardRoutes(app:Hono<{Bindings:Bindings}>,guard:Sell
  app.get('/api/seller/seo/google',c=>guard(c,async()=>handled(c,async()=>{
   const id=c.req.query('beat'),days=Number(c.req.query('days')??28);
   if(![7,28,90].includes(days))throw new UploadError('Choose a valid period.');
-  if(!id)return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days);
+  const term=c.req.query('term');
+  if(term!==undefined&&(!term.trim()||term.length>512||id))throw new UploadError('Choose a valid search term.');
+  if(!id)return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days,undefined,term);
   const track=published(await dashboardRepository(c.env,d).seoCatalog?.()??[]).find(t=>t.id===id);
   if(!track)throw new UploadError('Choose a published beat.');
   return googleSearch(c.env.GSC_SERVICE_ACCOUNT_JSON,days,beatPath(track));

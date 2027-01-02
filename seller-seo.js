@@ -4,7 +4,7 @@ customElements.define('seller-seo', class extends HTMLElement {
     this.innerHTML=`<section class="panel">
       <div class="seo-row"><h2>Google Search</h2>
       <select aria-label="Reporting period"><option value="7">Last 7 days</option><option value="28" selected>Last 28 days</option><option value="90">Last 90 days</option></select></div>
-      <div data-report role="status"></div>
+      <div data-report></div>
       <a class="text-link" href="https://search.google.com/search-console?resource_id=sc-domain%3Ajoeltracks.com" target="_blank" rel="noopener">Open Search Console ↗</a>
     </section><section class="panel"><h2>Beat pages</h2><div data-editor>Loading published beats…</div></section>`;
     const period=this.querySelector('select');
@@ -22,13 +22,168 @@ customElements.define('seller-seo', class extends HTMLElement {
       this.connected=data.configured;
       this.syncInspection();
       if(!data.configured){el.textContent='Search Console access is pending. You can still edit your beat pages.';return;}
-      const s=data.summary;
-      const format=n=>Number(n).toLocaleString();
-      el.innerHTML=`<p>${escapeHTML(data.startDate)} – ${escapeHTML(data.endDate)} · Pacific time. Recent data may change.</p>`+
-        (s?`<div class="seo-metrics">${[['Clicks',format(s.clicks)],['Impressions',format(s.impressions)],['Click-through rate',(s.ctr*100).toFixed(1)+'%'],['Avg. position',Number(s.position).toFixed(1)]].map(([label,value])=>`<div>${label}<strong>${value}</strong></div>`).join('')}</div>`:'<p>No search activity reported for this period.</p>')+
-        (data.queries.length?`<h3>Top queries</h3><div class="seo-query"><span>Search term</span><span>Clicks</span><span>Impressions</span>
-        ${data.queries.map(q=>`<strong>${escapeHTML(q.keys[0])}</strong><span>${format(q.clicks)}</span><span>${format(q.impressions)}</span>`).join('')}</div>`:'<p>Google hasn’t shared any search terms for this period.</p>');
-    }catch(e){if(this.run===run)el.textContent=e.message;}
+      this.tracker(el,data,days);
+    }catch(e){
+      if(this.run!==run)return;
+      el.textContent=e.message+' ';
+      const retry=document.createElement('button');
+      retry.className='text-link';retry.textContent='Retry';retry.onclick=()=>this.report(days);
+      el.append(retry);
+    }
+  }
+  tracker(el,data,days){
+    const labels={impressions:'Impressions',clicks:'Clicks',ctr:'CTR',position:'Avg. position'};
+    const metrics=Object.keys(labels);
+    const format=(k,n)=>!Number.isFinite(n)?'—':k==='ctr'?(n*100).toFixed(1)+'%':
+      k==='position'?n.toFixed(1):n.toLocaleString();
+    const date=d=>new Date(d+'T00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+    const index=rows=>new Map(rows.map(row=>[row.keys[0],row]));
+    const current=index(data.queries),previous=index(data.previousQueries);
+    const terms=Array.from(new Set([...current.keys(),...previous.keys()]),name=>{
+      const now=current.get(name),was=previous.get(name);
+      const gain=now&&was?Math.round((was.position-now.position)*10)/10:null;
+      const change=!now?'Missing':!was?'New':gain>0?'Rising':gain<0?'Falling':'Steady';
+      return {name,now,was,gain,change};
+    });
+    const options=entries=>Object.entries(entries).map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
+    el.innerHTML=`
+      <p>${escapeHTML(data.startDate)} – ${escapeHTML(data.endDate)} compared with ${escapeHTML(data.previousStart)} – ${escapeHTML(data.previousEnd)} · Pacific time. Recent results may change.</p>
+      <div class="seo-row"><h3 data-heading>All Google searches</h3><button class="text-link" data-clear hidden>Show all searches</button></div>
+      <div class="seo-metrics"></div>
+      <div class="seo-chart"></div>
+      <h3>Keyword performance</h3>
+      <div class="seo-filters">
+        <input type="search" placeholder="Find a keyword" aria-label="Find a keyword">
+        <select aria-label="Keyword group">${options({all:'All keywords',generic:'Non-branded',brand:'Joel Tracks',New:'New',Rising:'Rising',Falling:'Falling',Missing:'Missing'})}</select>
+        <select aria-label="Sort keywords by">${options({...labels,gain:'Position gain',loss:'Position loss'})}</select>
+      </div>
+      <p data-count role="status"></p>
+      <div data-list></div>
+      <div class="seo-row seo-pages"><button class="text-link" data-prev>← Previous</button><button class="text-link" data-next>Next →</button></div>
+      <details><summary>How to read this report</summary>
+        <p>Choose a keyword to see its daily history. Impressions count appearances in Google web search. Clicks count visits from search results. CTR is clicks divided by impressions.</p>
+        <p>Average position measures your highest result per impression. Lower is better. Rising and falling compare average positions, rounded to one decimal. An upward arrow means improvement.</p>
+        <p>New and missing mean a term appeared in only one of the two reports. A dash means no reported value. Google hides some queries and this view includes up to 1,000 top queries per period. Totals include hidden queries. Non-branded searches exclude “Joel Tracks” and “JoelTracks”.</p>
+      </details>`;
+    const find=selector=>el.querySelector(selector);
+    const [search,filter,sort]=el.querySelectorAll('.seo-filters > *');
+    const list=find('[data-list]'),prev=find('[data-prev]'),next=find('[data-next]');
+    let page=0,metric='impressions',selected=null,series=data.daily;
+    function movement(row){
+      if(!row.gain)return row.change;
+      return (row.gain>0?'↑ ':'↓ ')+Math.abs(row.gain).toFixed(1);
+    }
+    function table(){
+      const q=search.value.trim().toLowerCase(),kind=filter.value,k=sort.value;
+      const results=terms.filter(row=>{
+        if(!row.name.toLowerCase().includes(q))return false;
+        const brand=/joel[\s-]*tracks/i.test(row.name);
+        return kind==='all'||(kind==='generic'?!brand:kind==='brand'?brand:row.change===kind);
+      });
+      const score=r=>k==='gain'||k==='loss'?r.gain===null?-Infinity:r.gain*(k==='loss'?-1:1):
+        !r.now?-Infinity:k==='position'?-r.now.position:r.now[k];
+      results.sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
+      const start=page*10,rows=results.slice(start,start+10);
+      find('[data-count]').textContent=rows.length?
+        (start+1)+'–'+(start+rows.length)+' of '+results.length+' keywords · Select a keyword for its trend.':
+        terms.length?'No matching keywords.':'Google hasn’t shared any keywords for these periods.';
+      prev.disabled=!page;next.disabled=start+10>=results.length;
+      find('.seo-pages').hidden=results.length<=10;
+      list.innerHTML=rows.length?`<div class="seo-line seo-labels"><span>Keyword</span>${Object.values(labels).map(l=>'<span>'+l+'</span>').join('')}<span>Change</span></div>`+
+        rows.map((r,i)=>`<button class="seo-line" data-row="${i}" aria-pressed="${r===selected}" ${r.name.length>512?'disabled':''}>
+          <strong>${escapeHTML(r.name)}</strong>${metrics.map(key=>`<span><small>${labels[key]}</small>${format(key,r.now?.[key])}</span>`).join('')}
+          <span data-direction="${r.change}"><small>Change</small>${movement(r)}</span></button>`).join(''):'';
+      list.onclick=e=>{
+        const btn=e.target.closest('[data-row]');
+        if(btn)select(rows[btn.dataset.row]);
+      };
+    }
+    const chart=find('.seo-chart');
+    const draw=()=>{
+      const now=selected?selected.now:data.summary,was=selected?selected.was:data.previous;
+      find('[data-heading]').textContent=selected?.name||'All Google searches';
+      find('[data-clear]').hidden=!selected;
+      find('.seo-metrics').innerHTML=metrics.map(key=>`<button data-metric="${key}" aria-pressed="${key===metric}">${labels[key]}
+        <strong>${format(key,now?.[key])}</strong><small>Previous ${format(key,was?.[key])}</small></button>`).join('');
+      if(series===null){
+        chart.innerHTML='Daily results unavailable. <button class="text-link">Retry</button>';
+        chart.querySelector('button').onclick=()=>select(selected);
+        return;
+      }
+      if(!series){chart.textContent='Loading daily results…';return;}
+      if(!series.length){chart.textContent='No daily results reported for this period.';return;}
+      this.chart(chart,series,data,metric,labels[metric],format,date);
+    };
+    const cache=new Map();
+    async function select(row){
+      selected=row;
+      series=row?cache.get(row.name):data.daily;
+      table();draw();
+      const heading=find('[data-heading]');
+      heading.tabIndex=-1;heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      if(!row||series)return;
+      try{
+        const result=await sellerAPI('seo/google?days='+days+'&term='+encodeURIComponent(row.name));
+        if(!result.daily||result.endDate!==data.endDate)throw new Error();
+        cache.set(row.name,result.daily);
+        if(selected===row&&chart.isConnected){series=result.daily;draw();}
+      }catch{
+        if(selected===row&&chart.isConnected){
+          series=null;draw();
+        }
+      }
+    }
+    find('.seo-metrics').onclick=e=>{
+      const btn=e.target.closest('[data-metric]');
+      if(btn){metric=btn.dataset.metric;draw();find('[data-metric="'+metric+'"]').focus({preventScroll:true});}
+    };
+    find('[data-clear]').onclick=()=>select(null);
+    prev.onclick=()=>{page--;table();};next.onclick=()=>{page++;table();};
+    search.oninput=filter.onchange=sort.onchange=()=>{page=0;table();};
+    draw();table();
+  }
+  chart(box,rows,data,key,label,format,date){
+    const first=Date.parse(data.startDate),span=Date.parse(data.endDate)-first;
+    const points=rows.filter(r=>Number.isFinite(r[key])).map(r=>({
+      day:r.keys[0],x:1000*(Date.parse(r.keys[0])-first)/span,value:r[key]
+    })).sort((a,b)=>a.x-b.x);
+    if(!points.length){box.textContent='No values reported.';return;}
+    const rank=key==='position',low=rank?1:0,high=Math.max(low+1,...points.map(p=>p.value));
+    const y=v=>8+144*(rank?v-low:high-v)/(high-low);
+    const path=points.map((p,i)=>(i&&p.x-points[i-1].x<=1000*86400000/span+0.01?'L':'M')+p.x+','+y(p.value)).join(' ');
+    box.innerHTML=`<output></output><div class="seo-plot">
+      <div><span>${format(key,rank?low:high)}</span><span>${format(key,rank?high:low)}</span></div>
+      <div class="seo-trace">
+        <svg viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
+          <path d="${path}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        </svg>
+        ${points.map(p=>`<i style="left:${p.x/10}%;top:${y(p.value)/1.6}%"></i>`).join('')}
+        <b></b>
+      </div></div>
+      <div class="seo-dates"><span>${date(data.startDate)}</span><span>${date(data.endDate)}</span></div>`;
+    const trace=box.querySelector('.seo-trace'),cursor=trace.querySelector('b');
+    let active=points.length-1;
+    function show(i){
+      active=Math.min(points.length-1,Math.max(0,i));
+      const p=points[active];
+      cursor.style.left=p.x/10+'%';
+      const text=date(p.day)+' · '+label+' '+format(key,p.value);
+      box.querySelector('output').textContent=text;
+      trace.setAttribute('aria-valuenow',String(active+1));
+      trace.setAttribute('aria-valuetext',text);
+    }
+    trace.tabIndex=0;trace.setAttribute('role','slider');trace.setAttribute('aria-label',label+' by reported day');
+    trace.setAttribute('aria-valuemin','1');trace.setAttribute('aria-valuemax',String(points.length));
+    trace.onpointermove=trace.onpointerdown=e=>{
+      const rect=trace.getBoundingClientRect(),x=1000*(e.clientX-rect.left)/rect.width;
+      show(points.reduce((i,p,j)=>Math.abs(p.x-x)<Math.abs(points[i].x-x)?j:i,0));
+    };
+    trace.onkeydown=e=>{
+      const i={ArrowLeft:active-1,ArrowRight:active+1,ArrowUp:active+1,ArrowDown:active-1,Home:0,End:points.length-1}[e.key];
+      if(i!==undefined){e.preventDefault();show(i);}
+    };
+    show(active);
   }
   async catalog(){
     const box=this.querySelector('[data-editor]');
