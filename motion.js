@@ -7,7 +7,7 @@ const dialog = document.querySelector('#modal');
 const spring = {value:0, target:0, velocity:0};
 const toolsSpring = {value:0, target:0, velocity:0};
 const dialogSpring = {value:1, target:1, velocity:0};
-const panelDialogContent = '#custom-offer-form, #playlist-contents, .beat-share, #welcome-offer-form, .staging-agreement-text';
+const panelDialogContent = '#custom-offer-form, #playlist-contents, .beat-share, #welcome-offer-form, .staging-agreement-text, .promo-editor';
 const panelDialogMotion = {
   enter:250,
   exit:150,
@@ -179,7 +179,8 @@ function closeDialog() {
     const current={transform:style.transform,opacity:style.opacity};
     panelAnimation?.cancel();
     dialog.setAttribute('data-panel-closing','');
-    const exit=dialog.animate([current,{transform:panelDialogMotion.tuckedTransform,opacity:0}],{
+    const tucked=dialog.querySelector('.promo-editor')?'scale(.96)':panelDialogMotion.tuckedTransform;
+    const exit=dialog.animate([current,{transform:tucked,opacity:0}],{
       duration:panelDialogMotion.exit,easing:panelDialogMotion.easing,fill:'both'
     });
     panelAnimation=exit;
@@ -192,6 +193,21 @@ function closeDialog() {
 }
 
 document.addEventListener('jt:render',connectView);
+// Match the previous visible bounds without reflowing the forms on each frame.
+dialog.addEventListener('jt:promo-swap',({detail:{before,content,direction}})=>{
+  if(reducedMotion.matches||closingDialog||!dialog.open)return;
+  panelAnimation?.cancel();
+  const after=dialog.getBoundingClientRect();
+  const timing={duration:panelDialogMotion.enter,easing:panelDialogMotion.easing};
+  panelAnimation=dialog.animate([
+    {transform:'scale('+before.width/after.width+','+before.height/after.height+')'},
+    {transform:'scale(1)'}
+  ],timing);
+  content.animate([
+    {opacity:0,transform:'translateX('+direction*8+'px)'},
+    {opacity:1,transform:'translateX(0)'}
+  ],timing);
+});
 document.addEventListener('jt:dialog',event=>{
   closingDialog=false;
   dialog.removeAttribute('data-panel-closing');
@@ -200,7 +216,9 @@ document.addEventListener('jt:dialog',event=>{
   if(dialog.querySelector(panelDialogContent)){
     dialog.style.transform=dialog.style.opacity='';
     if(!reducedMotion.matches){
-      panelAnimation=dialog.animate([{transform:panelDialogMotion.tuckedTransform,opacity:.5},panelDialogMotion.resting],{
+      const from=dialog.querySelector('.promo-editor')?{transform:'scale(.96)',opacity:0}:
+        {transform:panelDialogMotion.tuckedTransform,opacity:.5};
+      panelAnimation=dialog.animate([from,panelDialogMotion.resting],{
         duration:panelDialogMotion.enter,easing:panelDialogMotion.easing
       });
     }

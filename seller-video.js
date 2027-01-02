@@ -46,11 +46,13 @@ async function format(media){
 
 export function openVideo(editor,track,vertical,verify){
   const modal=editor.closest('dialog'),panel=document.createElement('section');
+  if(modal.hasAttribute('data-panel-closing'))return;
+  const before=modal.getBoundingClientRect();
   editor.hidden=true;
   panel.className='promo-video';
   panel.innerHTML=`
     <button class="text-link" data-back>← Back to post</button>
-    <div class="pv-frame"></div>
+    <div class="pv-frame"><canvas aria-hidden="true" width="${vertical?720:1280}" height="${vertical?1280:720}"></canvas></div>
     <div class="pv-tools">
       <fieldset disabled>
         <legend>Video template</legend>
@@ -71,7 +73,7 @@ export function openVideo(editor,track,vertical,verify){
         <output></output>
       </fieldset>
       <progress value="0" max="1" aria-label="Video progress"></progress>
-      <div class="pv-actions" hidden><button class="btn secondary small" data-play>Preview</button><button class="btn small" data-export>Export</button></div>
+      <div class="pv-actions"><button class="btn secondary small" data-play disabled>Preview</button><button class="btn small" data-export disabled>Export</button></div>
       <a class="btn" hidden download>Download video</a>
       <p class="access-help" role="status">Loading published audio…</p>
     </div>`;
@@ -85,7 +87,9 @@ export function openVideo(editor,track,vertical,verify){
   const hint='Export creates a video on this device. Keep this tab open.';
   let ctx,buffer,art,canvas,design='A',offset=0,len=0,total,job;
   mode.value=vertical?'tall':'wide';
-  back.focus();
+  el('.pv-trim').hidden=!vertical;
+  back.focus({preventScroll:true});
+  modal.dispatchEvent(new CustomEvent('jt:promo-swap',{detail:{before,content:panel,direction:1}}));
   function clearFile(){
     if(link.href)URL.revokeObjectURL(link.href);
     link.removeAttribute('href');
@@ -105,7 +109,14 @@ export function openVideo(editor,track,vertical,verify){
   modal.addEventListener('close',dispose,{signal});
   window.addEventListener('hashchange',dispose,{signal});
 
-  back.onclick=()=>{dispose();editor.querySelector('[data-video]').focus();};
+  back.onclick=()=>{
+    if(modal.hasAttribute('data-panel-closing'))return;
+    const before=modal.getBoundingClientRect();
+    dispose();
+    modal.scrollTop=0;
+    editor.querySelector('[data-video]').focus({preventScroll:true});
+    modal.dispatchEvent(new CustomEvent('jt:promo-swap',{detail:{before,content:editor,direction:-1}}));
+  };
 
   function update(rebuild=false){
     stop();
@@ -282,7 +293,7 @@ export function openVideo(editor,track,vertical,verify){
     save.disabled=!type;
     save.textContent='Export '+ext.toUpperCase();
     group.disabled=false;
-    el('.pv-actions').hidden=false;
+    play.disabled=false;
     update(true);
   }
   init().catch(()=>{status.textContent='Couldn’t prepare this beat. Go back and try again in a current browser.';});
