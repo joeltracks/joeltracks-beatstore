@@ -41,6 +41,8 @@
 #player:empty {display:none}
 @media(max-width:700px){.access-layout{grid-template-columns:1fr;gap:24px}.access-panel{padding:24px}.access-support{padding:0}.purchase-files li{flex-wrap:wrap}.purchase-files li .btn{width:100%}.access-panel .btn{width:100%}}
 
+.collection-back {padding-top:var(--space-5)}
+.collection-back + .page {padding-top:var(--space-3)}
 .seller-signin {margin-inline:auto}
 .seller-check {display:grid;justify-items:center;align-items:center;margin-block:16px;min-height:65px}
 .seller-check [role=status]:empty {display:none}

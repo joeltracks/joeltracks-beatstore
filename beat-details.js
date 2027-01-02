@@ -185,7 +185,11 @@ function showBeatPage(encodedId){
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-beat-link]');
   if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-  if(!route().startsWith('beat-'))beatReturn={hash:activeTypePage()?.path||location.hash||'#store',scroll:window.scrollY,id:link.dataset.beatLink,fromRow:!!link.closest(".track")};
+  if(!route().startsWith('beat-')){
+    const libraryPath=collectionName()?location.pathname:null;
+    beatReturn={hash:activeTypePage()?.path||libraryPath||location.hash||'#store',scroll:window.scrollY,
+      id:link.dataset.beatLink,fromRow:!!link.closest(".track")};
+  }
   if(link.pathname.startsWith('/beats/')){
     event.preventDefault();
     location.hash='beat-'+link.dataset.beatLink;
@@ -194,7 +198,10 @@ document.addEventListener('click',event=>{
 });
 function closeBeatPage(){
   beatReturnPending=true;
-  if(beatReturn.hash.startsWith('/beats/')){history.pushState(null,'',beatReturn.hash);renderRoute(true);return;}
+  if(beatReturn.hash.startsWith('/')){
+    if(beatReturn.id===route().slice(5)&&history.length>1){history.back();return;}
+    history.pushState(null,'',beatReturn.hash);renderRoute(true);return;
+  }
   location.hash=beatReturn.hash;
 }
 document.addEventListener('click',event=>{

@@ -47,10 +47,11 @@ function typeLinks(list,library=false){
 }
 function showTypePage(){
   const collection=activeTypePage();
+  const back='<a class="text-link" href="/#beat-catalog" data-back-to-library>'+icon('back',17)+' Back to beats</a>';
   if(!collection)return nav(empty('Collection unavailable','Browse the beat library for more instrumentals.','<a href="#store">Browse beats</a>'));
   const list=typeTracks(collection);
   const similar=typePages.filter(item=>item!==collection&&item.ids.some(id=>collection.ids.includes(id)));
-  nav(page(escapeHTML(collection.heading),escapeHTML(collection.description),trackList(list)+typeLinks(similar)));
+  nav('<div class="shell collection-back">'+back+'</div>'+page(escapeHTML(collection.heading),escapeHTML(collection.description),trackList(list)+typeLinks(similar)));
 }
 let sourceURL = '';
 let activeTrack = '';
@@ -75,10 +76,12 @@ const publicPageTitles = new Map([
 const storeTitle='R&B, Afro and Trap Beats for Sale | Joel Tracks';
 const storefrontBase='https://www.joeltracks.com';
 const initialPath=location.pathname;
+let renderedPath=initialPath;
 const initialDescription=document.querySelector('meta[name="description"]').content;
 function setCollectionURL(name){
   if(!collectionPaths.has(name)||location.pathname==='/access')return;
   history.replaceState(history.state,'',collectionPaths.get(name));
+  renderedPath=location.pathname;
   updateSearchHead('store');
 }
 let writingRoom;
@@ -247,6 +250,7 @@ function renderRoute(change=false) {
   pendingSellerRefresh=false;
   const current=route();
   if(!studioHost)updateSearchHead(current);
+  renderedPath=location.pathname;
   renderHeader();
   if(current==='type-beats')showTypePage();
   else if (current==='favorites') showFavorites();
@@ -686,6 +690,19 @@ function addCustom(id){
   if(!exists)requestAnimationFrame(()=>document.dispatchEvent(new CustomEvent('jt:cart-add',{detail:cartOrigin})));
 }
 document.addEventListener('click',event=>{
+  const back=event.target.closest('a[data-back-to-library]');
+  if(!back||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+  event.preventDefault();
+  const steps=history.state?.jtLibrarySteps;
+  if(Number.isSafeInteger(steps)&&steps>0&&steps<history.length){
+    history.go(-steps);
+    return;
+  }
+  // A shared collection URL has no previous library entry in this tab.
+  history.pushState(null,'',back.href);
+  renderRoute(true);
+});
+document.addEventListener('click',event=>{
   const link=event.target.closest('a[data-type-page],a[data-guide],.article-page a');
   if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
   if(link.origin!==location.origin)return;
@@ -693,7 +710,8 @@ document.addEventListener('click',event=>{
      !writingRoom?.guides.some(item=>'/blog/'+item.slug===link.pathname)&&
      !(link.pathname==='/'&&publicPageTitles.has(new URL(link.href).searchParams.get('page'))))return;
   event.preventDefault();
-  history.pushState(null,'',link.pathname+link.search);
+  const steps=route()==='store'?1:route()==='type-beats'&&history.state?.jtLibrarySteps?history.state.jtLibrarySteps+1:0;
+  history.pushState(steps&&link.hasAttribute('data-type-page')?{jtLibrarySteps:steps}:null,'',link.pathname+link.search);
   renderRoute(true);
 });
 document.addEventListener('click',event=>{
@@ -823,10 +841,11 @@ document.addEventListener('keydown',event=>{
     trigger.focus();
   }
 });
-// Clean paths also produce history entries without a hash change.
+// Only same-path fragment changes can rely on hashchange. Crossing from a
+// clean beat, collection or guide URL to /#store or /#blog fires popstate alone.
 window.addEventListener('popstate',()=>{
-  if(location.hash)return;
-  genre=collectionName()||'All beats';
+  if(location.hash&&location.pathname===renderedPath)return;
+  if(route()==='store')genre=collectionName()||'All beats';
   closeBeatActions();
   if(modal.open)modal.close();
   renderRoute(true);
